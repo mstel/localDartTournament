@@ -26,6 +26,9 @@ class _CalendarDatabase extends LocalAppDatabase {
       List<CalendarEvent>.of(events);
 
   @override
+  Future<List<PlayerProfile>> loadPlayerProfiles() async => const [];
+
+  @override
   Future<void> saveCalendarEvent(CalendarEvent event) async {
     events.removeWhere((existing) => existing.id == event.id);
     events.add(event);
@@ -68,6 +71,11 @@ void main() {
         'monthDay': '02-02',
         'recurrence': 'yearly',
         'description': 'Freundschaftsspiel',
+        'kind': 'event',
+        'showHomeReminder': true,
+        'reminderStart': null,
+        'reminderEnd': null,
+        'playerId': null,
       });
 
       await database.saveCalendarEvent(
@@ -98,6 +106,44 @@ void main() {
     expect(leapDay.nextOccurrence(DateTime(2025, 3, 1)), DateTime(2028, 2, 29));
   });
 
+  test('calendar reminder and type settings round-trip', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'calendar_reminder_test_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final database = LocalAppDatabase(baseDirectory: directory);
+    final event = CalendarEvent(
+      id: 'reminder',
+      title: 'Vereinsfest',
+      date: DateTime(2026, 8, 15),
+      recurrence: CalendarEventRecurrence.yearly,
+      type: CalendarEventType.other,
+      showHomeReminder: true,
+      reminderStart: DateTime(2026, 8, 8),
+      reminderEnd: DateTime(2026, 8, 17),
+    );
+
+    await database.saveCalendarEvent(event);
+    final saved = (await database.loadCalendarEvents()).single;
+
+    expect(saved.type, CalendarEventType.other);
+    expect(saved.showHomeReminder, isTrue);
+    expect(saved.reminderStart, DateTime(2026, 8, 8));
+    expect(saved.reminderEnd, DateTime(2026, 8, 17));
+    expect(saved.shouldShowReminder(DateTime(2027, 8, 10)), isTrue);
+    expect(saved.shouldShowReminder(DateTime(2027, 8, 20)), isFalse);
+    expect(
+      CalendarEvent(
+        id: 'birthday',
+        title: 'Geburtstag',
+        date: DateTime(2000, 1, 16),
+        recurrence: CalendarEventRecurrence.yearly,
+        type: CalendarEventType.birthday,
+      ).shouldShowReminder(DateTime(2026, 1, 9)),
+      isTrue,
+    );
+  });
+
   test('schema 18 migration preserves existing player profiles', () async {
     final directory = await Directory.systemTemp.createTemp(
       'calendar_migration_test_',
@@ -116,6 +162,39 @@ void main() {
 
     final profiles = await database.loadPlayerProfiles();
     expect(profiles.map((profile) => profile.id), ['preserved-player']);
+  });
+
+  test('schema 19 migration preserves calendar entries', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'calendar_schema_19_migration_test_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final database = LocalAppDatabase(baseDirectory: directory);
+    await database.withDatabase((connection) async {
+      connection.execute('DROP TABLE calendar_events');
+      connection.execute('''
+        CREATE TABLE calendar_events (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          event_date TEXT NOT NULL,
+          recurrence TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT ''
+        )
+      ''');
+      connection.execute('''
+        INSERT INTO calendar_events(id, title, event_date, recurrence, description)
+        VALUES ('legacy', 'Vereinsabend', '2026-04-12', 'yearly', 'Notiz')
+      ''');
+      connection.execute('PRAGMA user_version = 19');
+    });
+
+    final events = await database.loadCalendarEvents();
+
+    expect(events.single.title, 'Vereinsabend');
+    expect(events.single.description, 'Notiz');
+    expect(events.single.type, CalendarEventType.event);
+    expect(events.single.showHomeReminder, isTrue);
+    expect(events.single.reminderStart, isNull);
   });
 
   testWidgets('calendar page creates and edits a recurring event', (
@@ -152,7 +231,7 @@ void main() {
     await _pumpDialogTransition(tester);
 
     await _pumpUntilVisible(tester, find.text('Jahresfeier'));
-    expect(find.textContaining('jährlich'), findsOneWidget);
+    expect(find.textContaining('jedes Jahr'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

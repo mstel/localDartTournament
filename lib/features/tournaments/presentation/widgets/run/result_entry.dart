@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../../shared/theme/tournament_display_palette.dart';
+import '../../../../../app/app_theme.dart';
 import '../../../domain/tournament_models.dart';
 import '../../utils/match_display_label.dart';
 import '../../../domain/set_result_validation.dart';
@@ -44,6 +45,7 @@ class MatchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final accent = appAccentColor(context);
     final canEdit = canEditResult && match.hasPlayers;
     String playerLabel(bool home) {
       return (home ? match.homePlayer : match.awayPlayer)?.name ??
@@ -96,7 +98,7 @@ class MatchResultTile extends StatelessWidget {
     final borderColor = isRunning
         ? const Color(0xFF4ED9A4)
         : isFocused
-        ? colorScheme.primary
+        ? accent
         : isLight
         ? colorScheme.outlineVariant
         : colorScheme.outlineVariant.withAlpha(150);
@@ -724,7 +726,7 @@ class _ResultDialogState extends State<ResultDialog> {
                   'Sieger: $provisionalWinner',
                   key: const ValueKey('provisional-winner'),
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
+                    color: appAccentColor(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),

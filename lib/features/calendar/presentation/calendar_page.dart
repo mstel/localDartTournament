@@ -17,8 +17,75 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   late final LocalAppDatabase _database =
       widget._database ?? LocalAppDatabase();
-  late Future<List<CalendarEvent>> _events = _database.loadCalendarEvents();
+  late Future<List<CalendarEvent>> _events = _loadEvents();
+  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
   bool _saving = false;
+
+  Future<List<CalendarEvent>> _loadEvents() async {
+    final events = await _database.loadCalendarEvents();
+    final profiles = await _database.loadPlayerProfiles();
+    final birthdays = <CalendarEvent>[];
+    for (final profile in profiles) {
+      final date = _birthMonthDay(profile.birthdate);
+      if (date == null) continue;
+      final birthday = DateTime(2000, date.$1, date.$2);
+      birthdays.add(
+        CalendarEvent(
+          id: 'birthday:${profile.id}',
+          title: 'Geburtstag: ${profile.displayName}',
+          date: birthday,
+          recurrence: CalendarEventRecurrence.yearly,
+          type: CalendarEventType.birthday,
+          showHomeReminder: true,
+          reminderStart: DateTime(2000, date.$1, date.$2 - 7),
+          reminderEnd: DateTime(2000, date.$1, date.$2 + 7),
+          playerId: profile.id,
+        ),
+      );
+    }
+    return [...events, ...birthdays];
+  }
+
+  (int, int)? _birthMonthDay(String value) {
+    final text = value.trim();
+    final dotDate = RegExp(
+      r'^(\d{1,2})\.(\d{1,2})(?:\.(\d{4})?)?$',
+    ).firstMatch(text);
+    final isoDate = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(text);
+    final monthDay = RegExp(r'^(\d{1,2})-(\d{1,2})$').firstMatch(text);
+    final day = int.tryParse(dotDate?.group(1) ?? isoDate?.group(3) ?? '');
+    final month = int.tryParse(dotDate?.group(2) ?? isoDate?.group(2) ?? '');
+    final apiMonth = int.tryParse(monthDay?.group(1) ?? '');
+    final apiDay = int.tryParse(monthDay?.group(2) ?? '');
+    final resolvedMonth = month ?? apiMonth;
+    final resolvedDay = day ?? apiDay;
+    if (resolvedMonth == null || resolvedDay == null) return null;
+    final validated = DateTime(2000, resolvedMonth, resolvedDay);
+    if (validated.month != resolvedMonth || validated.day != resolvedDay) {
+      return null;
+    }
+    return (resolvedMonth, resolvedDay);
+  }
+
+  DateTime? _dateInYear(CalendarEvent event, int year) =>
+      event.occurrenceIn(year);
+
+  List<({CalendarEvent event, DateTime date})> _eventsInMonth(
+    List<CalendarEvent> events,
+  ) {
+    final matches = <({CalendarEvent event, DateTime date})>[];
+    for (final event in events) {
+      final date = _dateInYear(event, _selectedDate.year);
+      if (date != null && date.month == _selectedDate.month) {
+        matches.add((event: event, date: date));
+      }
+    }
+    matches.sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.event.title.compareTo(b.event.title);
+    });
+    return matches;
+  }
 
   Future<void> _addEvent() async {
     final event = await showDialog<CalendarEvent>(
@@ -30,6 +97,7 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _editEvent(CalendarEvent event) async {
+    if (event.playerId != null) return;
     final updated = await showDialog<CalendarEvent>(
       context: context,
       builder: (context) => _CalendarEventDialog(event: event),
@@ -42,7 +110,7 @@ class _CalendarPageState extends State<CalendarPage> {
     setState(() => _saving = true);
     try {
       await _database.saveCalendarEvent(event);
-      if (mounted) setState(() => _events = _database.loadCalendarEvents());
+      if (mounted) setState(() => _events = _loadEvents());
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -57,6 +125,7 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _delete(CalendarEvent event) async {
+    if (event.playerId != null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -78,7 +147,7 @@ class _CalendarPageState extends State<CalendarPage> {
     setState(() => _saving = true);
     try {
       await _database.deleteCalendarEvent(event.id);
-      if (mounted) setState(() => _events = _database.loadCalendarEvents());
+      if (mounted) setState(() => _events = _loadEvents());
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -100,6 +169,12 @@ class _CalendarPageState extends State<CalendarPage> {
         : '$day.$month.${date.year}';
   }
 
+  String _typeLabel(CalendarEventType type) => switch (type) {
+    CalendarEventType.event => 'Veranstaltung',
+    CalendarEventType.birthday => 'Geburtstag',
+    CalendarEventType.other => 'Sonstige',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Kalender')),
@@ -111,53 +186,87 @@ class _CalendarPageState extends State<CalendarPage> {
     body: SafeArea(
       child: FutureBuilder<List<CalendarEvent>>(
         future: _events,
-        builder: (context, snapshot) => AdaptiveContentList(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-          children: [
-            Text(
-              'Vereinskalender',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Einmalige Termine und jährlich wiederkehrende Veranstaltungen. '
-              'Geburtstage aus dem Spielerkatalog und Turniere werden automatisch ergänzt.',
-            ),
-            if (snapshot.connectionState == ConnectionState.waiting)
-              const LinearProgressIndicator(),
-            if (snapshot.hasError)
-              Text('Kalender konnte nicht geladen werden: ${snapshot.error}'),
-            if (snapshot.hasData && snapshot.data!.isEmpty)
-              const Card(
-                child: ListTile(
-                  leading: Icon(Icons.event_note_outlined),
-                  title: Text('Noch keine eigenen Termine eingetragen.'),
-                ),
+        builder: (context, snapshot) {
+          final events = snapshot.data ?? const <CalendarEvent>[];
+          final monthEvents = _eventsInMonth(events);
+          return AdaptiveContentList(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+            children: [
+              Text(
+                'Vereinskalender',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-            for (final event in snapshot.data ?? const <CalendarEvent>[])
+              const SizedBox(height: 8),
+              const Text(
+                'Veranstaltungen, Geburtstage und sonstige Termine. '
+                'Geburtstage aus dem Spielerkatalog werden automatisch ergänzt.',
+              ),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator(),
+              if (snapshot.hasError)
+                Text('Kalender konnte nicht geladen werden: ${snapshot.error}'),
               Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_outlined),
-                  title: Text(event.title),
-                  subtitle: Text(
-                    '${_dateLabel(event.date, event.recurrence)}'
-                    '${event.description.isEmpty ? '' : '\n${event.description}'}',
-                  ),
-                  isThreeLine: event.description.isNotEmpty,
-                  onTap: _saving ? null : () => _editEvent(event),
-                  trailing: IconButton(
-                    tooltip: 'Termin löschen',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    onPressed: _saving ? null : () => _delete(event),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
+                child: CalendarDatePicker(
+                  initialDate: _selectedDate,
+                  currentDate: DateUtils.dateOnly(DateTime.now()),
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2200),
+                  onDateChanged: (date) =>
+                      setState(() => _selectedDate = DateUtils.dateOnly(date)),
                 ),
               ),
-          ],
-        ),
+              Text(
+                'Termine im ${_selectedDate.month.toString().padLeft(2, '0')}.${_selectedDate.year}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (snapshot.hasData && monthEvents.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.event_note_outlined),
+                    title: Text(
+                      'In diesem Monat sind keine Termine eingetragen.',
+                    ),
+                  ),
+                ),
+              for (final item in monthEvents)
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      item.event.type == CalendarEventType.birthday
+                          ? Icons.cake_outlined
+                          : Icons.event_outlined,
+                    ),
+                    title: Text(item.event.title),
+                    subtitle: Text(
+                      '${_dateLabel(item.date, item.event.recurrence)} · '
+                      '${_typeLabel(item.event.type)}'
+                      '${item.event.description.isEmpty ? '' : '\n${item.event.description}'}',
+                    ),
+                    isThreeLine: item.event.description.isNotEmpty,
+                    onTap: item.event.playerId != null || _saving
+                        ? null
+                        : () => _editEvent(item.event),
+                    trailing: item.event.playerId != null
+                        ? const Tooltip(
+                            message: 'Geburtstag aus dem Spielerkatalog',
+                            child: Icon(Icons.lock_outline),
+                          )
+                        : IconButton(
+                            tooltip: 'Termin löschen',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            onPressed: _saving
+                                ? null
+                                : () => _delete(item.event),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     ),
   );
@@ -179,9 +288,16 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
   late final TextEditingController _description = TextEditingController(
     text: widget.event?.description ?? '',
   );
-  late DateTime _date = widget.event?.date ?? DateTime.now();
+  late DateTime _date =
+      widget.event?.date ?? DateUtils.dateOnly(DateTime.now());
   late CalendarEventRecurrence _recurrence =
       widget.event?.recurrence ?? CalendarEventRecurrence.none;
+  late CalendarEventType _type = widget.event?.type ?? CalendarEventType.event;
+  late bool _showHomeReminder = widget.event?.showHomeReminder ?? true;
+  late DateTime _reminderStart =
+      widget.event?.reminderStart ?? DateUtils.dateOnly(DateTime.now());
+  late DateTime _reminderEnd =
+      widget.event?.reminderEnd ?? DateUtils.dateOnly(DateTime.now());
 
   @override
   void dispose() {
@@ -190,22 +306,32 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
     super.dispose();
   }
 
-  String _dateLabel() {
-    final day = _date.day.toString().padLeft(2, '0');
-    final month = _date.month.toString().padLeft(2, '0');
-    return _recurrence == CalendarEventRecurrence.yearly
-        ? '$day.$month. · jährlich'
-        : '$day.$month.${_date.year}';
-  }
+  String _dateLabel(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}.'
+      '${date.month.toString().padLeft(2, '0')}.${date.year}';
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate({required bool reminder, required bool start}) async {
+    final current = reminder
+        ? start
+              ? _reminderStart
+              : _reminderEnd
+        : _date;
     final selected = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: current,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
     );
-    if (selected != null && mounted) setState(() => _date = selected);
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (!reminder) {
+        _date = selected;
+      } else if (start) {
+        _reminderStart = selected;
+      } else {
+        _reminderEnd = selected;
+      }
+    });
   }
 
   void _save() {
@@ -218,9 +344,17 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
             widget.event?.id ??
             'event-${DateTime.now().microsecondsSinceEpoch}',
         title: title,
-        date: _date,
+        date: DateUtils.dateOnly(_date),
         recurrence: _recurrence,
         description: _description.text.trim(),
+        type: _type,
+        showHomeReminder: _showHomeReminder,
+        reminderStart: _showHomeReminder
+            ? DateUtils.dateOnly(_reminderStart)
+            : null,
+        reminderEnd: _showHomeReminder
+            ? DateUtils.dateOnly(_reminderEnd)
+            : null,
       ),
     );
   }
@@ -256,6 +390,32 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
             ),
           ),
           const SizedBox(height: 12),
+          DropdownButtonFormField<CalendarEventType>(
+            initialValue: _type,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Typ',
+              border: OutlineInputBorder(),
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: CalendarEventType.event,
+                child: Text('Veranstaltung'),
+              ),
+              DropdownMenuItem(
+                value: CalendarEventType.birthday,
+                child: Text('Geburtstag'),
+              ),
+              DropdownMenuItem(
+                value: CalendarEventType.other,
+                child: Text('Sonstige'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _type = value);
+            },
+          ),
+          const SizedBox(height: 12),
           DropdownButtonFormField<CalendarEventRecurrence>(
             initialValue: _recurrence,
             isExpanded: true,
@@ -281,11 +441,43 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: _pickDate,
+              onPressed: () => _pickDate(reminder: false, start: false),
               icon: const Icon(Icons.calendar_today_outlined),
-              label: Text(_dateLabel()),
+              label: Text(_dateLabel(_date)),
             ),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Erinnerung auf Startseite anzeigen?'),
+            value: _showHomeReminder,
+            onChanged: (value) => setState(() => _showHomeReminder = value),
+          ),
+          if (_showHomeReminder) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Zeitraum der Anzeige',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _pickDate(reminder: true, start: true),
+                  icon: const Icon(Icons.first_page),
+                  label: Text('Von ${_dateLabel(_reminderStart)}'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _pickDate(reminder: true, start: false),
+                  icon: const Icon(Icons.last_page),
+                  label: Text('Bis ${_dateLabel(_reminderEnd)}'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     ),

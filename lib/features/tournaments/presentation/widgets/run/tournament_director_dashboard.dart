@@ -814,7 +814,7 @@ class _TournamentDirectorDashboardState
         color: isPriority ? _palette.cardEmphasis : _palette.card,
         border: Border.all(
           color: isRunning
-              ? Colors.green.shade700
+              ? appAccentColor(context)
               : isPriority
               ? _palette.accent.withAlpha(180)
               : _palette.border.withAlpha(150),
@@ -1111,7 +1111,7 @@ class _TournamentDirectorDashboardState
                       : blocked
                       ? Theme.of(context).colorScheme.error
                       : state.usesGlobalWaitlist || suggestion != null
-                      ? Colors.green.shade700
+                      ? appAccentColor(context)
                       : _palette.mutedText;
                   final assignedGroups =
                       state.configuredGroupsByBoard()[board] ??

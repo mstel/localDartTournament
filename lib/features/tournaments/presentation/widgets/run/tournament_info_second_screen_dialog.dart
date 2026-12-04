@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../app/app_theme.dart';
 import '../../../../../shared/widgets/adaptive_content.dart';
 import '../../../application/tournament_info_summary.dart';
 import '../../../application/tournament_timing.dart';
@@ -52,7 +53,7 @@ class TournamentInfoSecondScreenDialog extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline, color: theme.colorScheme.primary),
+                  Icon(Icons.info_outline, color: appAccentColor(context)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

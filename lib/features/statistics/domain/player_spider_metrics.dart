@@ -10,6 +10,8 @@ class PlayerSpiderValues {
     required this.bestPerformances,
     required this.winRate,
     this.bestPerformanceRate = 0,
+    this.bestPerformancePerParticipation = 0,
+    this.participations = 0,
   });
 
   final double scoring;
@@ -17,13 +19,15 @@ class PlayerSpiderValues {
   final double checkoutPercent;
   final double bestPerformances;
   final double bestPerformanceRate;
+  final double bestPerformancePerParticipation;
+  final int participations;
   final double winRate;
 
   static const labels = [
     'Scoring',
     'Average',
     'Checkout%',
-    'Bestleistungen je Teilnahme',
+    'Bestleistungen pro Teilnahme',
     'Siegesrate',
   ];
 
@@ -31,7 +35,7 @@ class PlayerSpiderValues {
     scoring,
     average,
     checkoutPercent,
-    bestPerformanceRate,
+    bestPerformancePerParticipation,
     winRate,
   ];
 
@@ -41,6 +45,8 @@ class PlayerSpiderValues {
     'checkoutPercent': checkoutPercent,
     'bestPerformances': bestPerformances,
     'bestPerformanceRate': bestPerformanceRate,
+    'bestPerformancePerParticipation': bestPerformancePerParticipation,
+    'participations': participations,
     'winRate': winRate,
   };
 
@@ -56,6 +62,10 @@ class PlayerSpiderValues {
       checkoutPercent: summary.checkoutRate ?? 0,
       bestPerformances: _bestPerformanceCount(stats).toDouble(),
       bestPerformanceRate: bestPerformanceRate,
+      bestPerformancePerParticipation: stats.tournaments > 0
+          ? _bestPerformanceCount(stats) / stats.tournaments
+          : 0,
+      participations: stats.tournaments,
       winRate: stats.matchWinRate,
     );
   }
@@ -97,6 +107,8 @@ class PlayerSpiderValues {
     checkoutPercent: checkoutPercent,
     bestPerformances: bestPerformances,
     bestPerformanceRate: rate,
+    bestPerformancePerParticipation: bestPerformancePerParticipation,
+    participations: participations,
     winRate: winRate,
   );
 }
@@ -132,6 +144,10 @@ class PlayerSpiderComparison {
     required Iterable<PlayerSpiderValues> cohort,
   }) {
     final values = cohort.toList();
+    final totalParticipations = values.fold<int>(
+      0,
+      (sum, value) => sum + value.participations,
+    );
     if (values.isEmpty) {
       return PlayerSpiderComparison(
         player: player,
@@ -159,6 +175,17 @@ class PlayerSpiderComparison {
       checkoutPercent: avg((v) => v.checkoutPercent),
       bestPerformances: avg((v) => v.bestPerformances),
       bestPerformanceRate: 100,
+      bestPerformancePerParticipation: totalParticipations == 0
+          ? 0
+          : values.fold<double>(
+                  0,
+                  (sum, value) =>
+                      sum +
+                      value.bestPerformancePerParticipation *
+                          value.participations,
+                ) /
+                totalParticipations,
+      participations: totalParticipations,
       winRate: avg((v) => v.winRate),
     );
     final clubMax = PlayerSpiderValues(
@@ -167,6 +194,10 @@ class PlayerSpiderComparison {
       checkoutPercent: maxValue((v) => v.checkoutPercent),
       bestPerformances: maxValue((v) => v.bestPerformances),
       bestPerformanceRate: maxValue((v) => v.bestPerformanceRate),
+      bestPerformancePerParticipation: maxValue(
+        (v) => v.bestPerformancePerParticipation,
+      ),
+      participations: 0,
       winRate: 100,
     );
     return PlayerSpiderComparison(

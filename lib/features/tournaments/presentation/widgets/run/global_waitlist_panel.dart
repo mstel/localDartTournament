@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../app/app_theme.dart';
 import '../../../application/tournament_director_snapshot.dart';
 import '../../../domain/engines/board_scheduling_engine.dart';
 import '../../../domain/tournament_models.dart';
@@ -25,8 +26,9 @@ class GlobalWaitlistPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final plan = snapshot.globalWaitlist;
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final accent = appAccentColor(context);
     final surface = theme.colorScheme.surfaceContainerHighest;
+    final readableText = theme.colorScheme.onSurface;
     final spacing = dense ? 6.0 : 10.0;
 
     return Semantics(
@@ -57,7 +59,7 @@ class GlobalWaitlistPanel extends StatelessWidget {
                       'Gemeinsame Warteliste',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
-                        color: accent,
+                        color: readableText,
                       ),
                     ),
                   ],
@@ -94,7 +96,7 @@ class GlobalWaitlistPanel extends StatelessWidget {
             Text(
               'Die nächste Begegnung startet an einem freien Board.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: readableText.withValues(alpha: 0.82),
               ),
             ),
             if ([
@@ -107,7 +109,7 @@ class GlobalWaitlistPanel extends StatelessWidget {
                 child: Text(
                   'Einige Begegnungen sind vorläufig übersprungen, weil ihre Spieler noch spielen.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: readableText.withValues(alpha: 0.82),
                   ),
                 ),
               ),
@@ -172,9 +174,6 @@ class _MatchRow extends StatelessWidget {
     final GroupMatch match = entry.match;
     final group = _groupShortLabel(entry.groupKey);
     final isFixed = fixed && showFixedIndicator;
-    final color = isFixed
-        ? theme.colorScheme.onPrimaryContainer
-        : theme.colorScheme.onSurfaceVariant;
     return Padding(
       padding: EdgeInsets.only(top: dense ? 3 : 4),
       child: Row(
@@ -185,14 +184,18 @@ class _MatchRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: isFixed
-                  ? theme.colorScheme.primaryContainer
-                  : theme.colorScheme.surfaceContainerHighest,
+                  ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
+                  : theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.65,
+                    ),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               '$number',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: color,
+                color: isFixed
+                    ? theme.colorScheme.onPrimaryContainer
+                    : theme.colorScheme.onSurface,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -213,7 +216,7 @@ class _MatchRow extends StatelessWidget {
             Text(
               '· $group',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.onSurface,
               ),
             ),
           ],
@@ -234,7 +237,7 @@ class _MatchRow extends StatelessWidget {
               child: Icon(
                 Icons.lock_outline,
                 size: 14,
-                color: theme.colorScheme.primary,
+                color: theme.colorScheme.onSurface,
               ),
             ),
         ],

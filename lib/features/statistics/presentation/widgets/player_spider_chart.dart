@@ -13,6 +13,8 @@ class PlayerSpiderMetric {
     this.valueText,
     this.averageText,
     this.maxText,
+    this.secondaryNormalizedValue,
+    this.secondaryValueText,
   });
 
   final String label;
@@ -24,6 +26,8 @@ class PlayerSpiderMetric {
   final String? valueText;
   final String? averageText;
   final String? maxText;
+  final double? secondaryNormalizedValue;
+  final String? secondaryValueText;
 
   String get displayValue => valueText ?? _defaultFormat(value);
   String get displayAverage => averageText ?? _defaultFormat(averageValue);
@@ -43,6 +47,10 @@ class PlayerSpiderChart extends StatelessWidget {
     this.size = 260,
     this.title,
     this.subtitle,
+    this.playerLabel = 'Spieler',
+    this.secondaryPlayerLabel,
+    this.secondaryPlayerColor,
+    this.clubColor,
   });
 
   final List<PlayerSpiderMetric> metrics;
@@ -50,6 +58,10 @@ class PlayerSpiderChart extends StatelessWidget {
   final double size;
   final String? title;
   final String? subtitle;
+  final String playerLabel;
+  final String? secondaryPlayerLabel;
+  final Color? secondaryPlayerColor;
+  final Color? clubColor;
 
   @override
   Widget build(BuildContext context) {
@@ -78,13 +90,18 @@ class PlayerSpiderChart extends StatelessWidget {
           child: _SpiderChartWithTooltip(
             metrics: metrics,
             playerColor: playerColor,
+            secondaryPlayerColor: secondaryPlayerColor,
+            playerLabel: playerLabel,
+            secondaryPlayerLabel: secondaryPlayerLabel,
             gridColor: theme.colorScheme.outlineVariant,
             labelStyle:
                 theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ) ??
                 const TextStyle(fontSize: 11),
-            averageColor: theme.colorScheme.secondary.withValues(alpha: 0.85),
+            averageColor:
+                clubColor ??
+                theme.colorScheme.secondary.withValues(alpha: 0.85),
           ),
         ),
         const SizedBox(height: 8),
@@ -93,16 +110,25 @@ class PlayerSpiderChart extends StatelessWidget {
           spacing: 12,
           runSpacing: 4,
           children: [
-            _LegendDot(color: playerColor, label: 'Spieler'),
-            _LegendDot(
-              color: theme.colorScheme.secondary.withValues(alpha: 0.85),
-              label: 'Vereinsdurchschnitt',
-            ),
-            _LegendDot(
-              color: theme.colorScheme.outline,
-              label: 'Vereinsmaximum',
-              filled: false,
-            ),
+            _LegendDot(color: playerColor, label: playerLabel),
+            if (secondaryPlayerColor case final secondaryColor?)
+              _LegendDot(
+                color: secondaryColor,
+                label: secondaryPlayerLabel ?? 'Vergleichsspieler',
+              )
+            else ...[
+              _LegendDot(
+                color:
+                    clubColor ??
+                    theme.colorScheme.secondary.withValues(alpha: 0.85),
+                label: 'Vereinsdurchschnitt',
+              ),
+              _LegendDot(
+                color: theme.colorScheme.outline,
+                label: 'Vereinsmaximum',
+                filled: false,
+              ),
+            ],
           ],
         ),
       ],
@@ -152,6 +178,9 @@ class _SpiderChartWithTooltip extends StatefulWidget {
   const _SpiderChartWithTooltip({
     required this.metrics,
     required this.playerColor,
+    required this.secondaryPlayerColor,
+    required this.playerLabel,
+    required this.secondaryPlayerLabel,
     required this.gridColor,
     required this.labelStyle,
     required this.averageColor,
@@ -159,6 +188,9 @@ class _SpiderChartWithTooltip extends StatefulWidget {
 
   final List<PlayerSpiderMetric> metrics;
   final Color playerColor;
+  final Color? secondaryPlayerColor;
+  final String playerLabel;
+  final String? secondaryPlayerLabel;
   final Color gridColor;
   final TextStyle labelStyle;
   final Color averageColor;
@@ -191,6 +223,7 @@ class _SpiderChartWithTooltipState extends State<_SpiderChartWithTooltip> {
                     painter: _PlayerSpiderPainter(
                       metrics: widget.metrics,
                       playerColor: widget.playerColor,
+                      secondaryPlayerColor: widget.secondaryPlayerColor,
                       gridColor: widget.gridColor,
                       labelStyle: widget.labelStyle,
                       averageColor: widget.averageColor,
@@ -217,7 +250,12 @@ class _SpiderChartWithTooltipState extends State<_SpiderChartWithTooltip> {
     if (index != _hovered) setState(() => _hovered = index);
   }
 
-  Widget _tooltip(ThemeData theme, Size size, PlayerSpiderMetric metric, int i) {
+  Widget _tooltip(
+    ThemeData theme,
+    Size size,
+    PlayerSpiderMetric metric,
+    int i,
+  ) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) * 0.32;
     final angleStep = (math.pi * 2) / widget.metrics.length;
@@ -225,7 +263,10 @@ class _SpiderChartWithTooltipState extends State<_SpiderChartWithTooltip> {
     final point =
         center + Offset(math.cos(angle) * radius, math.sin(angle) * radius);
     const tooltipWidth = 190.0;
-    final left = (point.dx - tooltipWidth / 2).clamp(0.0, size.width - tooltipWidth);
+    final left = (point.dx - tooltipWidth / 2).clamp(
+      0.0,
+      size.width - tooltipWidth,
+    );
     final placeAbove = point.dy > size.height * 0.45;
     final top = placeAbove
         ? (point.dy - 96).clamp(0.0, size.height - 90)
@@ -247,11 +288,20 @@ class _SpiderChartWithTooltipState extends State<_SpiderChartWithTooltip> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(metric.label,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('Spieler: ${metric.displayValue}'),
-                  Text('Vereinsdurchschnitt: ${metric.displayAverage}'),
-                  Text('Vereinsmaximum: ${metric.displayMax}'),
+                  Text(
+                    metric.label,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text('${widget.playerLabel}: ${metric.displayValue}'),
+                  if (widget.secondaryPlayerColor != null)
+                    Text(
+                      '${widget.secondaryPlayerLabel ?? 'Vergleichsspieler'}: '
+                      '${metric.secondaryValueText ?? '–'}',
+                    )
+                  else ...[
+                    Text('Vereinsdurchschnitt: ${metric.displayAverage}'),
+                    Text('Vereinsmaximum: ${metric.displayMax}'),
+                  ],
                 ],
               ),
             ),
@@ -266,6 +316,7 @@ class _PlayerSpiderPainter extends CustomPainter {
   _PlayerSpiderPainter({
     required this.metrics,
     required this.playerColor,
+    required this.secondaryPlayerColor,
     required this.gridColor,
     required this.labelStyle,
     required this.averageColor,
@@ -274,6 +325,7 @@ class _PlayerSpiderPainter extends CustomPainter {
 
   final List<PlayerSpiderMetric> metrics;
   final Color playerColor;
+  final Color? secondaryPlayerColor;
   final Color gridColor;
   final TextStyle labelStyle;
   final Color averageColor;
@@ -295,8 +347,12 @@ class _PlayerSpiderPainter extends CustomPainter {
       final angle = startAngle + angleStep * i;
       final axisEnd =
           center + Offset(math.cos(angle) * radius, math.sin(angle) * radius);
-      final labelCenter = center +
-          Offset(math.cos(angle) * (radius + 24), math.sin(angle) * (radius + 24));
+      final labelCenter =
+          center +
+          Offset(
+            math.cos(angle) * (radius + 24),
+            math.sin(angle) * (radius + 24),
+          );
       // Hover anywhere near axis/label area, not only endpoint.
       final axisDist = _distanceToSegment(position, center, axisEnd);
       final endDist = (axisEnd - position).distance;
@@ -355,12 +411,14 @@ class _PlayerSpiderPainter extends CustomPainter {
 
     for (var i = 0; i < metrics.length; i++) {
       final angle = startAngle + angleStep * i;
-      final end = center + Offset(math.cos(angle) * radius, math.sin(angle) * radius);
+      final end =
+          center + Offset(math.cos(angle) * radius, math.sin(angle) * radius);
       canvas.drawLine(center, end, axisPaint);
 
       final labelRadius = radius + 24;
       final labelCenter =
-          center + Offset(math.cos(angle) * labelRadius, math.sin(angle) * labelRadius);
+          center +
+          Offset(math.cos(angle) * labelRadius, math.sin(angle) * labelRadius);
       final isHovered = i == hoveredIndex;
       final style = isHovered
           ? labelStyle.copyWith(fontWeight: FontWeight.w700)
@@ -376,7 +434,11 @@ class _PlayerSpiderPainter extends CustomPainter {
         Offset(labelCenter.dx - tp.width / 2, labelCenter.dy - tp.height / 2),
       );
       if (isHovered) {
-        canvas.drawCircle(end, 5, Paint()..color = playerColor.withValues(alpha: 0.18));
+        canvas.drawCircle(
+          end,
+          5,
+          Paint()..color = playerColor.withValues(alpha: 0.18),
+        );
       }
     }
 
@@ -417,7 +479,8 @@ class _PlayerSpiderPainter extends CustomPainter {
         for (var i = 0; i < metrics.length; i++) {
           final angle = startAngle + angleStep * i;
           final r = radius * values[i].clamp(0.0, 1.0);
-          final point = center + Offset(math.cos(angle) * r, math.sin(angle) * r);
+          final point =
+              center + Offset(math.cos(angle) * r, math.sin(angle) * r);
           final isHovered = i == hoveredIndex;
           canvas.drawCircle(point, isHovered ? 4.5 : 3, Paint()..color = color);
           if (isHovered) {
@@ -434,12 +497,21 @@ class _PlayerSpiderPainter extends CustomPainter {
       }
     }
 
-    drawPolygon(
-      metrics.map((m) => m.normalizedAverage).toList(),
-      averageColor,
-      fill: false,
-      drawPoints: true,
-    );
+    if (secondaryPlayerColor case final secondaryColor?) {
+      drawPolygon(
+        metrics.map((m) => m.secondaryNormalizedValue ?? 0).toList(),
+        secondaryColor,
+        fill: true,
+        drawPoints: true,
+      );
+    } else {
+      drawPolygon(
+        metrics.map((m) => m.normalizedAverage).toList(),
+        averageColor,
+        fill: false,
+        drawPoints: true,
+      );
+    }
     drawPolygon(
       metrics.map((m) => m.normalizedValue).toList(),
       playerColor,
@@ -452,6 +524,7 @@ class _PlayerSpiderPainter extends CustomPainter {
   bool shouldRepaint(covariant _PlayerSpiderPainter oldDelegate) {
     return oldDelegate.metrics != metrics ||
         oldDelegate.playerColor != playerColor ||
+        oldDelegate.secondaryPlayerColor != secondaryPlayerColor ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.averageColor != averageColor ||
         oldDelegate.hoveredIndex != hoveredIndex;

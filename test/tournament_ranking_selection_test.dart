@@ -425,7 +425,8 @@ void main() {
         const ValueKey('kratzer-handicaps-enabled'),
       );
       expect(tester.widget<SwitchListTile>(enabledSwitch).value, isFalse);
-      tester.widget<SwitchListTile>(enabledSwitch).onChanged!(true);
+      await tester.ensureVisible(enabledSwitch);
+      await tester.tap(enabledSwitch);
       await tester.pumpAndSettle();
       expect(
         (tournament.runStages.single as KnockoutTournamentRunStage)
@@ -463,9 +464,13 @@ void main() {
       final bonusHighFinish = find.byKey(
         const ValueKey('kratzer-bonus-life-high-finish'),
       );
-      tester.widget<SwitchListTile>(bonusLife180).onChanged!(true);
+      await tester.ensureVisible(bonusLife180);
       await tester.pumpAndSettle();
-      tester.widget<SwitchListTile>(bonusHighFinish).onChanged!(true);
+      await tester.tap(bonusLife180);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(bonusHighFinish);
+      await tester.pumpAndSettle();
+      await tester.tap(bonusHighFinish);
       await tester.pumpAndSettle();
       final bonusUpdated =
           tournament.runStages.single as KnockoutTournamentRunStage;

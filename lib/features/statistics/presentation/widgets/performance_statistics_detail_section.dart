@@ -131,7 +131,7 @@ class _PerformanceStatisticsDetailSectionState
                 return PlayerSpiderChart(
                   title: 'Leistungsprofil',
                   subtitle: hasPlayerData
-                      ? '100 % = Durchschnitt je Teilnahme, Außenkante = 200 %'
+                      ? null
                       : 'Keine Daten im ausgewählten Zeitraum – Vereinsdurchschnitt angezeigt',
                   metrics: [
                     for (var i = 0; i < PlayerSpiderValues.labels.length; i++)
@@ -144,7 +144,9 @@ class _PerformanceStatisticsDetailSectionState
                             ? _normalizedSpiderValue(spider, i)
                             : 0,
                         normalizedAverage: _normalizedSpiderAverage(spider, i),
-                        valueText: hasPlayerData ? null : '–',
+                        valueText: hasPlayerData
+                            ? _spiderValueText(spider.player.toList()[i], i)
+                            : '–',
                         averageText: _spiderValueText(
                           spider.clubAverage.toList()[i],
                           i,
@@ -275,7 +277,9 @@ class _PerformanceStatisticsDetailSectionState
     final max = spider.clubMax.toList()[index];
     if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
     if (index == 3) {
-      return PlayerSpiderComparison.normalizeBestPerformanceRate(value);
+      return PlayerSpiderComparison.normalizeBestPerformanceRate(
+        spider.player.bestPerformanceRate,
+      );
     }
     if (max <= 0) return 0;
     return (value / max).clamp(0.0, 1.0);
@@ -286,14 +290,17 @@ class _PerformanceStatisticsDetailSectionState
     final max = spider.clubMax.toList()[index];
     if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
     if (index == 3) {
-      return PlayerSpiderComparison.normalizeBestPerformanceRate(value);
+      return PlayerSpiderComparison.normalizeBestPerformanceRate(
+        spider.clubAverage.bestPerformanceRate,
+      );
     }
     if (max <= 0) return 0;
     return (value / max).clamp(0.0, 1.0);
   }
 
   String _spiderValueText(double value, int index) {
-    if (index == 2 || index == 3 || index == 4) {
+    if (index == 3) return value.toStringAsFixed(2);
+    if (index == 2 || index == 4) {
       return '${value.toStringAsFixed(1)} %';
     }
     return value.toStringAsFixed(1);

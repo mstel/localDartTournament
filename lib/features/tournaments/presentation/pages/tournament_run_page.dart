@@ -2448,38 +2448,61 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             ],
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                key: const ValueKey('second-screen-open'),
-                onPressed: _openSecondScreen,
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Infobildschirm öffnen (2. Monitor)'),
-              ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('second-screen-info-toggle'),
-                onPressed: _isSecondScreenActive
-                    ? _toggleSecondScreenInfo
-                    : null,
-                icon: const Icon(Icons.info_outline),
-                label: Text(
-                  _secondScreenInfoVisible
-                      ? 'Turnierinfos ausblenden (2. Monitor)'
-                      : 'Turnierinfos einblenden (2. Monitor)',
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final buttons = <Widget>[
+                FilledButton.icon(
+                  key: const ValueKey('second-screen-open'),
+                  onPressed: _openSecondScreen,
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Infobildschirm öffnen (2. Monitor)'),
                 ),
-              ),
-              if (_canShowSecondScreenGroups)
                 FilledButton.tonalIcon(
-                  key: const ValueKey('second-screen-groups-toggle'),
+                  key: const ValueKey('second-screen-info-toggle'),
                   onPressed: _isSecondScreenActive
-                      ? _showSecondScreenGroups
+                      ? _toggleSecondScreenInfo
                       : null,
-                  icon: const Icon(Icons.groups_outlined),
-                  label: const Text('Gruppenzuweisung einblenden (2. Monitor)'),
+                  icon: const Icon(Icons.info_outline),
+                  label: Text(
+                    _secondScreenInfoVisible
+                        ? 'Turnierinfos ausblenden (2. Monitor)'
+                        : 'Turnierinfos einblenden (2. Monitor)',
+                  ),
                 ),
-            ],
+                if (_canShowSecondScreenGroups)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('second-screen-groups-toggle'),
+                    onPressed: _isSecondScreenActive
+                        ? _showSecondScreenGroups
+                        : null,
+                    icon: const Icon(Icons.groups_outlined),
+                    label: const Text(
+                      'Gruppenzuweisung einblenden (2. Monitor)',
+                    ),
+                  ),
+              ];
+              if (constraints.maxWidth >= 680) {
+                return Row(
+                  children: [
+                    for (var index = 0; index < buttons.length; index++) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(child: buttons[index]),
+                    ],
+                  ],
+                );
+              }
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var index = 0; index < buttons.length; index++) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      buttons[index],
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -4545,11 +4568,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       );
     });
     try {
-      await _runController.saveProgress(
-        tournament: widget.tournament,
-        activeStageIndex: _activeStageIndex,
-        completedStageIndexes: _completedStageIndexes,
-      );
+      await _runController
+          .saveProgress(
+            tournament: widget.tournament,
+            activeStageIndex: _activeStageIndex,
+            completedStageIndexes: _completedStageIndexes,
+          )
+          .timeout(const Duration(seconds: 15));
       if (!mounted) return;
       setState(() => _savingKratzerHandicapSettings = false);
     } catch (error) {
@@ -4907,6 +4932,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             ],
           );
       widget.tournament.updatedAt = DateTime.now();
+      if (_activeStageIndex < widget.tournament.stages.length) {
+        widget.tournament.stages[_activeStageIndex] = widget
+            .tournament
+            .stages[_activeStageIndex]
+            .copyWith(groupAssignmentMode: result.mode.name);
+      }
       if (changed) {
         _replaceTournamentPlayerReferences(result.playerReplacements);
         widget.tournament.addActivity(
@@ -4919,10 +4950,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           clearsCompletion = true;
           widget.tournament.finishedAt = null;
         }
-        _persistGroupArrangementInDrawOrder(stage);
         _advanceKnockoutWinners();
         _ensureGroupDeciders();
       }
+      _persistGroupArrangementInDrawOrder(stage, confirmed: true);
     });
     await _saveTournamentProgress(
       allowUnfinishingCompleted: clearsCompletion,
@@ -4985,13 +5016,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
   }
 
-  void _persistGroupArrangementInDrawOrder(GroupTournamentRunStage runStage) {
+  void _persistGroupArrangementInDrawOrder(
+    GroupTournamentRunStage runStage, {
+    bool confirmed = false,
+  }) {
     final stageIndex = _activeStageIndex;
     if (stageIndex >= widget.tournament.stages.length) return;
     final stage = widget.tournament.stages[stageIndex];
     final isStartDraw = stage.groupDrawOnStart && stage.groupDrawCompleted;
     final isManualAssignment = stage.groupAssignmentMode == 'manual';
-    if (!stage.isGroupStage || (!isStartDraw && !isManualAssignment)) return;
+    if (!stage.isGroupStage ||
+        (!confirmed && !isStartDraw && !isManualAssignment)) {
+      return;
+    }
     final incomingPlayers = _incomingPlayersForStage(stageIndex);
     if (stage.groupSizes.length != runStage.groups.length) return;
     final slotOrder = <int?>[];
@@ -7904,8 +7941,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    LayoutBuilder(
-                                      builder: (context, constraints) {
+                                    Builder(
+                                      builder: (context) {
                                         final field = TextField(
                                           controller: _tournamentNameController,
                                           maxLength: 100,
@@ -7931,7 +7968,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                           icon: const Icon(Icons.save_outlined),
                                           label: const Text('Namen speichern'),
                                         );
-                                        if (constraints.maxWidth < 900 ||
+                                        if (MediaQuery.sizeOf(context).width <
+                                                900 ||
                                             MediaQuery.textScalerOf(
                                                   context,
                                                 ).scale(16) >
@@ -7998,40 +8036,35 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               ),
                             ),
                             const SizedBox(height: 12),
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                final pdfButton = TournamentSchedulePdfButton(
-                                  tournament: widget.tournament,
-                                );
-                                if (constraints.maxWidth < 760) {
-                                  return Column(
+                            MediaQuery.sizeOf(context).width < 760
+                                ? Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       _secondScreenSettingsCard(),
                                       const SizedBox(height: 12),
-                                      pdfButton,
+                                      TournamentSchedulePdfButton(
+                                        tournament: widget.tournament,
+                                      ),
                                     ],
-                                  );
-                                }
-                                return IntrinsicHeight(
-                                  child: Row(
+                                  )
+                                : Row(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
-                                        flex: 3,
+                                        flex: 4,
                                         child: _secondScreenSettingsCard(),
                                       ),
                                       const SizedBox(width: 12),
-                                      // Schmaler, damit Öffnen-, Info- und
-                                      // Hilfe-Button in einer Zeile bleiben.
-                                      Expanded(flex: 2, child: pdfButton),
+                                      Expanded(
+                                        flex: 1,
+                                        child: TournamentSchedulePdfButton(
+                                          tournament: widget.tournament,
+                                        ),
+                                      ),
                                     ],
                                   ),
-                                );
-                              },
-                            ),
                             if (widget.tournament.leagueMatch != null) ...[
                               const SizedBox(height: 12),
                               _leagueTeamSettingsCard(),

@@ -78,9 +78,7 @@ ThemeData _buildTheme({required bool isDark, required bool christmas}) {
                 ))
           .copyWith(
             primary: primary,
-            onPrimary: christmas
-                ? Colors.white
-                : const Color(0xFF121316),
+            onPrimary: christmas ? Colors.white : const Color(0xFF121316),
             primaryContainer: primaryContainer,
             onPrimaryContainer: onPrimaryContainer,
             secondary: christmas
@@ -147,9 +145,7 @@ ThemeData _buildTheme({required bool isDark, required bool christmas}) {
     minimumSize: const Size(48, 48),
     padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    textStyle: base.textTheme.labelLarge?.copyWith(
-      fontWeight: FontWeight.w700,
-    ),
+    textStyle: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
   );
   // Christmas keeps one high-contrast action style in both brightnesses:
   // solid fir green with white labels, including tonal FilledButton variants.
@@ -232,8 +228,9 @@ ThemeData _buildTheme({required bool isDark, required bool christmas}) {
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: BorderSide(color: primary, width: 2),
+        borderSide: BorderSide(color: accent, width: 2),
       ),
+      floatingLabelStyle: christmasDark ? TextStyle(color: accent) : null,
     ),
     filledButtonTheme: FilledButtonThemeData(style: actionButtonStyle),
     outlinedButtonTheme: OutlinedButtonThemeData(

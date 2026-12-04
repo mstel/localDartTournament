@@ -2609,14 +2609,19 @@ class _TournamentSecondScreenViewState
           OutlinedButton.icon(
             onPressed: _resetMonitorLayout,
             icon: const Icon(Icons.restart_alt),
-            label: const Text('Layout zurücksetzen'),
+            label: const Text('Standardlayout laden'),
           ),
         ],
         OutlinedButton.icon(
-          onPressed: () => setState(() {
-            _useCustomLayout = false;
-            _isEditingLayout = false;
-          }),
+          onPressed: _isEditingLayout
+              ? _resetMonitorLayout
+              : () => setState(() {
+                  _monitorPlacements = List.of(
+                    _defaultMonitorLayoutFor(tournament),
+                  );
+                  _loadedLayoutName = _standardMonitorLayoutNameFor(tournament);
+                  _useCustomLayout = false;
+                }),
           icon: const Icon(Icons.tv),
           label: const Text('Standardlayout'),
         ),
@@ -3489,7 +3494,13 @@ class _TournamentSecondScreenViewState
   }
 
   Future<void> _saveMonitorLayout() async {
-    final controller = TextEditingController(text: _loadedLayoutName ?? '');
+    final controller = TextEditingController(
+      text:
+          _loadedLayoutName == null ||
+              _isStandardMonitorLayout(_loadedLayoutName!)
+          ? _nextMonitorLayoutName()
+          : _loadedLayoutName!,
+    );
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -3517,6 +3528,14 @@ class _TournamentSecondScreenViewState
     );
     controller.dispose();
     if (name == null || name.isEmpty || !mounted) return;
+    if (_isStandardMonitorLayout(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Das Standardlayout kann nicht überschrieben werden.'),
+        ),
+      );
+      return;
+    }
     final saved = await _persistMonitorLayout(name);
     if (saved) {
       _customLayoutBeforeEditing = true;
@@ -3540,9 +3559,12 @@ class _TournamentSecondScreenViewState
       });
       return;
     }
-    final applied = await _persistMonitorLayout(
-      _loadedLayoutName ?? _standardMonitorLayoutNameFor(widget.tournament),
-    );
+    final layoutName =
+        _loadedLayoutName == null ||
+            _isStandardMonitorLayout(_loadedLayoutName!)
+        ? _nextMonitorLayoutName()
+        : _loadedLayoutName!;
+    final applied = await _persistMonitorLayout(layoutName);
     if (applied && mounted) {
       setState(() {
         _isEditingLayout = false;
@@ -3575,9 +3597,15 @@ class _TournamentSecondScreenViewState
     if (!_monitorPlacements.any((placement) => placement.widthUnits > 2)) {
       _monitorPlacements = _withIndependentColumns(_monitorPlacements);
     }
-    final resolvedName = _isStandardMonitorLayout(name)
-        ? _standardMonitorLayoutNameFor(widget.tournament)
-        : name;
+    if (_isStandardMonitorLayout(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Das Standardlayout kann nicht überschrieben werden.'),
+        ),
+      );
+      return false;
+    }
+    final resolvedName = name;
     try {
       await _storage.saveSecondScreenLayout(
         tournament: widget.tournament,
@@ -3752,35 +3780,25 @@ class _TournamentSecondScreenViewState
     'standard · kratzer',
   }.contains(name.trim().toLowerCase());
 
-  Future<void> _resetMonitorLayout() async {
+  String _nextMonitorLayoutName() {
+    var index = 1;
+    while (widget.tournament.secondScreenLayouts.containsKey('Layout$index')) {
+      index++;
+    }
+    return 'Layout$index';
+  }
+
+  void _resetMonitorLayout() {
     final standardName = _standardMonitorLayoutNameFor(widget.tournament);
     final defaultLayout = _defaultMonitorLayoutFor(widget.tournament);
-    try {
-      await _storage.saveSecondScreenLayout(
-        tournament: widget.tournament,
-        name: standardName,
-        placements: defaultLayout,
-        activate: true,
-      );
-      if (mounted) {
-        setState(() {
-          _monitorPlacements = List.of(defaultLayout);
-          _loadedLayoutName = standardName;
-          _useCustomLayout = true;
-          _isEditingLayout = true;
-          _customLayoutBeforeEditing = true;
-          _placementsBeforeEditing = List.of(defaultLayout);
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Layout konnte nicht zurückgesetzt werden: $error'),
-          ),
-        );
-      }
-    }
+    setState(() {
+      _monitorPlacements = List.of(defaultLayout);
+      _loadedLayoutName = standardName;
+      _useCustomLayout = true;
+      _isEditingLayout = true;
+      _customLayoutBeforeEditing = true;
+      _placementsBeforeEditing = null;
+    });
   }
 
   Widget _buildStageProgressPanel(
@@ -4540,22 +4558,28 @@ class _TournamentSecondScreenViewState
                     style: TextStyle(color: Colors.white70),
                   ),
                 )
-              : KnockoutBracketView(
-                  // Test-/Diagnoseanker für den scrollbaren Vorschau-Baum.
-                  key: const ValueKey('knockout-preview-vertical-scroll'),
-                  stage: displayStage,
-                  // Die Vorschau zeigt wie bisher die Weiterkommens-Hinweise
-                  // direkt an den Plätzen, nicht zusätzlich am Matchtitel.
-                  qualifyingRank: 0,
-                  placementMatches: displayStage.placementMatches,
-                  onEditResult: (_) {},
-                  canEditResults: false,
-                  drawMethodLabel: widget.showDrawMethodInNextStagePreview
-                      ? knockoutSeedingModeLabelForStage(
-                          widget.tournament,
-                          displayStage,
-                        )
-                      : null,
+              : Scrollbar(
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('knockout-preview-content-scroll'),
+                    child: KnockoutBracketView(
+                      // Test-/Diagnoseanker für den scrollbaren Vorschau-Baum.
+                      key: const ValueKey('knockout-preview-vertical-scroll'),
+                      stage: displayStage,
+                      // Die Vorschau zeigt wie bisher die Weiterkommens-Hinweise
+                      // direkt an den Plätzen, nicht zusätzlich am Matchtitel.
+                      qualifyingRank: 0,
+                      placementMatches: displayStage.placementMatches,
+                      onEditResult: (_) {},
+                      canEditResults: false,
+                      drawMethodLabel: widget.showDrawMethodInNextStagePreview
+                          ? knockoutSeedingModeLabelForStage(
+                              widget.tournament,
+                              displayStage,
+                            )
+                          : null,
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -6872,11 +6896,19 @@ class _TournamentSecondScreenViewState
                                   constraints: BoxConstraints(
                                     minHeight: itemExtent,
                                   ),
-                                  child: _buildRecentMatchRow(
-                                    context,
-                                    t,
-                                    match,
-                                    _changesForMatch(t, match, snapshot.data),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.card.withValues(
+                                        alpha: 0.62,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: _buildRecentMatchRow(
+                                      context,
+                                      t,
+                                      match,
+                                      _changesForMatch(t, match, snapshot.data),
+                                    ),
                                   ),
                                 );
                               },

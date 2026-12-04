@@ -1403,6 +1403,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('stage-type-field')),
+      -400,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<DropdownButtonFormField<String>>(
+            find.byKey(const ValueKey('stage-type-field')),
+          )
+          .initialValue,
+      'single_knockout',
+    );
+    await tester.tap(find.byKey(const ValueKey('stage-type-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gruppenphase').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
       find.byTooltip('Phase hinzufügen'),
       -400,
       scrollable: find
@@ -1790,7 +1813,14 @@ void main() {
     expect(find.text('1 Phasen im Turnier'), findsOneWidget);
     expect(find.text('Gruppenphase 1'), findsOneWidget);
     expect(find.textContaining('12 Begegnungen'), findsWidgets);
-    expect(find.textContaining('Gruppe A 2'), findsWidgets);
+    expect(
+      tester
+          .widget<DropdownButtonFormField<String>>(
+            find.byKey(const ValueKey('stage-type-field')),
+          )
+          .initialValue,
+      'single_knockout',
+    );
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('stage-type-field')),

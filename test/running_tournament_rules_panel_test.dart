@@ -817,6 +817,103 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'two 4-player groups can add third-place match before and after a result',
+    (tester) async {
+      for (final recordGroupResult in [false, true]) {
+        final tournament = _groupThenKnockoutTournament(
+          qualifiedCount: 4,
+          participantCount: 8,
+          groupSizes: const [4, 4],
+          knockoutAdvancingCount: 4,
+        );
+        if (recordGroupResult) {
+          final group = (tournament.runStages.first as GroupTournamentRunStage)
+              .groups
+              .first;
+          group.matches.first
+            ..homeLegs = 3
+            ..awayLegs = 1
+            ..finishedAt = DateTime(2026, 8, 1, 18);
+        }
+        final storage = _MemoryTournamentStorage();
+        await _pumpRunPage(
+          tester,
+          tournament: tournament,
+          storage: storage,
+          size: const Size(1440, 1600),
+        );
+        await _openSettings(tester);
+        await _expandRulesPanel(tester);
+
+        final thirdPlace = find.byKey(
+          const ValueKey('running-placement-place-3'),
+        );
+        await tester.ensureVisible(thirdPlace);
+        await tester.tap(thirdPlace);
+        await tester.pumpAndSettle();
+        final save = find.byKey(_saveKey);
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+
+        expect(tournament.stages[1].placementPlaces, contains(3));
+        expect(
+          (tournament.runStages[1] as KnockoutTournamentRunStage)
+              .placementMatches
+              .map((match) => match.placementRank),
+          contains(3),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    '4-player final KO phase can add a third-place match before its first result',
+    (tester) async {
+      final tournament =
+          _groupThenKnockoutTournament(
+              qualifiedCount: 4,
+              participantCount: 8,
+              groupSizes: const [4, 4],
+              knockoutAdvancingCount: 4,
+            )
+            ..activeStageIndex = 1
+            ..completedStageIndexes.add(0);
+      final storage = _MemoryTournamentStorage();
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: const Size(1440, 1600),
+      );
+      await _openSettings(tester);
+      await _expandRulesPanel(tester);
+
+      final thirdPlace = find.byKey(
+        const ValueKey('running-placement-place-3'),
+      );
+      await tester.ensureVisible(thirdPlace);
+      await tester.tap(thirdPlace);
+      await tester.pumpAndSettle();
+      final save = find.byKey(_saveKey);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(tournament.stages[1].placementPlaces, contains(3));
+      expect(
+        (tournament.runStages[1] as KnockoutTournamentRunStage).placementMatches
+            .map((match) => match.placementRank),
+        contains(3),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('settings view hides phase switcher', (tester) async {
     final tournament = _groupThenKnockoutTournament();
     final storage = _MemoryTournamentStorage();

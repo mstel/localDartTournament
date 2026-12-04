@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dart_tournament_manager/app/app_theme.dart';
 
 class SportSection<T> {
   const SportSection(this.value, this.label, this.icon);
@@ -24,7 +25,8 @@ class SportSectionNavigation<T> extends StatelessWidget {
     builder: (context, constraints) {
       final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
       if (constraints.maxWidth < 840 * scale) {
-        final currentSection = sections
+        final currentSection =
+            sections
                 .where((section) => section.value == selected)
                 .firstOrNull ??
             (sections.isNotEmpty ? sections.first : null);
@@ -37,14 +39,20 @@ class SportSectionNavigation<T> extends StatelessWidget {
           decoration: InputDecoration(
             labelText: label,
             prefixIcon: currentSection != null
-                ? Icon(currentSection.icon)
+                ? Icon(currentSection.icon, color: appAccentColor(context))
                 : null,
           ),
           items: [
             for (final section in sections)
               DropdownMenuItem(
                 value: section.value,
-                child: Text(section.label),
+                child: Row(
+                  children: [
+                    Icon(section.icon, color: appAccentColor(context)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(section.label)),
+                  ],
+                ),
               ),
           ],
           onChanged: (value) {
@@ -65,7 +73,11 @@ class SportSectionNavigation<T> extends StatelessWidget {
             for (final section in sections)
               ChoiceChip(
                 showCheckmark: false,
-                avatar: Icon(section.icon, size: 20),
+                avatar: Icon(
+                  section.icon,
+                  size: 20,
+                  color: appAccentColor(context),
+                ),
                 label: Text(section.label),
                 selected: section.value == selected,
                 onSelected: (_) => onChanged(section.value),

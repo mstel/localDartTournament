@@ -516,10 +516,12 @@ class _QualificationPlaceBadge extends StatelessWidget {
     final backgroundColor = isQualified
         ? colorScheme.primary
         : isComparison
-        ? colorScheme.primaryContainer
+        ? colorScheme.secondaryContainer
         : colorScheme.surfaceContainerHighest;
-    final borderColor = isQualified || isComparison
+    final borderColor = isQualified
         ? colorScheme.primary
+        : isComparison
+        ? colorScheme.secondary
         : colorScheme.outlineVariant;
 
     return Tooltip(
@@ -546,7 +548,7 @@ class _QualificationPlaceBadge extends StatelessWidget {
               color: isQualified
                   ? colorScheme.onPrimary
                   : isComparison
-                  ? colorScheme.onPrimaryContainer
+                  ? colorScheme.onSecondaryContainer
                   : colorScheme.onSurface,
               fontWeight: FontWeight.w700,
             ),

@@ -2413,7 +2413,7 @@ void main() {
   testWidgets('next-stage preview shows the optional third-place match', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.physicalSize = const Size(800, 500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -2449,6 +2449,22 @@ void main() {
     expect(find.text('Platzierungsspiele'), findsOneWidget);
     expect(find.text('Spiel um Platz 3'), findsWidgets);
     expect(find.text('Finale / Spiel um Platz 3'), findsNothing);
+    final previewScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('knockout-preview-content-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(
+      tester.state<ScrollableState>(previewScroll).position.maxScrollExtent,
+      greaterThan(0),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Spiel um Platz 3').last,
+      120,
+      scrollable: previewScroll,
+    );
+    expect(find.text('Spiel um Platz 3').last.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -3647,7 +3663,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Layout anwenden'));
     await tester.pump();
-    expect(tournament.secondScreenLayouts['Standard']!.first.heightUnits, 1.5);
+    expect(tournament.secondScreenLayouts['Standard']!.first.heightUnits, 1);
+    expect(tournament.secondScreenLayouts['Layout1']!.first.heightUnits, 1.5);
 
     await tester.tap(find.text('Layout anpassen'));
     await tester.pump();
@@ -3662,7 +3679,7 @@ void main() {
     await tester.pump();
 
     expect(
-      tournament.secondScreenLayouts['Standard']!.first.heightUnits,
+      tournament.secondScreenLayouts['Layout1']!.first.heightUnits,
       greaterThan(1.5),
     );
     expect(tester.takeException(), isNull);
@@ -4074,8 +4091,9 @@ void main() {
     await tester.tap(find.text('Layout anwenden'));
     await tester.pump();
 
-    expect(tournament.secondScreenLayouts['Standard']!.first.heightUnits, 1.5);
-    expect(tournament.secondScreenActiveLayout, 'Standard');
+    expect(tournament.secondScreenLayouts['Standard'], isNull);
+    expect(tournament.secondScreenLayouts['Layout1']!.first.heightUnits, 1.5);
+    expect(tournament.secondScreenActiveLayout, 'Layout1');
     expect(find.text('Layout anwenden'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -4165,7 +4183,8 @@ void main() {
     await tester.tap(find.text('Layout anwenden'));
     await tester.pump();
 
-    final saved = tournament.secondScreenLayouts['Standard']!;
+    expect(tournament.secondScreenLayouts['Standard'], isNull);
+    final saved = tournament.secondScreenLayouts['Layout1']!;
     final boards = saved.firstWhere(
       (placement) => placement.widgetId == 'boards',
     );
@@ -4219,7 +4238,7 @@ void main() {
     await tester.tap(find.text('Layout anwenden'));
     await tester.pump();
 
-    final placements = tournament.secondScreenLayouts['Standard']!;
+    final placements = tournament.secondScreenLayouts['Layout1']!;
     expect(placements.map((placement) => placement.widgetId).toList(), [
       'combined',
       'boards',
@@ -4288,7 +4307,8 @@ void main() {
     await tester.tap(find.text('Layout anwenden'));
     await tester.pump();
 
-    final placements = tournament.secondScreenLayouts['Standard']!;
+    expect(tournament.secondScreenLayouts['Standard'], isNotNull);
+    final placements = tournament.secondScreenLayouts['Layout1']!;
     expect(
       placements
           .singleWhere((placement) => placement.widgetId == 'boards')

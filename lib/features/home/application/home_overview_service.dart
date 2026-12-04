@@ -194,7 +194,6 @@ class HomeOverviewService {
         upcomingEvent: _upcomingEvent(
           calendarEvents: calendarEvents,
           tournaments: tournaments,
-          profiles: profiles,
           today: today,
         ),
         winnerName: winnerName,
@@ -278,11 +277,14 @@ class HomeOverviewService {
   String? _upcomingEvent({
     required List<CalendarEvent> calendarEvents,
     required List<CreatedTournament> tournaments,
-    required List<PlayerProfile> profiles,
     required DateTime today,
   }) {
     final candidates = <({DateTime date, String title})>[];
     for (final event in calendarEvents) {
+      if (event.type == CalendarEventType.birthday ||
+          !event.shouldShowReminder(today)) {
+        continue;
+      }
       final date = event.nextOccurrence(today);
       if (date != null) candidates.add((date: date, title: event.title));
     }
@@ -293,23 +295,6 @@ class HomeOverviewService {
         continue;
       }
       candidates.add((date: date, title: tournament.name));
-    }
-    for (final profile in profiles) {
-      final monthDay = _birthMonthDay(profile.birthdate);
-      if (monthDay == null) continue;
-      final (month, day) = monthDay;
-      for (var year = today.year; year <= today.year + 4; year++) {
-        final date = DateTime(year, month, day);
-        if (date.month == month &&
-            date.day == day &&
-            !date.isBefore(DateTime(today.year, today.month, today.day))) {
-          candidates.add((
-            date: date,
-            title: 'Geburtstag von ${profile.displayName}',
-          ));
-          break;
-        }
-      }
     }
     if (candidates.isEmpty) return null;
     candidates.sort((left, right) {

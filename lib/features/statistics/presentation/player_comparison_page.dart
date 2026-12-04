@@ -761,18 +761,22 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
           final normalizedValue = i == 4
               ? PlayerSpiderComparison.normalizeWinRate(value)
               : i == 3
-              ? PlayerSpiderComparison.normalizeBestPerformanceRate(value)
+              ? PlayerSpiderComparison.normalizeBestPerformanceRate(
+                  comparison.player.bestPerformanceRate,
+                )
               : (max <= 0 ? 0.0 : (value / max).clamp(0.0, 1.0));
           final normalizedAverage = i == 4
               ? PlayerSpiderComparison.normalizeWinRate(avg)
               : i == 3
-              ? PlayerSpiderComparison.normalizeBestPerformanceRate(avg)
+              ? PlayerSpiderComparison.normalizeBestPerformanceRate(
+                  comparison.clubAverage.bestPerformanceRate,
+                )
               : (max <= 0 ? 0.0 : (avg / max).clamp(0.0, 1.0));
           String fmt(double v) {
-            if (i == 2 || i == 3 || i == 4) {
+            if (i == 3) return v.toStringAsFixed(2);
+            if (i == 2 || i == 4) {
               return '${v.toStringAsFixed(1)} %';
             }
-            if (i == 3 && v == v.roundToDouble()) return v.toStringAsFixed(0);
             return v.toStringAsFixed(1);
           }
 
@@ -793,13 +797,31 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
       PlayerProfile player,
       PlayerSpiderComparison comparison,
       Color color,
+      Color clubColor,
     ) => PlayerSpiderChart(
       title: player.displayName,
-      subtitle: '100 % = Durchschnitt je Teilnahme, Außenkante = 200 %',
       metrics: metrics(comparison),
       playerColor: color,
+      playerLabel: player.displayName,
+      clubColor: clubColor,
       size: 220,
     );
+    final leftMetrics = metrics(leftSpider);
+    final rightMetrics = metrics(rightSpider);
+    final directComparisonMetrics = [
+      for (var index = 0; index < leftMetrics.length; index++)
+        PlayerSpiderMetric(
+          label: leftMetrics[index].label,
+          value: leftMetrics[index].value,
+          maxValue: leftMetrics[index].maxValue,
+          averageValue: leftMetrics[index].averageValue,
+          normalizedValue: leftMetrics[index].normalizedValue,
+          normalizedAverage: leftMetrics[index].normalizedAverage,
+          valueText: leftMetrics[index].valueText,
+          secondaryNormalizedValue: rightMetrics[index].normalizedValue,
+          secondaryValueText: rightMetrics[index].valueText,
+        ),
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -817,11 +839,22 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                   left,
                   leftSpider,
                   Theme.of(context).colorScheme.primary,
+                  Theme.of(context).colorScheme.secondary,
                 );
                 final rightChart = chartFor(
                   right,
                   rightSpider,
                   Theme.of(context).colorScheme.tertiary,
+                  Theme.of(context).colorScheme.outline,
+                );
+                final directComparison = PlayerSpiderChart(
+                  title: 'Direkter Spielervergleich',
+                  metrics: directComparisonMetrics,
+                  playerColor: Theme.of(context).colorScheme.primary,
+                  playerLabel: left.displayName,
+                  secondaryPlayerColor: Theme.of(context).colorScheme.tertiary,
+                  secondaryPlayerLabel: right.displayName,
+                  size: 300,
                 );
                 if (constraints.maxWidth < 700) {
                   return Column(
@@ -829,15 +862,23 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                       leftChart,
                       const SizedBox(height: 12),
                       rightChart,
+                      const SizedBox(height: 20),
+                      directComparison,
                     ],
                   );
                 }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                return Column(
                   children: [
-                    Expanded(child: leftChart),
-                    const SizedBox(width: 12),
-                    Expanded(child: rightChart),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: leftChart),
+                        const SizedBox(width: 12),
+                        Expanded(child: rightChart),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    directComparison,
                   ],
                 );
               },

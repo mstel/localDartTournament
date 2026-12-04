@@ -1,4 +1,5 @@
 import '../../../../../shared/widgets/sport_section_navigation.dart';
+import '../../../../../app/app_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/tournament_models.dart';
@@ -106,12 +107,11 @@ class _StageProgressChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final accent = appAccentColor(context);
     final backgroundColor = isActive
         ? colorScheme.primaryContainer
         : colorScheme.surface;
-    final borderColor = isActive
-        ? colorScheme.primary
-        : colorScheme.outlineVariant;
+    final borderColor = isActive ? accent : colorScheme.outlineVariant;
 
     return InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -135,7 +135,7 @@ class _StageProgressChip extends StatelessWidget {
               child: Icon(
                 isComplete ? Icons.check : Icons.flag_outlined,
                 size: 15,
-                color: isComplete ? colorScheme.onPrimary : colorScheme.primary,
+                color: isComplete ? colorScheme.onPrimary : accent,
               ),
             ),
             const SizedBox(width: 8),

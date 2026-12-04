@@ -280,6 +280,8 @@ void main() {
             title: 'Freundschaftsspiel vs X',
             date: DateTime(2020, 2, 2),
             recurrence: CalendarEventRecurrence.yearly,
+            reminderStart: DateTime(2020, 1, 16),
+            reminderEnd: DateTime(2020, 2, 2),
           ),
           CalendarEvent(
             id: 'past',

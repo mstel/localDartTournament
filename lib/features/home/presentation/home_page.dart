@@ -49,6 +49,11 @@ class _HomePageState extends State<HomePage> {
       Icons.leaderboard_outlined,
       () => _open(RankingsPage(onOpenTournament: _openTournamentById), 5),
     ),
+    SportDestination(
+      'Kalender',
+      Icons.calendar_month_outlined,
+      () => _open(CalendarPage(), 6),
+    ),
   ];
 
   Future<void> _open(Widget page, int selected) async {
@@ -606,10 +611,10 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(
-      SnackBar(content: Text('${tournament.name} in den Papierkorb verschoben.')),
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${tournament.name} in den Papierkorb verschoben.'),
+      ),
     );
     _reloadTournaments();
   }

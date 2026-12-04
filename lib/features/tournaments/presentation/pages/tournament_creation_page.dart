@@ -19,6 +19,7 @@ class TournamentCreationPage extends StatefulWidget {
 }
 
 class _TournamentCreationPageState extends State<TournamentCreationPage> {
+  final GlobalKey _stageTypeAnchorKey = GlobalKey();
   bool _hasChanges = false;
   bool _exitDialogOpen = false;
   bool _showEntryChoices = true;
@@ -1388,8 +1389,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth <
-            breakpoint * (MediaQuery.textScalerOf(context).scale(16) / 16)) {
+        if (!constraints.hasBoundedWidth ||
+            constraints.maxWidth <
+                breakpoint *
+                    (MediaQuery.textScalerOf(context).scale(16) / 16)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1525,6 +1528,32 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _players.add(TournamentPlayer(name: playerName, isGenerated: false));
       _syncParticipantCountToPlayers();
       _playerNameController.clear();
+    });
+  }
+
+  Future<void> _addPlayersFromClipboard() async {
+    final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
+    final names = (clipboard?.text ?? '')
+        .split(RegExp(r'[,;]'))
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+    if (!mounted) return;
+    if (names.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Die Zwischenablage enthält keine Namen.'),
+        ),
+      );
+      return;
+    }
+    _markDirty();
+    setState(() {
+      _players.addAll([
+        for (final name in names)
+          TournamentPlayer(name: name, isGenerated: false),
+      ]);
+      _syncParticipantCountToPlayers();
     });
   }
 
@@ -1854,6 +1883,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       );
       return;
     }
+    final addKnockoutAfterGroups =
+        _editingStageIndex == null && _selectedStageType == 'groups';
     setState(() {
       final stage = _currentStageConfiguration();
 
@@ -1865,7 +1896,22 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       }
 
       _resetStageForm();
+      if (addKnockoutAfterGroups) {
+        _selectedStageType = 'single_knockout';
+      }
     });
+    if (addKnockoutAfterGroups) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final anchorContext = _stageTypeAnchorKey.currentContext;
+        if (anchorContext != null) {
+          Scrollable.ensureVisible(
+            anchorContext,
+            alignment: 0.1,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+    }
   }
 
   TournamentStage _currentStageConfiguration() {
@@ -2204,13 +2250,29 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         }
         _stages
           ..clear()
-          ..addAll(
-            suggestion.configurations.map(
-              (stage) => stage.isGroupStage
-                  ? stage.copyWith(groupAssignmentMode: 'manual')
-                  : stage,
-            ),
-          );
+          ..addAll([
+            for (
+              var index = 0;
+              index < suggestion.configurations.length;
+              index++
+            )
+              () {
+                final stage = suggestion.configurations[index];
+                if (suggestion.configurations.length == 1 &&
+                    stage.isGroupStage) {
+                  return TournamentStage.fromJson({
+                    ...stage.toJson(),
+                    'groupAssignmentMode': 'manual',
+                    'qualifiedParticipantCount': null,
+                    'fixedQualifiersByGroup': const <int>[],
+                    'qualificationSummary': null,
+                  });
+                }
+                return stage.isGroupStage
+                    ? stage.copyWith(groupAssignmentMode: 'manual')
+                    : stage;
+              }(),
+          ]);
         _plannedBoardCount = suggestion.boardCount.clamp(1, 64);
         _playerCountController.text = '${suggestion.participantCount}';
         _resetStageForm();
@@ -2297,13 +2359,16 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   groupAssignmentMode: 'manual',
                   groupPlayTypes: List.filled(groups, 'round_robin'),
                   groupRoundRobinRepeats: List.filled(groups, 1),
-                  qualifiedParticipantCount: groups == 1
+                  qualifiedParticipantCount:
+                      groups == 1 || suggestion.stages.length == 1
                       ? null
                       : qualifierCount,
-                  fixedQualifiersByGroup: groups == 1
+                  fixedQualifiersByGroup:
+                      groups == 1 || suggestion.stages.length == 1
                       ? const []
                       : qualifiersByGroup,
-                  qualificationSummary: groups == 1
+                  qualificationSummary:
+                      groups == 1 || suggestion.stages.length == 1
                       ? null
                       : 'Bis zu ${suggestion.qualifiersPerGroup} Beste jeder Gruppe',
                   gameFormat: suggestion.stages.first.format,
@@ -3431,6 +3496,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 const SizedBox(height: 12),
                 _responsiveFormRow(
                   alignTrailingEndOnNarrow: true,
+                  breakpoint: 980,
                   leading: TextField(
                     key: const ValueKey('player-name-field'),
                     controller: _playerNameController,
@@ -3466,6 +3532,11 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                               )
                             : const Icon(Icons.playlist_add_check_outlined),
                         label: const Text('Aus Spielerkatalog auswählen'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _addPlayersFromClipboard,
+                        icon: const Icon(Icons.content_paste_go_outlined),
+                        label: const Text('Aus Zwischenablage einfügen'),
                       ),
                     ],
                   ),
@@ -3554,68 +3625,71 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  isDense: false,
-                  itemHeight: null,
-                  key: const ValueKey('stage-type-field'),
-                  initialValue: _selectedStageType,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Format',
-                    prefixIcon: Icon(Icons.schema_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'groups',
-                      child: Text('Gruppenphase'),
+                KeyedSubtree(
+                  key: _stageTypeAnchorKey,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    isDense: false,
+                    itemHeight: null,
+                    key: const ValueKey('stage-type-field'),
+                    initialValue: _selectedStageType,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: 'Format',
+                      prefixIcon: Icon(Icons.schema_outlined),
                     ),
-                    const DropdownMenuItem(
-                      value: 'swiss',
-                      child: Text('Schweizer System'),
-                    ),
-                    if (_stages.isEmpty ||
-                        (_editingStageIndex != null &&
-                            _stages[_editingStageIndex!].type == 'kratzer'))
+                    items: [
                       const DropdownMenuItem(
-                        value: 'kratzer',
-                        child: Text('Kratzer-Modus'),
+                        value: 'groups',
+                        child: Text('Gruppenphase'),
                       ),
-                    const DropdownMenuItem(
-                      value: 'single_knockout',
-                      child: Text('KO-Phase'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'double_knockout',
-                      child: Text('Doppel-KO-Phase'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'triple_knockout',
-                      child: Text('Triple-KO-Phase'),
-                    ),
-                  ],
-                  onChanged:
-                      _stages.any((stage) => stage.type == 'kratzer') &&
-                          _editingStageIndex == null
-                      ? null
-                      : (value) {
-                          if (value == null) {
-                            return;
-                          }
-
-                          setState(() {
-                            _markDirty();
-                            _selectedStageType = value;
-                            if (value == 'kratzer') {
-                              _countsForRanking = false;
-                              _localRankingIds.clear();
+                      const DropdownMenuItem(
+                        value: 'swiss',
+                        child: Text('Schweizer System'),
+                      ),
+                      if (_stages.isEmpty ||
+                          (_editingStageIndex != null &&
+                              _stages[_editingStageIndex!].type == 'kratzer'))
+                        const DropdownMenuItem(
+                          value: 'kratzer',
+                          child: Text('Kratzer-Modus'),
+                        ),
+                      const DropdownMenuItem(
+                        value: 'single_knockout',
+                        child: Text('KO-Phase'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'double_knockout',
+                        child: Text('Doppel-KO-Phase'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'triple_knockout',
+                        child: Text('Triple-KO-Phase'),
+                      ),
+                    ],
+                    onChanged:
+                        _stages.any((stage) => stage.type == 'kratzer') &&
+                            _editingStageIndex == null
+                        ? null
+                        : (value) {
+                            if (value == null) {
+                              return;
                             }
-                            _finalEndsTournament = value != 'kratzer';
-                            _kratzerLives = _lossLimitForStageType(
-                              value,
-                            ).clamp(2, 10);
-                          });
-                        },
+
+                            setState(() {
+                              _markDirty();
+                              _selectedStageType = value;
+                              if (value == 'kratzer') {
+                                _countsForRanking = false;
+                                _localRankingIds.clear();
+                              }
+                              _finalEndsTournament = value != 'kratzer';
+                              _kratzerLives = _lossLimitForStageType(
+                                value,
+                              ).clamp(2, 10);
+                            });
+                          },
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (_selectedStageType == 'kratzer')

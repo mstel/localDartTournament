@@ -1,3 +1,24 @@
+# 4.3.1+154
+
+- **Weihnachts-Theme**: Dunkelgrüne Akzente mit geringem Kontrast wurden
+  angepasst. Das betrifft Weiterkommensanzeigen, Navigations- und Phasenicons,
+  aktive Ergebnisfelder, Siegerhinweise, Eingabefokus und weitere
+  Turnieranzeigen.
+- **Zweitmonitor und Layouts**: Lange KO-Vorschauen bleiben einschließlich
+  optionaler Platzierungsspiele scrollbar. Änderungen am Standardlayout
+  bleiben im Bearbeitungsmodus und werden als eigenes Layout gespeichert.
+- **Turniererstellung**: Spieler lassen sich komma- oder semikolongetrennt aus
+  der Zwischenablage als lokale Teilnehmer hinzufügen. Gruppenphasen,
+  Weiterkommensregeln und Handicap-Einstellungen wurden weiter stabilisiert.
+- **Kalender**: Der Kalender ist ein eigener Navigationspunkt. Wiederkehrende
+  Geburtstage und Veranstaltungen sowie Startseiten-Erinnerungen werden
+  unterstützt; Geburtstage aus dem Spielerkatalog erscheinen automatisch.
+- **Leistungsprofil**: Bestleistungen werden relativ zu Teilnahmen und zum
+  Durchschnitt der ausgewählten Rangliste dargestellt. Spieler können direkt
+  miteinander verglichen werden.
+- **Homepage-Read-Model**: Kalenderdaten und zusätzliche Spielerkennungen sind
+  im authentifizierten API-Vertrag dokumentiert.
+
 # 4.2.2+152
 
 - Spielerprofil/Performance Statistiken im Detail: Reihenfolge im aufgeklappten Bereich ist jetzt Jahr-Auswahl, Leistungsprofil, dann Performance-Entwicklung/Graphen.

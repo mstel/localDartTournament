@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../app/app_theme.dart';
 import '../../../domain/engines/group_standings_engine.dart';
 import '../../../domain/tournament_models.dart';
 import '../creation/stage_setup_widgets.dart' show tieBreakerExplanation;
@@ -105,7 +106,7 @@ class GroupEndReviewDialog extends StatelessWidget {
                       Text(
                         groupMatchProgressLabel(stage.groups[groupIndex]),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.primary,
+                          color: appAccentColor(context),
                           fontWeight: FontWeight.w600,
                         ),
                       ),

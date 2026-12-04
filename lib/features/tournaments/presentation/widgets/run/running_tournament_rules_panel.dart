@@ -23,7 +23,10 @@ class RunningRulesDraft {
              (knockoutStage ?? stage).knockoutAdvancingCount?.toString() ?? '',
        ),
        playsKnockoutFully =
-           (knockoutStage ?? stage).knockoutAdvancingCount == null,
+           (knockoutStage ?? stage).knockoutAdvancingCount == null ||
+           ((knockoutStage ?? stage).knockoutParticipantCount != null &&
+               (knockoutStage ?? stage).knockoutAdvancingCount! >=
+                   (knockoutStage ?? stage).knockoutParticipantCount!),
        autoAdjust = stage.qualificationAutoAdjust,
        advancementPolicy = stage.qualificationAdvancementPolicy,
        qualifiersByGroup = List<int>.from(stage.qualifiersByGroup),
@@ -102,7 +105,6 @@ class RunningRulesDraft {
     qualificationPlaceStatuses = Map<String, String>.from(
       plan.placeStatuses.map((key, value) => MapEntry(key, value.jsonValue)),
     );
-
   }
 
   void setQualifierCount(String value, List<int> groupSizes) {
@@ -184,8 +186,6 @@ class RunningRulesDraft {
 
   /// True when user has made manual place/distribution edits (manual mode).
   bool get isManualMode => !autoAdjust;
-
-
 
   void setExtraGroup(
     int groupNumber,
@@ -285,6 +285,11 @@ class RunningRulesDraft {
         ? const <String>[]
         : const QualificationPlanEngine().validationMessages(plan);
     final knockout = knockoutStage ?? stage;
+    final knockoutIsPlayedFully =
+        knockout.knockoutAdvancingCount == null ||
+        (knockout.knockoutParticipantCount != null &&
+            knockout.knockoutAdvancingCount! >=
+                knockout.knockoutParticipantCount!);
     final samePlaces = _sameStrings(
       Map<String, String>.from(qualificationPlaceStatuses),
       Map<String, String>.from(stage.qualificationPlaceStatuses),
@@ -297,8 +302,9 @@ class RunningRulesDraft {
         !_sameInts(qualifiersByGroup, stage.qualifiersByGroup) ||
         !_sameInts(fixedQualifiersByGroup, stage.fixedQualifiersByGroup) ||
         !samePlaces ||
-        playsKnockoutFully != (knockout.knockoutAdvancingCount == null) ||
-        parsedKnockoutAdvancingCount != knockout.knockoutAdvancingCount ||
+        playsKnockoutFully != knockoutIsPlayedFully ||
+        (!playsKnockoutFully &&
+            parsedKnockoutAdvancingCount != knockout.knockoutAdvancingCount) ||
         knockoutSeedingMode != knockout.knockoutSeedingMode ||
         !_sameInts(placementPlaces, knockout.placementPlaces) ||
         messages.isNotEmpty;
@@ -557,9 +563,7 @@ class _RunningTournamentRulesPanelState
             ),
             const SizedBox(height: 12),
             QualificationRuleSummary(qualificationPlan: plan),
-            if (plan != null) ...[
-
-            ],
+            if (plan != null) ...[],
             for (final message in messages) ...[
               const SizedBox(height: 8),
               QualificationErrorBanner(message: message),
@@ -651,7 +655,10 @@ class _RunningTournamentRulesPanelState
             ),
           if ((!widget.draft.playsKnockoutFully || !canPlayFully) &&
               participants > 1) ...[
-            Text('Weiterkommende', style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              'Weiterkommende',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 4),
             TextField(
               key: const ValueKey('knockout-advancing-count-field'),

@@ -5,8 +5,11 @@ import 'package:dart_tournament_manager/app/app_theme.dart';
 import 'package:dart_tournament_manager/app/theme_controller.dart';
 import 'package:dart_tournament_manager/app/christmas_decorations.dart';
 import 'package:dart_tournament_manager/features/settings/presentation/appearance_panel.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/creation/stage_setup_widgets.dart';
 import 'package:dart_tournament_manager/shared/theme/tournament_display_palette.dart';
 import 'package:dart_tournament_manager/shared/widgets/app_brand_mark.dart';
+import 'package:dart_tournament_manager/shared/widgets/sport_section_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -151,6 +154,102 @@ void main() {
     expect(theme.listTileTheme.iconColor, accent);
     expect(theme.expansionTileTheme.iconColor, accent);
     expect(theme.tabBarTheme.labelColor, accent);
+    expect(theme.inputDecorationTheme.floatingLabelStyle!.color, accent);
+    expect(theme.inputDecorationTheme.focusedBorder!.borderSide.color, accent);
+  });
+
+  testWidgets('Christmas dark qualification comparison is distinct', (
+    tester,
+  ) async {
+    final theme = buildDartTournamentDarkTheme(christmas: true);
+    const plan = QualificationPlan(
+      totalQualifiers: 3,
+      fixedPerGroup: 1,
+      extraCount: 1,
+      extraRank: 2,
+      eligibleGroupSize: 4,
+      extraGroups: [1, 2],
+      fixedByGroup: [1, 1],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: QualificationGroupPreview(
+            groupSizes: const [4, 4],
+            qualificationPlan: plan,
+            onCyclePlace: (_, _) {},
+          ),
+        ),
+      ),
+    );
+
+    final comparisonBadge = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byTooltip('Vergleich um Zusatzplatz').first,
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final fixedBadge = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byTooltip('Kommt sicher weiter').first,
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final comparisonDecoration = comparisonBadge.decoration! as BoxDecoration;
+    final fixedDecoration = fixedBadge.decoration! as BoxDecoration;
+
+    expect(comparisonDecoration.color, theme.colorScheme.secondaryContainer);
+    expect(comparisonDecoration.color, isNot(equals(fixedDecoration.color)));
+    expect(
+      _contrastRatio(
+        theme.colorScheme.onSecondaryContainer,
+        theme.colorScheme.secondaryContainer,
+      ),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Christmas dark tournament navigation icons use bright accent', (
+    tester,
+  ) async {
+    const accent = Color(0xFF72D58D);
+    tester.view.physicalSize = const ui.Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDartTournamentDarkTheme(christmas: true),
+        home: Scaffold(
+          body: SizedBox(
+            width: 1000,
+            child: SportSectionNavigation<String>(
+              label: 'Turnieransicht',
+              sections: const [
+                SportSection('director', 'Leitung', Icons.sports_score),
+                SportSection('results', 'Partien & Ergebnisse', Icons.score),
+                SportSection('settings', 'Einstellungen', Icons.tune),
+              ],
+              selected: 'director',
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final icon in [Icons.sports_score, Icons.score, Icons.tune]) {
+      expect(tester.widget<Icon>(find.byIcon(icon)).color, accent);
+    }
+    expect(tester.takeException(), isNull);
   });
 
   test('non-target themes keep their original button foregrounds', () {

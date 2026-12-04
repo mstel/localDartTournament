@@ -611,23 +611,45 @@ class WebsiteReadModelService {
     List<CreatedTournament> tournaments,
     List<CalendarEvent> calendarEntries,
   ) {
+    int? reminderOffset(CalendarEvent event, DateTime? reminder) {
+      if (event.recurrence != CalendarEventRecurrence.yearly ||
+          reminder == null) {
+        return null;
+      }
+      return DateTime(reminder.year, reminder.month, reminder.day)
+          .difference(
+            DateTime(event.date.year, event.date.month, event.date.day),
+          )
+          .inDays;
+    }
+
     final events = <Map<String, dynamic>>[
       for (final event in calendarEntries)
         event.toJson()
           ..['id'] = 'event:${event.id}'
           ..['kind'] = 'event'
+          ..['eventType'] = event.type.name
           ..['playerId'] = null
+          ..['reminderStartOffsetDays'] = reminderOffset(
+            event,
+            event.reminderStart,
+          )
+          ..['reminderEndOffsetDays'] = reminderOffset(event, event.reminderEnd)
           ..['sourceId'] = event.id,
       for (final profile in profiles)
         if (_birthMonthDay(profile.birthdate) case final monthDay?)
           {
             'id': 'birthday:${profile.id}',
             'kind': 'birthday',
+            'eventType': 'birthday',
             'title': 'Geburtstag von ${profile.displayName}',
             'date': null,
             'monthDay': monthDay,
             'recurrence': 'yearly',
             'playerId': profile.id,
+            'showHomeReminder': true,
+            'reminderStartOffsetDays': -7,
+            'reminderEndOffsetDays': 7,
             'sourceId': null,
           },
       for (final tournament in tournaments)
@@ -638,11 +660,15 @@ class WebsiteReadModelService {
           {
             'id': 'tournament:${tournament.id}',
             'kind': 'tournament',
+            'eventType': 'event',
             'title': tournament.name,
             'date': _calendarDate(date),
             'monthDay': null,
             'recurrence': 'none',
             'playerId': null,
+            'showHomeReminder': true,
+            'reminderStart': _calendarDate(date),
+            'reminderEnd': _calendarDate(date),
             'sourceId': tournament.id,
           },
     ];

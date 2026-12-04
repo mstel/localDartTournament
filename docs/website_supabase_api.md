@@ -111,18 +111,28 @@ authorization header.
   `id` is the stable local player-profile ID. The three external IDs and
   `birthMonthDay` are nullable and are `null` when unset. `birthMonthDay` is
   `MM-DD`; any year entered in an older profile value is deliberately removed.
-- `calendarEvents`: stable, read-only event records with
-  `{ id, kind, title, date, monthDay, recurrence, playerId, sourceId }`.
-  A one-time tournament event has a local date-only `date` (`YYYY-MM-DD`),
-  `monthDay: null`, `recurrence: "none"`, and its tournament ID in `sourceId`.
-  A birthday event has `date: null`, `monthDay: "MM-DD"`,
-  `recurrence: "yearly"`, and the profile ID in `playerId`. Date-only values
-  have no timezone or time-of-day. The current producer emits birthdays for
-  active catalog profiles and events for stored tournaments with a scheduled
-  date or a recorded start/finish date; it does not infer a date from creation
-  time. User-managed calendar events use `kind: "event"`, a stable `event:`
-  prefixed ID, the stored date/recurrence fields, optional `description`, and
-  their local event ID in `sourceId`.
+- `calendarEvents`: stable, read-only records with
+  `{ id, kind, eventType, title, date, monthDay, recurrence, playerId,
+  sourceId, showHomeReminder, reminderStart, reminderEnd,
+  reminderStartOffsetDays, reminderEndOffsetDays, description }`.
+  `kind` identifies the producer (`event`, `birthday`, or `tournament`);
+  `eventType` is the user-facing category (`event`, `birthday`, or `other`).
+  `date` is a local date-only `YYYY-MM-DD` for one-time events and
+  `monthDay` is `MM-DD` for yearly events; the other date field is `null`.
+  Date-only values have no timezone or time-of-day. Yearly events recur on the
+  same month/day; dates that are invalid in a year (for example February 29 in
+  a non-leap year) are skipped. `playerId` and `sourceId` are nullable stable
+  local IDs. Calendar events include `description` (an empty string when
+  absent), `showHomeReminder`, and nullable date-only reminder bounds for
+  one-time events. Yearly events additionally publish nullable integer reminder
+  offsets in days relative to their occurrence; birthday reminders default to
+  -7 and +7 days. Clients must not infer that a record is a public event:
+  this resource is available only through the authenticated, read-only
+  internal API. The producer emits birthdays for active catalog profiles and
+  events for stored tournaments with a scheduled date or a recorded start or
+  finish date; it does not infer a date from creation time. User-managed
+  calendar events use a stable `event:`-prefixed ID and their local event ID
+  in `sourceId`.
 - `rankings`: `{ id, name, type }`, where type is `elo` or `series`.
 - `rankingStandings`: `{ rankingId, entries }`; entry fields vary by ranking type
   and include the position and player ID/name.

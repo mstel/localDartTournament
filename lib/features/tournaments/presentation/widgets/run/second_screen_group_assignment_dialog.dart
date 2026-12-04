@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../app/app_theme.dart';
 import '../../../../../shared/widgets/adaptive_content.dart';
 import '../../../domain/second_screen_dialog_requests.dart';
 
@@ -36,7 +37,7 @@ class SecondScreenGroupAssignmentDialog extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  Icon(Icons.groups_outlined, color: theme.colorScheme.primary),
+                  Icon(Icons.groups_outlined, color: appAccentColor(context)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

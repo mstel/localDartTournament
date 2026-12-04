@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/app_theme.dart';
 import '../../application/tournament_duration_range.dart';
 import '../../domain/tournament_format_planner.dart';
 import 'planning_match_breakdown_view.dart';
@@ -72,7 +73,7 @@ class PlanningSuggestionCard extends StatelessWidget {
                         Text(
                           durationText,
                           style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
+                            color: appAccentColor(context),
                             fontWeight: FontWeight.w600,
                           ),
                         ),

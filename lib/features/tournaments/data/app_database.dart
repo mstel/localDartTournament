@@ -21,7 +21,7 @@ import '../../calendar/domain/calendar_event.dart';
 class LocalAppDatabase {
   LocalAppDatabase({Directory? baseDirectory}) : _baseDirectory = baseDirectory;
 
-  static const schemaVersion = 19;
+  static const schemaVersion = 20;
 
   final Directory? _baseDirectory;
 
@@ -60,7 +60,8 @@ class LocalAppDatabase {
         try {
           return [
             for (final row in database.select(
-              'SELECT id, title, event_date, recurrence, description '
+              'SELECT id, title, event_date, recurrence, description, kind, '
+              'show_home_reminder, reminder_start, reminder_end '
               'FROM calendar_events ORDER BY event_date, title COLLATE NOCASE',
             ))
               CalendarEvent.fromRow(row),
@@ -70,34 +71,48 @@ class LocalAppDatabase {
         }
       });
 
-  Future<void> saveCalendarEvent(
-    CalendarEvent event,
-  ) => StorageAccess.run(() async {
-    final title = event.title.trim();
-    if (title.isEmpty) throw ArgumentError.value(event.title, 'title');
-    final database = await _openDatabase();
-    try {
-      database.execute(
-        '''INSERT INTO calendar_events(id, title, event_date, recurrence, description)
-               VALUES (?, ?, ?, ?, ?)
+  Future<void> saveCalendarEvent(CalendarEvent event) =>
+      StorageAccess.run(() async {
+        final title = event.title.trim();
+        if (title.isEmpty) throw ArgumentError.value(event.title, 'title');
+        final database = await _openDatabase();
+        try {
+          database.execute(
+            '''INSERT INTO calendar_events(
+                 id, title, event_date, recurrence, description, kind,
+                 show_home_reminder, reminder_start, reminder_end
+               )
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  title = excluded.title,
                  event_date = excluded.event_date,
                  recurrence = excluded.recurrence,
-                 description = excluded.description''',
-        [
-          event.id,
-          title,
-          _calendarDate(event.date),
-          event.recurrence.name,
-          event.description.trim(),
-        ],
-      );
-      StorageAccess.markLocalDataChanged();
-    } finally {
-      database.close();
-    }
-  });
+                 description = excluded.description,
+                 kind = excluded.kind,
+                 show_home_reminder = excluded.show_home_reminder,
+                 reminder_start = excluded.reminder_start,
+                 reminder_end = excluded.reminder_end''',
+            [
+              event.id,
+              title,
+              _calendarDate(event.date),
+              event.recurrence.name,
+              event.description.trim(),
+              event.type.name,
+              event.showHomeReminder ? 1 : 0,
+              event.reminderStart == null
+                  ? null
+                  : _calendarDate(event.reminderStart!),
+              event.reminderEnd == null
+                  ? null
+                  : _calendarDate(event.reminderEnd!),
+            ],
+          );
+          StorageAccess.markLocalDataChanged();
+        } finally {
+          database.close();
+        }
+      });
 
   Future<void> deleteCalendarEvent(String id) => StorageAccess.run(() async {
     final database = await _openDatabase();
@@ -1143,7 +1158,20 @@ class LocalAppDatabase {
     database.execute('PRAGMA foreign_keys = OFF');
     database.execute('BEGIN');
     try {
-      if (currentVersion == 18) {
+      if (currentVersion == 19) {
+        database.execute(
+          "ALTER TABLE calendar_events ADD COLUMN kind TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'birthday', 'other'))",
+        );
+        database.execute(
+          'ALTER TABLE calendar_events ADD COLUMN show_home_reminder INTEGER NOT NULL DEFAULT 1 CHECK (show_home_reminder IN (0, 1))',
+        );
+        database.execute(
+          'ALTER TABLE calendar_events ADD COLUMN reminder_start TEXT',
+        );
+        database.execute(
+          'ALTER TABLE calendar_events ADD COLUMN reminder_end TEXT',
+        );
+      } else if (currentVersion == 18) {
         // Calendar events are an additive table created below.
       } else if (currentVersion == 17) {
         // Nur die kumulierten Scolia-Messpunkte und die Quellspalte ergänzen;
@@ -1334,7 +1362,13 @@ class LocalAppDatabase {
           substr(event_date, 9, 2) GLOB '[0-9][0-9]'
         ),
         recurrence TEXT NOT NULL CHECK (recurrence IN ('none', 'yearly')),
-        description TEXT NOT NULL DEFAULT ''
+        description TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT 'event'
+          CHECK (kind IN ('event', 'birthday', 'other')),
+        show_home_reminder INTEGER NOT NULL DEFAULT 1
+          CHECK (show_home_reminder IN (0, 1)),
+        reminder_start TEXT,
+        reminder_end TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_calendar_events_date
         ON calendar_events(event_date);
