@@ -97,6 +97,129 @@ void main() {
     },
   );
 
+  test(
+    'excludes hypothetical members from official ranking positions',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'ranking-change-hypothetical-test-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+
+      final database = LocalAppDatabase(baseDirectory: directory);
+      final annaProfile = await database.createPlayerProfile(
+        displayName: 'Anna',
+      );
+      final benProfile = await database.createPlayerProfile(displayName: 'Ben');
+      final caroProfile = await database.createPlayerProfile(
+        displayName: 'Caro',
+      );
+      final doraProfile = await database.createPlayerProfile(
+        displayName: 'Dora',
+      );
+      const ranking = LocalRanking(
+        id: 'elo',
+        name: 'Vereinsrangliste',
+        requireMinimumParticipations: true,
+        minimumParticipations: 2,
+      );
+      await database.saveLocalRanking(ranking);
+      await database.setRankingPlayers(ranking.id, [
+        annaProfile.id,
+        benProfile.id,
+        caroProfile.id,
+        doraProfile.id,
+      ]);
+
+      TournamentPlayer player(String id, String name) =>
+          TournamentPlayer(name: name, profileId: id, isGenerated: false);
+
+      CreatedTournament completedMatch(
+        String name,
+        DateTime date,
+        TournamentPlayer home,
+        TournamentPlayer away,
+      ) {
+        final match = GroupMatch(homePlayer: home, awayPlayer: away, round: 1)
+          ..homeLegs = 1
+          ..awayLegs = 0;
+        return CreatedTournament(
+          name: name,
+          players: [home, away],
+          stages: const [],
+          runStages: [
+            KnockoutTournamentRunStage(
+              name: 'Finale',
+              rounds: [
+                [match],
+              ],
+            ),
+          ],
+          rankingIds: [ranking.id],
+          startedAt: date,
+        );
+      }
+
+      final anna = player(annaProfile.id, 'Anna');
+      final ben = player(benProfile.id, 'Ben');
+      final caro = player(caroProfile.id, 'Caro');
+      final dora = player(doraProfile.id, 'Dora');
+      final beforeOne = completedMatch(
+        'Vorher 1',
+        DateTime(2026, 1, 1),
+        dora,
+        anna,
+      );
+      final beforeTwo = completedMatch(
+        'Vorher 2',
+        DateTime(2026, 1, 2),
+        anna,
+        ben,
+      );
+      final beforeThree = completedMatch(
+        'Vorher 3',
+        DateTime(2026, 1, 3),
+        anna,
+        caro,
+      );
+      final target = completedMatch(
+        'Zielturnier',
+        DateTime(2026, 1, 4),
+        ben,
+        caro,
+      );
+      final storage = TournamentStorage(
+        file: File(
+          '${directory.path}${Platform.pathSeparator}tournaments.json',
+        ),
+      );
+      for (final tournament in [beforeOne, beforeTwo, beforeThree, target]) {
+        await storage.saveTournament(tournament);
+      }
+
+      final changes = await TournamentRankingChangesService(
+        database: database,
+        storage: storage,
+      ).calculate(target);
+
+      expect(
+        changes
+            .singleWhere((change) => change.playerProfileId == benProfile.id)
+            .rankingPositionAfter,
+        2,
+      );
+      expect(
+        changes
+            .singleWhere((change) => change.playerProfileId == caroProfile.id)
+            .rankingPositionAfter,
+        3,
+      );
+      expect(
+        changes.any((change) => change.playerProfileId == doraProfile.id),
+        isFalse,
+      );
+    },
+  );
+
   test('unchanged and unranked players have no ranking movement', () {
     const unchanged = TournamentRankingPlayerChange(
       playerProfileId: 'anna',

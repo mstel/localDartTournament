@@ -1,5 +1,8 @@
 part of '../../../../tournament_workspace.dart';
 
+String _bestPerformanceActivityKey(Map<String, dynamic> performance) =>
+    jsonEncode(performance);
+
 class TournamentRunPage extends StatelessWidget {
   const TournamentRunPage({
     super.key,
@@ -1154,12 +1157,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (stageIndex < 0 || stageIndex >= widget.tournament.stages.length) {
       return false;
     }
-    final stage = widget.tournament.stages[stageIndex];
-    return stage.isGroupStage &&
-        stage.groupAssignmentMode == 'manual' &&
-        stage.groupSlotOrder.isEmpty &&
-        !stage.groupDrawCompleted &&
-        !stage.groupDrawOnStart;
+    return widget.tournament.stages[stageIndex].hasPendingManualGroupAssignment;
   }
 
   Future<bool> _confirmUnassignedGroupsBeforeFirstMatch() async {
@@ -1894,6 +1892,42 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     await _saveTournamentProgress();
   }
 
+  bool get _canShowSecondScreenGroups {
+    final index = _activeStageIndex;
+    if (index < 0 || index >= widget.tournament.stages.length) return false;
+    final stage = widget.tournament.stages[index];
+    if (!stage.isGroupStage ||
+        (stage.groupCount ?? stage.groupSizes.length) < 2 ||
+        index >= widget.tournament.runStages.length) {
+      return false;
+    }
+    final runStage = widget.tournament.runStages[index];
+    return runStage is GroupTournamentRunStage && runStage.groups.length > 1;
+  }
+
+  Future<void> _showSecondScreenGroups() async {
+    if (!_canShowSecondScreenGroups) return;
+    final index = _activeStageIndex;
+    final stage = widget.tournament.stages[index];
+    final runStage =
+        widget.tournament.runStages[index] as GroupTournamentRunStage;
+    widget.tournament.secondScreenGroupAssignment =
+        SecondScreenGroupAssignmentRequest.create(
+          modeLabel: TournamentInfoSummary.groupAssignmentModeLabel(
+            stage.groupAssignmentMode,
+          ),
+          groups: [
+            for (final group in runStage.groups)
+              SecondScreenAssignmentGroup(
+                name: group.name,
+                members: group.players.map((player) => player.name).toList(),
+              ),
+          ],
+        );
+    widget.tournament.updatedAt = DateTime.now();
+    await _saveTournamentProgress();
+  }
+
   Future<void> _toggleClockPause() async {
     final wasPaused = widget.tournament.isClockPaused;
     TournamentTiming.togglePause(widget.tournament);
@@ -2291,37 +2325,42 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   Widget _tournamentNotesEditor() => Card(
     key: const ValueKey('tournament-notes-editor'),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Turniernotizen',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _tournamentNotesController,
-            minLines: 3,
-            maxLines: 8,
-            maxLength: 4000,
-            decoration: const InputDecoration(
-              hintText:
-                  'Beobachtungen, Auffälligkeiten oder Verbesserungsideen festhalten',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.icon(
-              onPressed: _savingTournamentNotes ? null : _saveTournamentNotes,
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('Notizen speichern'),
-            ),
-          ),
-        ],
+    child: ExpansionTile(
+      initiallyExpanded: false,
+      leading: const Icon(Icons.notes_outlined),
+      title: const Text('Turniernotizen'),
+      subtitle: Text(
+        _tournamentNotesController.text.trim().isEmpty
+            ? 'Notizen hinzufügen'
+            : 'Gespeicherte Notizen bearbeiten',
       ),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _tournamentNotesController,
+              minLines: 3,
+              maxLines: 8,
+              maxLength: 4000,
+              decoration: const InputDecoration(
+                hintText:
+                    'Beobachtungen, Auffälligkeiten oder Verbesserungsideen festhalten',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: _savingTournamentNotes ? null : _saveTournamentNotes,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Notizen speichern'),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 
@@ -2398,11 +2437,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             children: [
               const Icon(Icons.tv),
               const SizedBox(width: 8),
-              Text(
-                'Zweitbildschirm-Modus (TV-Anzeige)',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  'Zweitbildschirm-Modus (TV-Anzeige)',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
@@ -2415,9 +2456,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                 key: const ValueKey('second-screen-open'),
                 onPressed: _openSecondScreen,
                 icon: const Icon(Icons.open_in_new),
-                label: const Text(
-                  'In separatem Fenster öffnen (für 2. Monitor)',
-                ),
+                label: const Text('Infobildschirm öffnen (2. Monitor)'),
               ),
               FilledButton.tonalIcon(
                 key: const ValueKey('second-screen-info-toggle'),
@@ -2427,32 +2466,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                 icon: const Icon(Icons.info_outline),
                 label: Text(
                   _secondScreenInfoVisible
-                      ? 'Turnierinfos auf zweitbildschirm ausblenden'
-                      : 'Turnierinfos auf Zweitbildschirm anzeigen',
+                      ? 'Turnierinfos ausblenden (2. Monitor)'
+                      : 'Turnierinfos einblenden (2. Monitor)',
                 ),
               ),
-              IconButton(
-                tooltip: 'Information zum Zweitbildschirm-Modus',
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Zweitbildschirm-Modus (TV-Anzeige)'),
-                    content: const Text(
-                      'Öffnet die Tabellen, Begegnungspläne, Ergebnisse und Turnieruhr '
-                      'in einem eigenen Fenster. Ziehe dieses Fenster auf den zweiten '
-                      'Monitor und maximiere es. Ergebnisse kannst du weiterhin hier '
-                      'am Hauptbildschirm eintragen.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: const Text('Schließen'),
-                      ),
-                    ],
-                  ),
+              if (_canShowSecondScreenGroups)
+                FilledButton.tonalIcon(
+                  key: const ValueKey('second-screen-groups-toggle'),
+                  onPressed: _isSecondScreenActive
+                      ? _showSecondScreenGroups
+                      : null,
+                  icon: const Icon(Icons.groups_outlined),
+                  label: const Text('Gruppenzuweisung einblenden (2. Monitor)'),
                 ),
-                icon: const Icon(Icons.help_outline),
-              ),
             ],
           ),
         ],
@@ -4453,6 +4479,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     required bool enabled,
     required List<String> handicaps,
     required Map<int, String> assignments,
+    bool? bonusLifeFor180,
+    bool? bonusLifeForHighFinish,
   }) async {
     final stageIndex = _activeStageIndex;
     if (_savingKratzerHandicapSettings ||
@@ -4488,14 +4516,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       kratzerPlayersPerBoard: runStage.kratzerPlayersPerBoard,
       kratzerPreferSameScratchCount: runStage.kratzerPreferSameScratchCount,
       kratzerPlayUntilElimination: runStage.kratzerPlayUntilElimination,
-      kratzerBonusLifeFor180: runStage.kratzerBonusLifeFor180,
-      kratzerBonusLifeForHighFinish: runStage.kratzerBonusLifeForHighFinish,
+      kratzerBonusLifeFor180:
+          bonusLifeFor180 ?? runStage.kratzerBonusLifeFor180,
+      kratzerBonusLifeForHighFinish:
+          bonusLifeForHighFinish ?? runStage.kratzerBonusLifeForHighFinish,
       kratzerHandicapsEnabled: enabled,
       kratzerHandicaps: updatedHandicaps,
       kratzerHandicapAssignments: updatedAssignments,
       participants: runStage.participants,
     );
     final updatedStage = previousStage?.copyWith(
+      kratzerBonusLifeFor180: updatedRunStage.kratzerBonusLifeFor180,
+      kratzerBonusLifeForHighFinish:
+          updatedRunStage.kratzerBonusLifeForHighFinish,
       kratzerHandicapsEnabled: enabled,
       kratzerHandicaps: updatedHandicaps,
       kratzerHandicapAssignments: updatedAssignments,
@@ -4586,6 +4619,15 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   }) async {
     if (_simulation != null) return;
     final correctingExistingResult = match.hasResult;
+    final previousScore = correctingExistingResult ? match.scoreLabel : null;
+    final matchDescription = match.isKratzer
+        ? match.participantLabel
+        : '${match.homePlayer?.name ?? 'Heim'} vs '
+              '${match.awayPlayer?.name ?? 'Gast'}';
+    final previousPerformanceKeys = {
+      for (final performance in match.bestPerformances)
+        _bestPerformanceActivityKey(performance.toJson()),
+    };
     final acknowledgementNeeded =
         !correctingExistingResult && _needsUnassignedGroupsAcknowledgement();
     if (!correctingExistingResult &&
@@ -4728,12 +4770,40 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             ? 'Verlierer ${result.scratchedPlayer?.name ?? 'ermittelt'}'
                   '${result.kratzerBonusLives.isEmpty ? '' : ' · ${result.kratzerBonusLives.length} Bonusleben'}'
             : '${match.homePlayer?.name ?? 'Heim'} ${result.homeLegs ?? 0}:${result.awayLegs ?? 0} ${match.awayPlayer?.name ?? 'Gast'}';
-        widget.tournament.addActivity(
-          'result_entered',
-          'Ergebnis eingetragen · $stageName'
-              '${match.boardNumber == null ? '' : ' · ${widget.tournament.boardDisplayName(match.boardNumber!)}'}'
-              ' · $description',
-        );
+        final hasNewResult = match.isKratzer
+            ? result.scratchedPlayer != null
+            : result.homeLegs != null;
+        if (result.isAnnulled || (correctingExistingResult && !hasNewResult)) {
+          widget.tournament.addActivity(
+            'result_annulled',
+            '$matchDescription wurde annulliert',
+          );
+        } else if (correctingExistingResult &&
+            previousScore != match.scoreLabel) {
+          widget.tournament.addActivity(
+            'result_adjusted',
+            '$matchDescription - Ergebnis angepasst ${match.scoreLabel} '
+                '(vorher $previousScore)',
+          );
+        } else if (!correctingExistingResult && hasNewResult) {
+          widget.tournament.addActivity(
+            'result_entered',
+            'Ergebnis eingetragen · $stageName'
+                '${match.boardNumber == null ? '' : ' · ${widget.tournament.boardDisplayName(match.boardNumber!)}'}'
+                ' · $description',
+          );
+        }
+        for (final performance in match.bestPerformances) {
+          if (previousPerformanceKeys.contains(
+            _bestPerformanceActivityKey(performance.toJson()),
+          )) {
+            continue;
+          }
+          widget.tournament.addActivity(
+            'best_performance_added',
+            '${performance.label} für ${performance.playerName} wurde nachgetragen',
+          );
+        }
       });
     });
     ResultEntryPerformanceTrace.measureSync(
@@ -7210,6 +7280,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   Future<void> _completeCurrentStage({bool annulOpenMatches = false}) async {
     if (_simulation != null) return;
     final activeStage = widget.tournament.runStages[_activeStageIndex];
+    final nextStageIndex = _activeStageIndex + 1;
+    final hasNextStage = nextStageIndex < widget.tournament.runStages.length;
     List<
       ({
         GroupMatch match,
@@ -7222,9 +7294,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     >?
     annulledSnapshot;
     if (activeStage is GroupTournamentRunStage &&
-        GroupEndReviewService.hasTieOrComparison(
-          widget.tournament,
-          activeStage,
+        GroupEndReviewService.shouldReviewCompletion(
+          hasNextStage: hasNextStage,
+          tournament: widget.tournament,
+          stage: activeStage,
         ) &&
         !GroupEndReviewService.isAcknowledged(
           widget.tournament,
@@ -7314,8 +7387,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       if (!mounted) return;
       setState(() {});
     }
-    final nextStageIndex = _activeStageIndex + 1;
-    final hasNextStage = nextStageIndex < widget.tournament.runStages.length;
     final completedStageIndex = _activeStageIndex;
     final previousViewStageIndex = _viewStageIndex;
     final wasReopenedForCorrections = widget.tournament.reopenedForCorrections;
@@ -8445,6 +8516,53 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                   children: [
                                     SwitchListTile(
                                       key: const ValueKey(
+                                        'kratzer-bonus-life-180',
+                                      ),
+                                      contentPadding: EdgeInsets.zero,
+                                      title: const Text('Bonusleben für 180'),
+                                      value: activeStage.kratzerBonusLifeFor180,
+                                      onChanged: _savingKratzerHandicapSettings
+                                          ? null
+                                          : (
+                                              enabled,
+                                            ) => _saveKratzerHandicapSettings(
+                                              runStage: activeStage,
+                                              enabled: activeStage
+                                                  .kratzerHandicapsEnabled,
+                                              handicaps:
+                                                  activeStage.kratzerHandicaps,
+                                              assignments: activeStage
+                                                  .kratzerHandicapAssignments,
+                                              bonusLifeFor180: enabled,
+                                            ),
+                                    ),
+                                    SwitchListTile(
+                                      key: const ValueKey(
+                                        'kratzer-bonus-life-high-finish',
+                                      ),
+                                      contentPadding: EdgeInsets.zero,
+                                      title: const Text(
+                                        'Bonusleben für High finish',
+                                      ),
+                                      value: activeStage
+                                          .kratzerBonusLifeForHighFinish,
+                                      onChanged: _savingKratzerHandicapSettings
+                                          ? null
+                                          : (
+                                              enabled,
+                                            ) => _saveKratzerHandicapSettings(
+                                              runStage: activeStage,
+                                              enabled: activeStage
+                                                  .kratzerHandicapsEnabled,
+                                              handicaps:
+                                                  activeStage.kratzerHandicaps,
+                                              assignments: activeStage
+                                                  .kratzerHandicapAssignments,
+                                              bonusLifeForHighFinish: enabled,
+                                            ),
+                                    ),
+                                    SwitchListTile(
+                                      key: const ValueKey(
                                         'kratzer-handicaps-enabled',
                                       ),
                                       contentPadding: EdgeInsets.zero,
@@ -8653,25 +8771,89 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                       ? 'Die Gruppen lassen sich nur bearbeiten, bevor Ergebnisse vorliegen oder nachdem alle Phasen zurückgesetzt wurden.'
                                       : 'Mindestens eine Partie wurde bereits gestartet oder zurückgesetzt.';
                                   return Card(
-                                    child: ListTile(
-                                      leading: const Icon(Icons.grid_view),
-                                      title: const Text('Gruppen verwalten'),
-                                      subtitle: const Text(
-                                        'Positionen der Teilnehmer in den Gruppen tauschen.',
-                                      ),
-                                      trailing: Tooltip(
-                                        message: canEdit
-                                            ? 'Teilnehmerpositionen in den Gruppen tauschen'
-                                            : disabledReason,
-                                        child: OutlinedButton(
-                                          onPressed: canEdit
-                                              ? () => _editGroupPositions(
-                                                  activeStage,
-                                                )
-                                              : null,
-                                          child: const Text('Bearbeiten'),
-                                        ),
-                                      ),
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final scale = MediaQuery.textScalerOf(
+                                          context,
+                                        ).scale(1);
+                                        final compact =
+                                            constraints.maxWidth < 560 ||
+                                            (scale >= 1.5 &&
+                                                constraints.maxWidth < 900);
+                                        final action = Tooltip(
+                                          message: canEdit
+                                              ? 'Teilnehmerpositionen in den Gruppen tauschen'
+                                              : disabledReason,
+                                          child: OutlinedButton(
+                                            onPressed: canEdit
+                                                ? () => _editGroupPositions(
+                                                    activeStage,
+                                                  )
+                                                : null,
+                                            child: const Text('Bearbeiten'),
+                                          ),
+                                        );
+                                        if (compact) {
+                                          return Padding(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Icon(Icons.grid_view),
+                                                    const SizedBox(width: 16),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            'Gruppen verwalten',
+                                                            style:
+                                                                Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .textTheme
+                                                                    .titleMedium,
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 4,
+                                                          ),
+                                                          const Text(
+                                                            'Positionen der Teilnehmer in den Gruppen tauschen.',
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Align(
+                                                  alignment:
+                                                      AlignmentDirectional
+                                                          .centerEnd,
+                                                  child: action,
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        }
+                                        return ListTile(
+                                          leading: const Icon(Icons.grid_view),
+                                          title: const Text(
+                                            'Gruppen verwalten',
+                                          ),
+                                          subtitle: const Text(
+                                            'Positionen der Teilnehmer in den Gruppen tauschen.',
+                                          ),
+                                          trailing: action,
+                                        );
+                                      },
                                     ),
                                   );
                                 },
@@ -8834,6 +9016,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               ),
                               const SizedBox(height: 12),
                             ],
+                            _tournamentNotesEditor(),
+                            const SizedBox(height: 12),
                             Card(
                               child: ExpansionTile(
                                 leading: const Icon(Icons.history),
@@ -9003,12 +9187,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                   ),
                 ),
                 if (_stageViewMode == StageViewMode.dashboard) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _tournamentNotesEditor(),
-                    ),
-                  ),
                   SliverToBoxAdapter(
                     child: StageFooter(
                       canCompleteStage: canCompleteStage,

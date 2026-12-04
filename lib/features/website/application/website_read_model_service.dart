@@ -13,6 +13,7 @@ import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
 import '../../tournaments/domain/tournament_models.dart';
 import '../../tournaments/domain/tournament_winner.dart';
+import '../../calendar/domain/calendar_event.dart';
 
 class WebsiteReadModelService {
   WebsiteReadModelService({
@@ -32,6 +33,7 @@ class WebsiteReadModelService {
   static const resourcePageSize = 10;
   static const _resourceObjectNames = {
     'players': 'website-v2-players.json',
+    'calendar': 'website-v2-calendar.json',
     'rankings': 'website-v2-rankings.json',
     'statistics': 'website-v2-statistics.json',
     'performance': 'website-v2-performance.json',
@@ -43,24 +45,24 @@ class WebsiteReadModelService {
 
   Future<Map<String, dynamic>> create() async {
     final profiles = await _database.loadPlayerProfiles();
+    final calendarEntries = await _database.loadCalendarEvents();
     final rankings = await _database.loadLocalRankings();
-    final completed =
-        completedTournaments(await _tournamentStorage.loadTournaments())..sort((
-          left,
-          right,
-        ) {
-          final leftDate = left.finishedAt ?? left.startedAt ?? left.createdAt;
-          final rightDate =
-              right.finishedAt ?? right.startedAt ?? right.createdAt;
-          final byDate = rightDate.compareTo(leftDate);
-          return byDate != 0 ? byDate : left.id.compareTo(right.id);
-        });
+    final tournaments = await _tournamentStorage.loadTournaments();
+    final completed = completedTournaments(tournaments)
+      ..sort((left, right) {
+        final leftDate = left.finishedAt ?? left.startedAt ?? left.createdAt;
+        final rightDate =
+            right.finishedAt ?? right.startedAt ?? right.createdAt;
+        final byDate = rightDate.compareTo(leftDate);
+        return byDate != 0 ? byDate : left.id.compareTo(right.id);
+      });
 
     final statistics = LocalStatisticsService(database: _database);
     final playerStatistics = <Map<String, dynamic>>[];
     final bestPerformances = <Map<String, dynamic>>[];
     final currentForms = <Map<String, dynamic>>[];
     final spiderValuesByPlayer = <String, PlayerSpiderValues>{};
+    final spiderStatisticsByPlayer = <String, LocalPlayerStatistics>{};
     for (final profile in profiles) {
       final result = await statistics.forPlayersFromTournaments({
         profile.id,
@@ -68,8 +70,10 @@ class WebsiteReadModelService {
       final combinedPerformance = combineMonthlyPlayerPerformances(
         recorded: await _database.loadPlayerMonthlyPerformance(profile.id),
         imported: await _database.loadMonthlyPlayerPerformances({profile.id}),
-        tournamentResults: const TournamentMonthlyResultCalculator()
-            .calculate(completed, playerIds: {profile.id}),
+        tournamentResults: const TournamentMonthlyResultCalculator().calculate(
+          completed,
+          playerIds: {profile.id},
+        ),
       );
       final currentForm = calculateCurrentFormPerformance(
         combinedPerformance,
@@ -83,6 +87,7 @@ class WebsiteReadModelService {
         performance: aggregatedPerformance,
       );
       spiderValuesByPlayer[profile.id] = spider;
+      spiderStatisticsByPlayer[profile.id] = result;
       final currentFormJson = currentForm.toJson();
       currentForms.add({'playerId': profile.id, ...currentFormJson});
       playerStatistics.add({
@@ -109,6 +114,21 @@ class WebsiteReadModelService {
           'tournamentName': occurrence.tournamentName,
         });
       }
+    }
+    for (final entry in spiderStatisticsByPlayer.entries) {
+      spiderValuesByPlayer[entry.key] = spiderValuesByPlayer[entry.key]!
+          .withBestPerformanceRate(
+            PlayerSpiderValues.relativeBestPerformanceRate(
+              player: entry.value,
+              cohort: spiderStatisticsByPlayer.values,
+            ),
+          );
+    }
+    for (var index = 0; index < profiles.length; index++) {
+      playerStatistics[index] = {
+        ...playerStatistics[index],
+        'spider': spiderValuesByPlayer[profiles[index].id]!.toJson(),
+      };
     }
     final spiderCohort = spiderValuesByPlayer.values.toList();
     final playerSpider = [
@@ -303,11 +323,16 @@ class WebsiteReadModelService {
             'lastName': profile.lastName,
             'fullName': profile.displayName,
             'nickname': profile.nickname,
+            'birthMonthDay': _birthMonthDay(profile.birthdate),
             'country': profile.country,
             'city': profile.city,
+            'autodartsName': _nullableIdentifier(profile.autodartsName),
+            'scoliaId': _nullableIdentifier(profile.scoliaId),
+            'threeKDartsId': _nullableIdentifier(profile.threeKDartsId),
             'createdAt': profile.createdAt.toUtc().toIso8601String(),
           },
       ],
+      'calendarEvents': _calendarEvents(profiles, tournaments, calendarEntries),
       'rankings': [
         for (final ranking in rankings)
           {
@@ -383,10 +408,10 @@ class WebsiteReadModelService {
     final winnerTeam = !isComplete
         ? null
         : homeMatchPoints > awayMatchPoints
-            ? league.homeTeam
-            : awayMatchPoints > homeMatchPoints
-                ? league.awayTeam
-                : 'Unentschieden';
+        ? league.homeTeam
+        : awayMatchPoints > homeMatchPoints
+        ? league.awayTeam
+        : 'Unentschieden';
     return {
       'homeTeam': league.homeTeam,
       'awayTeam': league.awayTeam,
@@ -411,7 +436,9 @@ class WebsiteReadModelService {
     final tournamentResults = const TournamentMonthlyResultCalculator()
         .calculate(completed, playerIds: playerIds.toSet());
     for (final playerId in playerIds) {
-      final imported = await _database.loadMonthlyPlayerPerformances({playerId});
+      final imported = await _database.loadMonthlyPlayerPerformances({
+        playerId,
+      });
       final entries = combineMonthlyPlayerPerformances(
         recorded: await _database.loadPlayerMonthlyPerformance(playerId),
         imported: imported,
@@ -513,6 +540,9 @@ class WebsiteReadModelService {
       'players': _version2Resource('players', generatedAt, {
         'players': players,
       }),
+      'calendar': _version2Resource('calendar', generatedAt, {
+        'calendarEvents': readModel['calendarEvents'] ?? const [],
+      }),
       'rankings': _version2Resource('rankings', generatedAt, {
         'rankings': readModel['rankings'],
         'rankingStandings': readModel['rankingStandings'],
@@ -531,19 +561,19 @@ class WebsiteReadModelService {
 
     final monthlyData = readModel.containsKey('monthlyPerformance')
         ? <String, dynamic>{
-          for (final key in const [
-            'monthlyPerformance',
-            'monthlyClubPerformance',
-            'winRateSeries',
-            'clubWinRateSeries',
-            'importedMonthlyStatistics',
-          ])
-            key: readModel[key],
-        }
+            for (final key in const [
+              'monthlyPerformance',
+              'monthlyClubPerformance',
+              'winRateSeries',
+              'clubWinRateSeries',
+              'importedMonthlyStatistics',
+            ])
+              key: readModel[key],
+          }
         : await _monthlyPerformanceData(
-          players.map((player) => player['id'] as String),
-          completedTournaments(await _tournamentStorage.loadTournaments()),
-        );
+            players.map((player) => player['id'] as String),
+            completedTournaments(await _tournamentStorage.loadTournaments()),
+          );
     resources['performance'] = _version2Resource('performance', generatedAt, {
       ...monthlyData,
       'currentForm': readModel['currentForm'],
@@ -575,6 +605,89 @@ class WebsiteReadModelService {
     }
     return resources;
   }
+
+  static List<Map<String, dynamic>> _calendarEvents(
+    List<PlayerProfile> profiles,
+    List<CreatedTournament> tournaments,
+    List<CalendarEvent> calendarEntries,
+  ) {
+    final events = <Map<String, dynamic>>[
+      for (final event in calendarEntries)
+        event.toJson()
+          ..['id'] = 'event:${event.id}'
+          ..['kind'] = 'event'
+          ..['playerId'] = null
+          ..['sourceId'] = event.id,
+      for (final profile in profiles)
+        if (_birthMonthDay(profile.birthdate) case final monthDay?)
+          {
+            'id': 'birthday:${profile.id}',
+            'kind': 'birthday',
+            'title': 'Geburtstag von ${profile.displayName}',
+            'date': null,
+            'monthDay': monthDay,
+            'recurrence': 'yearly',
+            'playerId': profile.id,
+            'sourceId': null,
+          },
+      for (final tournament in tournaments)
+        if ((tournament.tournamentDate ??
+                tournament.startedAt ??
+                tournament.finishedAt)
+            case final date?)
+          {
+            'id': 'tournament:${tournament.id}',
+            'kind': 'tournament',
+            'title': tournament.name,
+            'date': _calendarDate(date),
+            'monthDay': null,
+            'recurrence': 'none',
+            'playerId': null,
+            'sourceId': tournament.id,
+          },
+    ];
+    events.sort((left, right) {
+      final leftSortKey =
+          left['date'] as String? ?? '9999-${left['monthDay'] as String}';
+      final rightSortKey =
+          right['date'] as String? ?? '9999-${right['monthDay'] as String}';
+      final byDate = leftSortKey.compareTo(rightSortKey);
+      return byDate != 0
+          ? byDate
+          : (left['id'] as String).compareTo(right['id'] as String);
+    });
+    return events;
+  }
+
+  static String? _birthMonthDay(String value) {
+    final normalized = value.trim();
+    final isoDate = RegExp(
+      r'^(?:\d{4}-)?(\d{2})-(\d{2})$',
+    ).firstMatch(normalized);
+    final dottedDate = RegExp(
+      r'^(\d{1,2})\.(\d{1,2})\.(?:\d{4})?$',
+    ).firstMatch(normalized);
+    final month = isoDate == null
+        ? int.tryParse(dottedDate?.group(2) ?? '')
+        : int.tryParse(isoDate.group(1)!);
+    final day = isoDate == null
+        ? int.tryParse(dottedDate?.group(1) ?? '')
+        : int.tryParse(isoDate.group(2)!);
+    if (month == null || day == null) return null;
+    final validDate = DateTime.utc(2000, month, day);
+    if (validDate.month != month || validDate.day != day) return null;
+    return '${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+  }
+
+  static String? _nullableIdentifier(String value) {
+    final normalized = value.trim();
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  static String _calendarDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
 
   static Map<String, dynamic> _version2Resource(
     String resource,
@@ -615,8 +728,8 @@ class WebsiteReadModelService {
       final key = id is String && id.trim().isNotEmpty
           ? id.trim()
           : name is String
-              ? name.trim()
-              : '';
+          ? name.trim()
+          : '';
       if (key.isNotEmpty) keys.add(key);
     }
 
@@ -662,7 +775,9 @@ class WebsiteReadModelService {
       addMatch(match);
     }
     for (final key
-        in (view['livesRemaining'] as Map<dynamic, dynamic>? ?? const <dynamic, dynamic>{}).keys) {
+        in (view['livesRemaining'] as Map<dynamic, dynamic>? ??
+                const <dynamic, dynamic>{})
+            .keys) {
       final name = key.toString().trim();
       if (name.isNotEmpty) keys.add(name);
     }
@@ -713,13 +828,16 @@ class WebsiteReadModelService {
         if (rounds.isEmpty || rounds.last is! List) continue;
         final lastRound = rounds.last as List<dynamic>;
         if (lastRound.isEmpty || lastRound.last is! Map) continue;
-        final winner = _matchWinnerIdentity(lastRound.last as Map<dynamic, dynamic>);
+        final winner = _matchWinnerIdentity(
+          lastRound.last as Map<dynamic, dynamic>,
+        );
         if (winner != null) return winner;
         continue;
       }
       for (final group in view['groups'] as List<dynamic>? ?? const []) {
         if (group is! Map) continue;
-        for (final standing in group['standings'] as List<dynamic>? ?? const []) {
+        for (final standing
+            in group['standings'] as List<dynamic>? ?? const []) {
           if (standing is! Map || _intValue(standing['rank']) != 1) continue;
           final winner = _playerIdentity(standing);
           if (winner != null) return winner;
@@ -738,7 +856,9 @@ class WebsiteReadModelService {
     return null;
   }
 
-  static ({String name, String? profileId})? _playerIdentity(Map<dynamic, dynamic> player) {
+  static ({String name, String? profileId})? _playerIdentity(
+    Map<dynamic, dynamic> player,
+  ) {
     final name = player['name'] ?? player['player'];
     if (name is! String || name.trim().isEmpty) return null;
     final id = player['profileId'] ?? player['playerId'];
@@ -784,9 +904,9 @@ class WebsiteReadModelService {
     return {
       'schemaVersion': tournamentIndexSchemaVersion,
       'generatedAt': readModel['generatedAt'],
-      'completedTournaments': tournaments
-          .cast<Map<String, dynamic>>()
-          .map((tournament) {
+      'completedTournaments': tournaments.cast<Map<String, dynamic>>().map((
+        tournament,
+      ) {
         final phaseSummaries = _phaseSummaries(tournament);
         final podiumWinner = _podiumWinner(tournament);
         return <String, dynamic>{
@@ -804,7 +924,8 @@ class WebsiteReadModelService {
           // the same archive/final match/standings data used on the detail page.
           'winnerId': podiumWinner?.profileId ?? tournament['winnerId'],
           'winnerName': podiumWinner?.name ?? tournament['winnerName'],
-          if (tournament['leagueMatchResult'] case final Map<String, dynamic> leagueMatchResult)
+          if (tournament['leagueMatchResult']
+              case final Map<String, dynamic> leagueMatchResult)
             'leagueMatchResult': leagueMatchResult,
           'phaseKinds': [
             for (final kind

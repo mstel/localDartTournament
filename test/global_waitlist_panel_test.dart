@@ -90,6 +90,35 @@ class _WaitlistHarnessState extends State<_WaitlistHarness> {
 }
 
 void main() {
+  testWidgets('fixed waitlist numbers use the contrast color of their badge', (
+    tester,
+  ) async {
+    final colorScheme = const ColorScheme.dark().copyWith(
+      primaryContainer: Color(0xff00aa00),
+      onPrimaryContainer: Colors.black,
+    );
+    final tournament = _tournament();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(colorScheme: colorScheme),
+        home: Scaffold(
+          body: GlobalWaitlistPanel(
+            snapshot: TournamentDirectorSnapshot(tournament, 0),
+            dense: true,
+          ),
+        ),
+      ),
+    );
+
+    final number = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('global-waitlist-entry-0')),
+        matching: find.text('1'),
+      ),
+    );
+    expect(number.style?.color, colorScheme.onPrimaryContainer);
+  });
+
   testWidgets('fixed preview dropdown accepts odd counts and expands rows', (
     tester,
   ) async {
@@ -115,11 +144,11 @@ void main() {
 
     expect(tournament.directorGlobalWaitlist.fixedCount, 7);
     expect(tournament.directorGlobalWaitlist.fixedKeys(0), hasLength(7));
+    expect(find.byKey(const ValueKey('global-waitlist-entry-7')), findsNothing);
     expect(
-      find.byKey(const ValueKey('global-waitlist-entry-7')),
-      findsNothing,
+      find.byKey(const ValueKey('global-waitlist-entry-6')),
+      findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('global-waitlist-entry-6')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

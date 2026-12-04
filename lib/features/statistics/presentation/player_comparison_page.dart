@@ -117,23 +117,38 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
     )).where((entry) => month == null || entry.month == month).toList();
 
     final profiles = await _database.loadPlayerProfiles();
-    final spiderCohort = <PlayerSpiderValues>[];
+    final spiderCohortStats = <LocalPlayerStatistics>[];
+    final spiderCohortPerformance = <List<PlayerMonthlyPerformance>>[];
     for (final profile in profiles) {
       final playerStats = await statsService.forPlayersFromTournaments({
         profile.id,
       }, filteredTournaments);
+      spiderCohortStats.add(playerStats);
       final perf = (await _database.loadPlayerMonthlyPerformance(
         profile.id,
         year: year,
       )).where((entry) => month == null || entry.month == month).toList();
-      spiderCohort.add(
-        PlayerSpiderValues.fromStats(stats: playerStats, performance: perf),
-      );
+      spiderCohortPerformance.add(perf);
     }
+    final spiderCohort = [
+      for (var index = 0; index < profiles.length; index++)
+        PlayerSpiderValues.fromStats(
+          stats: spiderCohortStats[index],
+          performance: spiderCohortPerformance[index],
+          bestPerformanceRate: PlayerSpiderValues.relativeBestPerformanceRate(
+            player: spiderCohortStats[index],
+            cohort: spiderCohortStats,
+          ),
+        ),
+    ];
     final leftSpider = PlayerSpiderComparison.build(
       player: PlayerSpiderValues.fromStats(
         stats: leftStats,
         performance: leftPerformance,
+        bestPerformanceRate: PlayerSpiderValues.relativeBestPerformanceRate(
+          player: leftStats,
+          cohort: spiderCohortStats,
+        ),
       ),
       cohort: spiderCohort,
     );
@@ -141,6 +156,10 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
       player: PlayerSpiderValues.fromStats(
         stats: rightStats,
         performance: rightPerformance,
+        bestPerformanceRate: PlayerSpiderValues.relativeBestPerformanceRate(
+          player: rightStats,
+          cohort: spiderCohortStats,
+        ),
       ),
       cohort: spiderCohort,
     );
@@ -739,21 +758,20 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
           final value = comparison.player.toList()[i];
           final avg = comparison.clubAverage.toList()[i];
           final max = comparison.clubMax.toList()[i];
-          final bestCap = PlayerSpiderComparison.bestPerformancesScaleCap(
-            comparison.clubAverage.bestPerformances,
-          );
           final normalizedValue = i == 4
               ? PlayerSpiderComparison.normalizeWinRate(value)
               : i == 3
-              ? (value / bestCap).clamp(0.0, 1.0)
+              ? PlayerSpiderComparison.normalizeBestPerformanceRate(value)
               : (max <= 0 ? 0.0 : (value / max).clamp(0.0, 1.0));
           final normalizedAverage = i == 4
               ? PlayerSpiderComparison.normalizeWinRate(avg)
               : i == 3
-              ? (avg / bestCap).clamp(0.0, 1.0)
+              ? PlayerSpiderComparison.normalizeBestPerformanceRate(avg)
               : (max <= 0 ? 0.0 : (avg / max).clamp(0.0, 1.0));
           String fmt(double v) {
-            if (i == 2 || i == 4) return '${v.toStringAsFixed(1)} %';
+            if (i == 2 || i == 3 || i == 4) {
+              return '${v.toStringAsFixed(1)} %';
+            }
             if (i == 3 && v == v.roundToDouble()) return v.toStringAsFixed(0);
             return v.toStringAsFixed(1);
           }
@@ -777,7 +795,7 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
       Color color,
     ) => PlayerSpiderChart(
       title: player.displayName,
-      subtitle: 'gegen Vereinsdurchschnitt / Vereinsmaximum',
+      subtitle: '100 % = Durchschnitt je Teilnahme, Außenkante = 200 %',
       metrics: metrics(comparison),
       playerColor: color,
       size: 220,
@@ -788,7 +806,10 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Leistungsprofil', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Leistungsprofil',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {

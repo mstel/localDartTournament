@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import '../../settings/data/director_mode_defaults.dart';
 import '../data/tournament_storage.dart';
+import '../domain/second_screen_dialog_requests.dart';
 import '../domain/tournament_models.dart';
+import 'tournament_info_summary.dart';
 
 class TournamentCreationController {
   const TournamentCreationController({
@@ -33,6 +35,16 @@ class TournamentCreationController {
         return false;
       });
 
+  static String? finalStageAdvancementError(List<TournamentStage> stages) {
+    if (stages.isEmpty) return null;
+    final finalStage = stages.last;
+    final advancingCount = finalStage.qualifiedParticipantCount ?? 0;
+    if (!finalStage.isGroupStage || advancingCount <= 0) return null;
+    return 'Die letzte Phase „${finalStage.name}“ hat $advancingCount '
+        'Weiterkommende, aber keine Folgephase. Füge eine Folgephase hinzu '
+        'oder ändere die Weiterkommenszahl.';
+  }
+
   Future<CreatedTournament> createTournament({
     int boardCount = 4,
     bool countsForRanking = false,
@@ -61,8 +73,42 @@ class TournamentCreationController {
         plannedMatches: plannedMatches,
       ),
     );
+    tournament.secondScreenGroupAssignment = _initialGroupAssignmentRequest(
+      tournament,
+    );
     await (_storage ?? TournamentStorage()).saveTournament(tournament);
     return tournament;
+  }
+
+  SecondScreenGroupAssignmentRequest? _initialGroupAssignmentRequest(
+    CreatedTournament tournament,
+  ) {
+    final stageIndex = tournament.activeStageIndex;
+    if (stageIndex < 0 ||
+        stageIndex >= tournament.stages.length ||
+        stageIndex >= tournament.runStages.length) {
+      return null;
+    }
+    final stage = tournament.stages[stageIndex];
+    final runStage = tournament.runStages[stageIndex];
+    if (!stage.isGroupStage ||
+        stage.groupAssignmentMode == 'manual' ||
+        runStage is! GroupTournamentRunStage ||
+        runStage.groups.length < 2) {
+      return null;
+    }
+    return SecondScreenGroupAssignmentRequest.create(
+      modeLabel: TournamentInfoSummary.groupAssignmentModeLabel(
+        stage.groupAssignmentMode,
+      ),
+      groups: [
+        for (final group in runStage.groups)
+          SecondScreenAssignmentGroup(
+            name: group.name,
+            members: [for (final player in group.players) player.name],
+          ),
+      ],
+    );
   }
 
   Future<CreatedTournament> createTournamentCopy({

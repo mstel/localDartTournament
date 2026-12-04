@@ -1285,7 +1285,7 @@ class _TournamentDirectorDashboardState
                                     '${identical(assignment.entry.match, suggestion?.entry.match)
                                         ? 'Nächste Partie: '
                                         : identical(assignment.entry.match, alternative?.entry.match)
-                                        ? 'Alternative: '
+                                        ? 'Alternative Partie: '
                                         : 'Weitere Partie: '}${assignment.entry.match.participantShortLabel}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,

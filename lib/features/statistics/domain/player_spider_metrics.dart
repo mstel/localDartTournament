@@ -9,19 +9,21 @@ class PlayerSpiderValues {
     required this.checkoutPercent,
     required this.bestPerformances,
     required this.winRate,
+    this.bestPerformanceRate = 0,
   });
 
   final double scoring;
   final double average;
   final double checkoutPercent;
   final double bestPerformances;
+  final double bestPerformanceRate;
   final double winRate;
 
   static const labels = [
     'Scoring',
     'Average',
     'Checkout%',
-    'Bestleistungen',
+    'Bestleistungen je Teilnahme',
     'Siegesrate',
   ];
 
@@ -29,7 +31,7 @@ class PlayerSpiderValues {
     scoring,
     average,
     checkoutPercent,
-    bestPerformances,
+    bestPerformanceRate,
     winRate,
   ];
 
@@ -38,31 +40,65 @@ class PlayerSpiderValues {
     'average': average,
     'checkoutPercent': checkoutPercent,
     'bestPerformances': bestPerformances,
+    'bestPerformanceRate': bestPerformanceRate,
     'winRate': winRate,
   };
 
   factory PlayerSpiderValues.fromStats({
     required LocalPlayerStatistics stats,
     required Iterable<PlayerMonthlyPerformance> performance,
+    double bestPerformanceRate = 0,
   }) {
     final summary = summarizeMonthlyPerformance(performance);
-    final bestCount = stats.bestPerformances.where((performance) {
-      final type = performance.normalizedType;
-      return type == BestPerformanceType.bigFish170 ||
-          type == BestPerformanceType.score171Plus ||
-          type == BestPerformanceType.score180 ||
-          type == BestPerformanceType.highFinish ||
-          type == BestPerformanceType.bullseyeFinish ||
-          type == BestPerformanceType.shortLeg;
-    }).length;
     return PlayerSpiderValues(
       scoring: summary.scoring ?? 0,
       average: summary.average ?? 0,
       checkoutPercent: summary.checkoutRate ?? 0,
-      bestPerformances: bestCount.toDouble(),
+      bestPerformances: _bestPerformanceCount(stats).toDouble(),
+      bestPerformanceRate: bestPerformanceRate,
       winRate: stats.matchWinRate,
     );
   }
+
+  static double relativeBestPerformanceRate({
+    required LocalPlayerStatistics player,
+    required Iterable<LocalPlayerStatistics> cohort,
+  }) {
+    final cohortPlayers = cohort.toList();
+    final totalParticipations = cohortPlayers.fold<int>(
+      0,
+      (total, statistics) => total + statistics.tournaments,
+    );
+    if (player.tournaments <= 0 || totalParticipations <= 0) return 0;
+    final totalBestPerformances = cohortPlayers.fold<int>(
+      0,
+      (total, statistics) => total + _bestPerformanceCount(statistics),
+    );
+    if (totalBestPerformances == 0) return 100;
+    final expected =
+        player.tournaments * totalBestPerformances / totalParticipations;
+    return expected == 0 ? 0 : _bestPerformanceCount(player) * 100 / expected;
+  }
+
+  static int _bestPerformanceCount(LocalPlayerStatistics stats) =>
+      stats.bestPerformances.where((performance) {
+        final type = performance.normalizedType;
+        return type == BestPerformanceType.bigFish170 ||
+            type == BestPerformanceType.score171Plus ||
+            type == BestPerformanceType.score180 ||
+            type == BestPerformanceType.highFinish ||
+            type == BestPerformanceType.bullseyeFinish ||
+            type == BestPerformanceType.shortLeg;
+      }).length;
+
+  PlayerSpiderValues withBestPerformanceRate(double rate) => PlayerSpiderValues(
+    scoring: scoring,
+    average: average,
+    checkoutPercent: checkoutPercent,
+    bestPerformances: bestPerformances,
+    bestPerformanceRate: rate,
+    winRate: winRate,
+  );
 }
 
 class PlayerSpiderComparison {
@@ -85,13 +121,11 @@ class PlayerSpiderComparison {
     return value.clamp(0.0, 1.0);
   }
 
-  /// Scale cap for normalization: ceil(clubAverage) * 2, min 1.
-  /// Values above this get full deflection; it does NOT change the displayed
-  /// Vereinsmaximum, which remains the actual observed maximum.
-  static double bestPerformancesScaleCap(double clubAverageBestPerformances) {
-    final cap = clubAverageBestPerformances.ceil() * 2;
-    return cap < 1 ? 1 : cap.toDouble();
-  }
+  /// The spider uses 100% as the mean ring and clamps plotted values at 200%.
+  static const bestPerformancesScaleCap = 200.0;
+
+  static double normalizeBestPerformanceRate(double rate) =>
+      (rate / bestPerformancesScaleCap).clamp(0.0, 1.0);
 
   static PlayerSpiderComparison build({
     required PlayerSpiderValues player,
@@ -107,6 +141,7 @@ class PlayerSpiderComparison {
           average: player.average,
           checkoutPercent: player.checkoutPercent,
           bestPerformances: player.bestPerformances,
+          bestPerformanceRate: player.bestPerformanceRate,
           winRate: 100,
         ),
       );
@@ -123,6 +158,7 @@ class PlayerSpiderComparison {
       average: avg((v) => v.average),
       checkoutPercent: avg((v) => v.checkoutPercent),
       bestPerformances: avg((v) => v.bestPerformances),
+      bestPerformanceRate: 100,
       winRate: avg((v) => v.winRate),
     );
     final clubMax = PlayerSpiderValues(
@@ -130,6 +166,7 @@ class PlayerSpiderComparison {
       average: maxValue((v) => v.average),
       checkoutPercent: maxValue((v) => v.checkoutPercent),
       bestPerformances: maxValue((v) => v.bestPerformances),
+      bestPerformanceRate: maxValue((v) => v.bestPerformanceRate),
       winRate: 100,
     );
     return PlayerSpiderComparison(

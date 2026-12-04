@@ -8,6 +8,7 @@ import 'package:dart_tournament_manager/features/statistics/domain/best_performa
 import 'package:dart_tournament_manager/features/tournaments/application/group_advancement_forecast_service.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/order_of_play/order_of_play_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_director_snapshot.dart';
+import 'package:dart_tournament_manager/features/tournaments/application/tournament_timing.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_advancement_forecast_engine.dart';
@@ -1429,7 +1430,7 @@ void main() {
 
       await tester.pumpWidget(buildView());
       await tester.pumpAndSettle();
-      expect(find.text('180 von Robin'), findsNothing);
+      expect(find.text('180 für Robin'), findsNothing);
 
       final match = const OrderOfPlayController()
           .plan(tournament, 0)
@@ -1447,7 +1448,7 @@ void main() {
       await tester.pumpWidget(buildView());
       await tester.pump();
 
-      expect(find.text('180 von Robin'), findsOneWidget);
+      expect(find.text('180 für Robin'), findsOneWidget);
       final popup = find.byWidgetPredicate(
         (widget) =>
             widget.key is ValueKey<String> &&
@@ -1465,16 +1466,76 @@ void main() {
       expect(popupCenter.dy, closeTo(overlayCenter.dy, 2));
       expect(tester.getSize(popup).height, greaterThan(100));
       final labelStyle =
-          tester.widget<Text>(find.text('180 von Robin')).style ??
+          tester.widget<Text>(find.text('180 für Robin')).style ??
           const TextStyle();
       expect(labelStyle.fontSize, greaterThanOrEqualTo(40));
 
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
-      expect(find.text('180 von Robin'), findsNothing);
+      expect(find.text('180 für Robin'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the first assigned match announces the tournament start', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tournament = _tournament()
+      ..directorModeEnabled = true
+      ..boardCount = 2;
+    for (final match in TournamentTiming.matches(tournament)) {
+      match
+        ..homeLegs = null
+        ..awayLegs = null
+        ..homeSets = null
+        ..awaySets = null
+        ..startedAt = null
+        ..startedPlayers = null
+        ..finishedAt = null
+        ..boardNumber = null;
+    }
+
+    Widget buildView() => MaterialApp(
+      home: Scaffold(
+        body: TournamentSecondScreenView(
+          key: const ValueKey('tv'),
+          tournament: tournament,
+          isStandaloneWindow: true,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildView());
+    await tester.pumpAndSettle();
+    expect(find.text('Turnierstart! Good Darts!'), findsNothing);
+
+    final match = const OrderOfPlayController()
+        .plan(tournament, 0)
+        .planned
+        .first
+        .entry
+        .match;
+    expect(
+      const OrderOfPlayController().start(
+        tournament,
+        0,
+        match,
+        1,
+        startedAt: DateTime(2026, 12, 4),
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(buildView());
+    await tester.pump();
+
+    expect(find.text('Turnierstart! Good Darts!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('four active matches use a two-column board layout', (
     tester,
@@ -2293,7 +2354,11 @@ void main() {
         name: source.name,
         players: source.players,
         stages: [
-          source.stages[0].copyWith(
+          TournamentStage(
+            name: 'Gruppenphase',
+            type: 'groups',
+            groupCount: 2,
+            groupSizes: const [2, 2],
             groupAssignmentMode: 'manual',
             groupSlotOrder: assigned ? const [1, 2, 3, 4] : const [],
             groupDrawCompleted: assigned,
@@ -2475,9 +2540,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('KO · Turnierbaum'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('monitor-widget-knockoutBracket')),
+        findsOneWidget,
+      );
       expect(find.text('6/33 gespielt'), findsNothing);
-      expect(find.text('KO: 0/3'), findsOneWidget);
       expect(find.text('Keine KO-Phase als Nächstes geplant.'), findsNothing);
       expect(find.text('Teilnehmer offen'), findsNothing);
       expect(find.text('Bernd'), findsOneWidget);
@@ -2862,10 +2929,7 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Kommt sicher weiter'), findsAtLeastNWidgets(1));
-    expect(
-      find.textContaining('Scheidet nach aktuellem Stand aus'),
-      findsAtLeastNWidgets(1),
-    );
+    expect(find.textContaining('Ausgeschieden'), findsAtLeastNWidgets(1));
     final recentMatch = find.byKey(const ValueKey('recent-result-6-C-D'));
     expect(recentMatch, findsOneWidget);
     final winnerSpans = <TextSpan>[];
@@ -2892,7 +2956,7 @@ void main() {
     expect(
       find.descendant(
         of: recentMatch,
-        matching: find.textContaining('Scheidet nach aktuellem Stand aus'),
+        matching: find.textContaining('Ausgeschieden'),
       ),
       findsOneWidget,
     );
@@ -3122,6 +3186,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('recent feed includes annulled and adjusted results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tournament = _tournament()
+      ..secondScreenActiveLayout = 'Ergebnisänderungen'
+      ..secondScreenLayouts['Ergebnisänderungen'] = const [
+        SecondScreenWidgetPlacement(
+          widgetId: 'recent',
+          widthUnits: 2,
+          heightUnits: 4,
+          columnIndex: 0,
+        ),
+      ];
+    tournament
+      ..addActivity(
+        'result_annulled',
+        'Yannick vs Marvin wurde annulliert',
+        timestamp: DateTime.utc(2026),
+      )
+      ..addActivity(
+        'result_adjusted',
+        'Yannick vs Marvin - Ergebnis angepasst 1:2 (vorher 2:1)',
+        timestamp: DateTime.utc(2026),
+      )
+      ..addActivity(
+        'best_performance_added',
+        '180 für Timo wurde nachgetragen',
+        timestamp: DateTime.utc(2026),
+      );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.byKey(const ValueKey('monitor-widget-recent')), findsOneWidget);
+    expect(find.text('Yannick vs Marvin wurde annulliert'), findsOneWidget);
+    expect(
+      find.text('Yannick vs Marvin - Ergebnis angepasst 1:2 (vorher 2:1)'),
+      findsOneWidget,
+    );
+    expect(find.text('180 für Timo wurde nachgetragen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('stage progress total includes unplayed future knockout slots', (
     tester,
   ) async {
@@ -3199,9 +3323,9 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('4 von 63 Partien abgeschlossen'), findsOneWidget);
-    expect(find.text('4 / 56 Partien'), findsOneWidget);
-    expect(find.text('0 / 7 Partien'), findsOneWidget);
+    expect(find.text('4 von 63 Partien abgeschlossen · 6%'), findsOneWidget);
+    expect(find.text('4 / 56 Partien · 7%'), findsOneWidget);
+    expect(find.text('0 / 7 Partien · 0%'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -3288,12 +3412,185 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('0 von 43 Partien abgeschlossen'), findsOneWidget);
-      expect(find.text('0 / 35 Partien'), findsOneWidget);
-      expect(find.text('0 / 8 Partien'), findsOneWidget);
+      expect(find.text('0 von 43 Partien abgeschlossen · 0%'), findsOneWidget);
+      expect(find.text('0 / 35 Partien · 0%'), findsOneWidget);
+      expect(find.text('0 / 8 Partien · 0%'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Kratzer progress shows estimated match and percent ranges', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final players = [
+      for (var index = 1; index <= 11; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final tournament = _tournament()
+      ..secondScreenActiveLayout = 'Fortschritt'
+      ..secondScreenLayouts['Fortschritt'] = const [
+        SecondScreenWidgetPlacement(
+          widgetId: 'stageProgress',
+          widthUnits: 2,
+          columnIndex: 1,
+        ),
+      ]
+      ..boardCount = 1;
+    tournament.players = players;
+    tournament.runStages
+      ..clear()
+      ..add(
+        KnockoutTournamentRunStage(
+          name: 'Kratzer',
+          isKratzer: true,
+          eliminationLossLimit: 3,
+          participants: players,
+          rounds: [
+            [
+              GroupMatch(
+                players: [players[0], players[1]],
+                scratchEligiblePlayers: [players[0], players[1]],
+                isKratzer: true,
+                scratchedPlayer: players[0],
+                kratzerBonusLives: [
+                  KratzerBonusLife(
+                    player: players[1],
+                    type: KratzerBonusLifeType.score180,
+                  ),
+                ],
+                round: 1,
+              ),
+            ],
+          ],
+        ),
+      );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final progressSummary = tester.widget<Text>(
+      find.textContaining('1 von 30–'),
+    );
+    expect(progressSummary.data, contains('%–'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('standard layout switches to a bracket when KO begins', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tournament = _tournament()..secondScreenActiveLayout = null;
+    final players = tournament.players;
+    tournament.runStages.add(
+      KnockoutTournamentRunStage(
+        name: 'K.-o.-Phase',
+        rounds: [
+          [
+            for (var index = 0; index < 2; index++)
+              GroupMatch(
+                homePlayer: players[index * 2],
+                awayPlayer: players[index * 2 + 1],
+                round: 1,
+              ),
+          ],
+          [GroupMatch(round: 2)],
+        ],
+      ),
+    );
+
+    Widget screen() => MaterialApp(
+      home: Scaffold(
+        body: TournamentSecondScreenView(
+          tournament: tournament,
+          isStandaloneWindow: true,
+          storage: _MemoryTournamentStorage(),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('monitor-widget-knockoutBracket')),
+      findsNothing,
+    );
+
+    tournament.activeStageIndex = 1;
+    await tester.pumpWidget(screen());
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('monitor-widget-knockoutBracket')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('monitor-widget-combined')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Kratzer standard layout includes its requested widgets', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tournament = _tournament()..secondScreenActiveLayout = null;
+    tournament.runStages
+      ..clear()
+      ..add(
+        KnockoutTournamentRunStage(
+          name: 'Kratzer',
+          rounds: const [],
+          isKratzer: true,
+          participants: tournament.players,
+        ),
+      );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    for (final widgetId in [
+      'boards',
+      'recent',
+      'combined',
+      'kratzerLives',
+      'stageProgress',
+      'highlights',
+    ]) {
+      expect(find.byKey(ValueKey('monitor-widget-$widgetId')), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('recent results height can be increased and fitted to content', (
     tester,
@@ -3464,20 +3761,6 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Layout anpassen'));
-    await tester.pump();
-    await tester.tap(find.text('Widget hinzufügen'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SimpleDialog),
-        matching: find.text('Leben-Übersicht'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Layout anwenden'));
-    await tester.pumpAndSettle();
-
     expect(find.byKey(const ValueKey('kratzer-life-A')), findsOneWidget);
     expect(
       find.descendant(
@@ -4534,8 +4817,7 @@ void main() {
       expect(title, findsOneWidget);
       expect(
         tester.widget<Text>(title).data,
-        'Gruppenzuweisung beendet: ausgewählter modus - '
-        'Nach Spielstärke gruppieren',
+        'Gruppeneinteilung: Nach Spielstärke gruppieren',
       );
       final dialog = find
           .ancestor(of: title, matching: find.byType(Dialog))

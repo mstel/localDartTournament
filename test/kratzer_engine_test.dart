@@ -531,6 +531,81 @@ void main() {
     expect(engine.estimatedGameCount(playerCount: 3, lives: 2, boards: 1), 4);
   });
 
+  test('progress estimate reports a changing total range', () {
+    const engine = KratzerEngine();
+    final players = [for (var index = 1; index <= 11; index++) player(index)];
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      isKratzer: true,
+      eliminationLossLimit: 3,
+      participants: players,
+      rounds: [
+        [
+          GroupMatch(
+            players: [players[0], players[1]],
+            scratchEligiblePlayers: [players[0], players[1]],
+            isKratzer: true,
+            scratchedPlayer: players[0],
+            kratzerBonusLives: [
+              KratzerBonusLife(
+                player: players[1],
+                type: KratzerBonusLifeType.score180,
+              ),
+            ],
+            round: 1,
+          ),
+        ],
+      ],
+    );
+
+    final estimate = engine.estimateProgress(stage: stage, boards: 1);
+
+    expect(estimate.completedGames, 1);
+    expect(estimate.minimumTotalGames, 30);
+    expect(estimate.maximumTotalGames, greaterThan(estimate.minimumTotalGames));
+  });
+
+  test(
+    'finished Kratzer progress stops at the actual completed match count',
+    () {
+      const engine = KratzerEngine();
+      final players = [for (var index = 1; index <= 3; index++) player(index)];
+      final stage = KnockoutTournamentRunStage(
+        name: 'Kratzer',
+        isKratzer: true,
+        eliminationLossLimit: 1,
+        participants: players,
+        rounds: [
+          [
+            for (var index = 0; index < 2; index++)
+              GroupMatch(
+                players: [players[index], players[index + 1]],
+                scratchEligiblePlayers: [players[index], players[index + 1]],
+                isKratzer: true,
+                scratchedPlayer: players[index],
+                round: 1,
+              ),
+          ],
+          [
+            GroupMatch(
+              players: [players[1], players[2]],
+              scratchEligiblePlayers: [players[1], players[2]],
+              isKratzer: true,
+              scratchedPlayer: players[1],
+              round: 2,
+            ),
+          ],
+        ],
+      );
+
+      final estimate = engine.estimateProgress(stage: stage, boards: 1);
+
+      expect(estimate.completedGames, 3);
+      expect(estimate.minimumTotalGames, 3);
+      expect(estimate.maximumTotalGames, 3);
+    },
+  );
+
   test('duration estimate reflects configured players per board', () {
     const engine = KratzerEngine();
     final evenlyDistributed = engine.estimateDuration(

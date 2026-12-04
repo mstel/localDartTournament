@@ -29,6 +29,7 @@ import '../../statistics/presentation/widgets/structured_best_performances_view.
 import '../../statistics/domain/player_monthly_performance.dart';
 import '../../statistics/domain/tournament_monthly_results.dart';
 import '../../statistics/presentation/widgets/player_performance_trend_chart.dart';
+import '../../calendar/presentation/calendar_page.dart';
 
 class RankingsPage extends StatefulWidget {
   const RankingsPage({
@@ -1269,7 +1270,20 @@ class _RankingsPageState extends State<RankingsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Ranglisten')),
+    appBar: AppBar(
+      title: const Text('Ranglisten'),
+      actions: [
+        IconButton(
+          tooltip: 'Kalender',
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => CalendarPage(database: _database),
+            ),
+          ),
+          icon: const Icon(Icons.calendar_month_outlined),
+        ),
+      ],
+    ),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: _saving ? null : _create,
       icon: const Icon(Icons.add),

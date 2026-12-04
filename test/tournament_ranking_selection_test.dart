@@ -458,6 +458,41 @@ void main() {
           persisted.runStages.single as KnockoutTournamentRunStage;
       expect(persistedStage.kratzerHandicapsEnabled, isTrue);
       expect(persistedStage.kratzerHandicapAssignments, {0: 'Linke Hand'});
+
+      final bonusLife180 = find.byKey(const ValueKey('kratzer-bonus-life-180'));
+      final bonusHighFinish = find.byKey(
+        const ValueKey('kratzer-bonus-life-high-finish'),
+      );
+      tester.widget<SwitchListTile>(bonusLife180).onChanged!(true);
+      await tester.pumpAndSettle();
+      tester.widget<SwitchListTile>(bonusHighFinish).onChanged!(true);
+      await tester.pumpAndSettle();
+      final bonusUpdated =
+          tournament.runStages.single as KnockoutTournamentRunStage;
+      expect(bonusUpdated.kratzerBonusLifeFor180, isTrue);
+      expect(bonusUpdated.kratzerBonusLifeForHighFinish, isTrue);
+
+      await tester.tap(find.byTooltip('Handicap entfernen'));
+      await tester.pumpAndSettle();
+      final afterDelete =
+          tournament.runStages.single as KnockoutTournamentRunStage;
+      expect(afterDelete.kratzerHandicaps, isEmpty);
+      expect(afterDelete.kratzerHandicapAssignments, isEmpty);
+      expect(tester.widget<SwitchListTile>(enabledSwitch).onChanged, isNotNull);
+      final addHandicapButton = find.ancestor(
+        of: addButton,
+        matching: find.byType(OutlinedButton),
+      );
+      expect(
+        tester.widget<OutlinedButton>(addHandicapButton).onPressed,
+        isNotNull,
+      );
+      final persistedAfterDelete = (await storage.loadTournaments()).single;
+      final persistedAfterDeleteStage =
+          persistedAfterDelete.runStages.single as KnockoutTournamentRunStage;
+      expect(persistedAfterDeleteStage.kratzerHandicaps, isEmpty);
+      expect(persistedAfterDeleteStage.kratzerBonusLifeFor180, isTrue);
+      expect(persistedAfterDeleteStage.kratzerBonusLifeForHighFinish, isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

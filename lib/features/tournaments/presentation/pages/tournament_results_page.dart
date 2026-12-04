@@ -1002,6 +1002,14 @@ class _TournamentMatchesPageState extends State<TournamentMatchesPage> {
   late final Future<Map<String, List<TournamentMatchEloChange>>> _eloChanges =
       _loadTournamentEloChanges(widget.tournament);
 
+  String _bestPerformanceKey(BestPerformance performance) => [
+    performance.normalizedType.name,
+    performance.playerName,
+    performance.playerProfileId ?? '',
+    performance.value?.toString() ?? '',
+    performance.details ?? '',
+  ].join('|');
+
   Future<void> _editBestPerformances(GroupMatch match) async {
     var items = [...match.bestPerformances];
     final editorKey = GlobalKey<BestPerformanceEditorState>();
@@ -1044,7 +1052,22 @@ class _TournamentMatchesPageState extends State<TournamentMatchesPage> {
     if (result == null || !mounted) return;
     setState(() => _saving = true);
     try {
+      final previousPerformanceKeys = {
+        for (final performance in match.bestPerformances)
+          _bestPerformanceKey(performance),
+      };
       match.bestPerformances = result;
+      for (final performance in result) {
+        if (previousPerformanceKeys.contains(
+          _bestPerformanceKey(performance),
+        )) {
+          continue;
+        }
+        widget.tournament.addActivity(
+          'best_performance_added',
+          '${performance.label} für ${performance.playerName} wurde nachgetragen',
+        );
+      }
       await TournamentStorage().saveTournament(widget.tournament);
       if (mounted) setState(() {});
     } catch (error) {

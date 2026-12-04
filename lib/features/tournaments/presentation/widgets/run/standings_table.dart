@@ -17,6 +17,7 @@ class StandingsTable extends StatefulWidget {
     this.onPlayerTap,
     this.compact = false,
     this.showDraws = true,
+    this.maxLegsPerMatch,
   });
 
   final List<PlayerStanding> standings;
@@ -27,6 +28,7 @@ class StandingsTable extends StatefulWidget {
   final ValueChanged<TournamentPlayer>? onPlayerTap;
   final bool compact;
   final bool showDraws;
+  final int? maxLegsPerMatch;
 
   @override
   State<StandingsTable> createState() => _StandingsTableState();
@@ -98,6 +100,27 @@ class _StandingsTableState extends State<StandingsTable> {
       standings: widget.standings,
       matches: widget.group.matches,
       tieBreakers: widget.tieBreakers,
+    );
+  }
+
+  bool _isSureElimination(PlayerStanding standing, int place) {
+    final plan = widget.qualificationPlan;
+    if (plan == null ||
+        _qualificationStatus(place) != QualificationPlaceStatus.eliminated) {
+      return false;
+    }
+    final groupIndex = widget.groupNumber - 1;
+    final fixedPlaces = groupIndex >= 0 && groupIndex < plan.fixedByGroup.length
+        ? plan.fixedByGroup[groupIndex]
+        : plan.fixedPerGroup;
+    return const QualificationCertainty().isEliminatedCertain(
+      standing: standing,
+      place: place,
+      fixedPlaces: fixedPlaces,
+      standings: widget.standings,
+      matches: widget.group.matches,
+      tieBreakers: widget.tieBreakers,
+      maxLegsPerMatch: widget.maxLegsPerMatch,
     );
   }
 
@@ -267,8 +290,8 @@ class _StandingsTableState extends State<StandingsTable> {
           Tooltip(
             message: switch (_qualificationStatus(place)) {
               QualificationPlaceStatus.fixed => 'Kommt sicher weiter',
-              QualificationPlaceStatus.comparison =>
-                'Vergleich um Zusatzplatz',
+              QualificationPlaceStatus.comparison => 'Vergleich um Zusatzplatz',
+              _ when _isSureElimination(standing, place) => 'Ausgeschieden',
               _ => 'Scheidet nach aktuellem Stand aus',
             },
             child: _StandingText(

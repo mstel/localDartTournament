@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/monthly_player_performance.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/player_monthly_performance.dart';
+import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
@@ -40,8 +41,10 @@ void main() {
         city: 'Berlin',
         dartsSetupJson: PlayerProfile.encodeMetadata(
           nickname: 'Ace',
-          birthdate: '1990-01-01',
+          birthdate: '16.01.',
           autodartsName: 'private-id',
+          scoliaId: 'scolia-ada',
+          threeKDartsId: '3kd-ada',
         ),
       );
       const ranking = LocalRanking(
@@ -126,6 +129,15 @@ void main() {
       );
       await tournamentStorage.saveTournament(completed);
       await tournamentStorage.saveTournament(unfinished);
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'club-night',
+          title: 'Freundschaftsspiel vs X',
+          date: DateTime(2026, 2, 2),
+          recurrence: CalendarEventRecurrence.yearly,
+          description: 'Vereinsabend',
+        ),
+      );
 
       final service = WebsiteReadModelService(
         database: database,
@@ -142,9 +154,46 @@ void main() {
           'lastName': 'Dart',
           'fullName': 'Ada Dart',
           'nickname': 'Ace',
+          'birthMonthDay': '01-16',
           'country': 'DE',
           'city': 'Berlin',
+          'autodartsName': 'private-id',
+          'scoliaId': 'scolia-ada',
+          'threeKDartsId': '3kd-ada',
           'createdAt': player.createdAt.toUtc().toIso8601String(),
+        },
+      ]);
+      expect(model['calendarEvents'], [
+        {
+          'id': 'tournament:finished',
+          'kind': 'tournament',
+          'title': 'Vereinsturnier',
+          'date': '2026-10-20',
+          'monthDay': null,
+          'recurrence': 'none',
+          'playerId': null,
+          'sourceId': 'finished',
+        },
+        {
+          'id': 'birthday:ada',
+          'kind': 'birthday',
+          'title': 'Geburtstag von Ada Dart',
+          'date': null,
+          'monthDay': '01-16',
+          'recurrence': 'yearly',
+          'playerId': 'ada',
+          'sourceId': null,
+        },
+        {
+          'id': 'event:club-night',
+          'kind': 'event',
+          'title': 'Freundschaftsspiel vs X',
+          'date': null,
+          'monthDay': '02-02',
+          'recurrence': 'yearly',
+          'description': 'Vereinsabend',
+          'playerId': null,
+          'sourceId': 'club-night',
         },
       ]);
       expect(model['rankings'], [
@@ -244,6 +293,7 @@ void main() {
             'average': 51.2,
             'checkoutPercent': 38.5,
             'bestPerformances': 2.0,
+            'bestPerformanceRate': 100.0,
             'winRate': 100.0,
           },
         },
@@ -278,6 +328,7 @@ void main() {
         resources.keys,
         containsAll([
           'players',
+          'calendar',
           'rankings',
           'statistics',
           'performance',
@@ -290,6 +341,13 @@ void main() {
         'generatedAt',
         'players',
       });
+      expect(resources['calendar']!.keys, {
+        'schemaVersion',
+        'resource',
+        'generatedAt',
+        'calendarEvents',
+      });
+      expect((resources['calendar']!['calendarEvents'] as List).length, 3);
       expect(resources['rankings']!.keys, {
         'schemaVersion',
         'resource',
@@ -399,6 +457,7 @@ void main() {
               'average': 51.2,
               'checkoutPercent': 38.5,
               'bestPerformances': 2.0,
+              'bestPerformanceRate': 100.0,
               'winRate': 100.0,
             },
             'clubAverage': {
@@ -406,6 +465,7 @@ void main() {
               'average': 51.2,
               'checkoutPercent': 38.5,
               'bestPerformances': 2.0,
+              'bestPerformanceRate': 100.0,
               'winRate': 100.0,
             },
             'clubMax': {
@@ -413,6 +473,7 @@ void main() {
               'average': 51.2,
               'checkoutPercent': 38.5,
               'bestPerformances': 2.0,
+              'bestPerformanceRate': 100.0,
               'winRate': 100.0,
             },
             'rankingMax': {
@@ -420,9 +481,16 @@ void main() {
               'average': 51.2,
               'checkoutPercent': 38.5,
               'bestPerformances': 2.0,
+              'bestPerformanceRate': 100.0,
               'winRate': 100.0,
             },
-            'labels': ['Scoring', 'Average', 'Checkout%', 'Bestleistungen', 'Siegesrate'],
+            'labels': [
+              'Scoring',
+              'Average',
+              'Checkout%',
+              'Bestleistungen je Teilnahme',
+              'Siegesrate',
+            ],
           },
         ],
       });
@@ -465,7 +533,10 @@ void main() {
       ]);
       final serialized = model.toString();
       expect(serialized, isNot(contains('1990-01-01')));
-      expect(serialized, isNot(contains('private-id')));
+      expect(
+        (model['completedTournaments'] as List).toString(),
+        isNot(contains('private-id')),
+      );
       expect(serialized, isNot(contains('dartsSetupJson')));
     },
   );
@@ -1163,11 +1234,7 @@ void main() {
       expect(indexed['winnerName'], champion.displayName);
       expect(indexed['phaseKinds'], ['table', 'knockout']);
       expect(indexed['phaseSummaries'], [
-        {
-          'kind': 'table',
-          'playType': 'round_robin',
-          'qualifierCount': 2,
-        },
+        {'kind': 'table', 'playType': 'round_robin', 'qualifierCount': 2},
         {'kind': 'knockout', 'mode': 'single_knockout'},
       ]);
       expect(indexed, isNot(containsPair('phaseViews', anything)));

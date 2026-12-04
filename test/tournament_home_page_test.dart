@@ -159,11 +159,19 @@ void main() {
       final players = [
         TournamentPlayer(name: 'P1', isGenerated: false),
         TournamentPlayer(name: 'P2', isGenerated: false),
+        TournamentPlayer(name: 'P3', isGenerated: false),
+        TournamentPlayer(name: 'P4', isGenerated: false),
       ];
       final group = TournamentGroup(
         name: 'Gruppe A',
         playType: 'round_robin',
-        players: players,
+        players: players.sublist(0, 2),
+        matches: const [],
+      );
+      final secondGroup = TournamentGroup(
+        name: 'Gruppe B',
+        playType: 'round_robin',
+        players: players.sublist(2),
         matches: const [],
       );
       final tournament = CreatedTournament(
@@ -174,23 +182,24 @@ void main() {
           TournamentStage(
             name: 'Gruppenphase',
             type: 'groups',
-            groupSizes: [2],
+            groupCount: 2,
+            groupSizes: [2, 2],
           ),
         ],
         runStages: [
           GroupTournamentRunStage(
             name: 'Gruppenphase',
             groupPlayType: 'round_robin',
-            groups: [group],
+            groups: [group, secondGroup],
             tieBreakers: const ['points', 'legDifference', 'legsFor'],
             qualificationPlan: const QualificationPlan(
-              totalQualifiers: 1,
+              totalQualifiers: 2,
               fixedPerGroup: 1,
               extraCount: 0,
               extraRank: 2,
               eligibleGroupSize: null,
               extraGroups: [],
-              fixedByGroup: [1],
+              fixedByGroup: [1, 1],
             ),
           ),
         ],
@@ -220,8 +229,20 @@ void main() {
       expect(infoToggle, findsOneWidget);
       expect(tester.widget<FilledButton>(infoToggle).onPressed, isNull);
       expect(
-        find.text('Turnierinfos auf Zweitbildschirm anzeigen'),
+        find.text('Turnierinfos einblenden (2. Monitor)'),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('second-screen-groups-toggle')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('second-screen-groups-toggle')),
+            )
+            .onPressed,
+        isNull,
       );
 
       final directorSettings = find.byKey(const ValueKey('director-settings'));

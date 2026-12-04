@@ -304,7 +304,12 @@ String? _recentPlayerStatus(
   if (PlayerWithdrawalService.policy(tournament, player) != null) {
     return 'Ausgeschieden';
   }
-  for (final stage in tournament.runStages) {
+  for (
+    var stageIndex = 0;
+    stageIndex < tournament.runStages.length;
+    stageIndex++
+  ) {
+    final stage = tournament.runStages[stageIndex];
     if (stage is GroupTournamentRunStage) {
       final groupIndex = stage.groups.indexWhere(
         (group) => group.matches.contains(match),
@@ -339,6 +344,22 @@ String? _recentPlayerStatus(
       }
       if (status == QualificationPlaceStatus.comparison) {
         return 'Vergleich um Zusatzplatz';
+      }
+      if (status == QualificationPlaceStatus.eliminated && plan != null) {
+        final fixedPlaces = plan.fixedForGroup(groupIndex + 1);
+        if (const QualificationCertainty().isEliminatedCertain(
+          standing: standings[place],
+          place: place + 1,
+          fixedPlaces: fixedPlaces,
+          standings: standings,
+          matches: group.matches,
+          tieBreakers: stage.tieBreakers,
+          maxLegsPerMatch: stageIndex < tournament.stages.length
+              ? tournament.stages[stageIndex].gameFormat.maximumLegsPerMatch
+              : null,
+        )) {
+          return 'Ausgeschieden';
+        }
       }
       final groupComplete = group.matches
           .where((item) => item.hasPlayers)

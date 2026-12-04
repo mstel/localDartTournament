@@ -39,39 +39,42 @@ List<GroupMatch> _roundRobin(List<TournamentPlayer> players) => [
 
 CreatedTournament _groupThenKnockoutTournament({
   int qualifiedCount = 4,
+  int participantCount = 8,
+  List<int> groupSizes = const [4, 4],
   int? knockoutAdvancingCount = 4,
   String knockoutSeedingMode = 'cross',
   List<int> placementPlaces = const [],
 }) {
   final players = [
-    for (var index = 1; index <= 8; index++) TournamentPlayer.generated(index),
+    for (var index = 1; index <= participantCount; index++)
+      TournamentPlayer.generated(index),
   ];
-  final groups = [
-    TournamentGroup(
-      name: 'A',
-      playType: 'round_robin',
-      players: players.sublist(0, 4),
-      matches: _roundRobin(players.sublist(0, 4)),
-    ),
-    TournamentGroup(
-      name: 'B',
-      playType: 'round_robin',
-      players: players.sublist(4, 8),
-      matches: _roundRobin(players.sublist(4, 8)),
-    ),
-  ];
+  var cursor = 0;
+  final groups = <TournamentGroup>[];
+  for (var index = 0; index < groupSizes.length; index++) {
+    final groupPlayers = players.skip(cursor).take(groupSizes[index]).toList();
+    cursor += groupSizes[index];
+    groups.add(
+      TournamentGroup(
+        name: groupLabel(index + 1),
+        playType: 'round_robin',
+        players: groupPlayers,
+        matches: _roundRobin(groupPlayers),
+      ),
+    );
+  }
   final groupStage = TournamentStage(
     name: 'Gruppen',
     type: 'groups',
-    groupCount: 2,
-    groupSizes: const [4, 4],
+    groupCount: groupSizes.length,
+    groupSizes: groupSizes,
     qualifiedParticipantCount: qualifiedCount,
     qualificationAutoAdjust: true,
     qualificationAdvancementPolicy: 'larger_group',
     groupTieBreakers: defaultGroupTieBreakers,
   );
   final plan = const QualificationPlanEngine().build(
-    groupSizes: const [4, 4],
+    groupSizes: groupSizes,
     totalQualifiers: qualifiedCount,
     autoAdjust: true,
     advancementPolicy: 'larger_group',
@@ -365,6 +368,88 @@ void main() {
     });
   }
 
+  testWidgets('tournament notes are collapsed at the bottom of settings', (
+    tester,
+  ) async {
+    for (final size in [
+      const Size(360, 800),
+      const Size(800, 600),
+      const Size(1440, 900),
+    ]) {
+      final tournament = _groupTournament();
+      final storage = _MemoryTournamentStorage();
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: size,
+      );
+
+      expect(
+        find.byKey(const ValueKey('tournament-notes-editor')),
+        findsNothing,
+        reason: 'Viewport $size',
+      );
+      await _openSettings(tester);
+
+      final notes = find.byKey(const ValueKey('tournament-notes-editor'));
+      await tester.ensureVisible(notes);
+      await tester.pumpAndSettle();
+      expect(notes, findsOneWidget, reason: 'Viewport $size');
+      expect(find.text('Notizen speichern'), findsNothing);
+
+      await tester.tap(
+        find.descendant(of: notes, matching: find.byType(ExpansionTile)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Notizen speichern'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'Viewport $size');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    await _pumpRunPage(
+      tester,
+      tournament: _groupTournament(),
+      storage: _MemoryTournamentStorage(),
+      size: const Size(1440, 900),
+      textScale: 2,
+    );
+    await _openSettings(tester);
+    final notes = find.byKey(const ValueKey('tournament-notes-editor'));
+    await tester.ensureVisible(notes);
+    await tester.pumpAndSettle();
+    expect(notes, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: notes, matching: find.byType(ExpansionTile)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Notizen speichern'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('group management adapts to narrow screens with large text', (
+    tester,
+  ) async {
+    final tournament = _groupTournament();
+    await _pumpRunPage(
+      tester,
+      tournament: tournament,
+      storage: _MemoryTournamentStorage(),
+      size: const Size(360, 800),
+      textScale: 2,
+    );
+    await _openSettings(tester);
+
+    final groupManagement = find.text('Gruppen verwalten');
+    await tester.ensureVisible(groupManagement);
+    await tester.pumpAndSettle();
+    expect(groupManagement, findsOneWidget);
+    expect(find.text('Bearbeiten'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('league and adjusted matches hide the running rules panel', (
     tester,
   ) async {
@@ -657,73 +742,80 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'group phase settings show follow-up knockout rules and propagate to next stage',
-    (tester) async {
-      final tournament = _groupThenKnockoutTournament(qualifiedCount: 8);
-      final storage = _MemoryTournamentStorage();
-      await _pumpRunPage(
-        tester,
-        tournament: tournament,
-        storage: storage,
-        size: const Size(1440, 1600),
-      );
-      await _openSettings(tester);
-      await _expandRulesPanel(tester);
+  testWidgets('group phase rules can add third-place match for 11 players', (
+    tester,
+  ) async {
+    final tournament = _groupThenKnockoutTournament(
+      qualifiedCount: 8,
+      participantCount: 11,
+      groupSizes: const [6, 5],
+    );
+    final storage = _MemoryTournamentStorage();
+    await _pumpRunPage(
+      tester,
+      tournament: tournament,
+      storage: storage,
+      size: const Size(1440, 1600),
+    );
+    await _openSettings(tester);
+    await _expandRulesPanel(tester);
 
-      final panel = find.byKey(_panelKey);
-      expect(
-        find.descendant(of: panel, matching: find.text('Folgephase: KO')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.text('Auslosungsmethode')),
-        findsOneWidget,
-      );
+    final panel = find.byKey(_panelKey);
+    expect(
+      find.descendant(of: panel, matching: find.text('Folgephase: KO')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Auslosungsmethode')),
+      findsOneWidget,
+    );
 
-      final qualifierField = find.byKey(
-        const ValueKey('group-qualifier-count-field'),
-      );
-      await tester.ensureVisible(qualifierField);
-      await tester.enterText(qualifierField, '6');
-      await tester.pumpAndSettle();
+    final qualifierField = find.byKey(
+      const ValueKey('group-qualifier-count-field'),
+    );
+    await tester.ensureVisible(qualifierField);
+    await tester.enterText(qualifierField, '8');
+    await tester.pumpAndSettle();
 
-      final seeding = find.byKey(
-        const ValueKey('running-knockout-seeding-mode'),
-      );
-      await tester.ensureVisible(seeding);
-      await tester.tap(seeding);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Leistungsbasierte Setzliste (ELO)').last);
-      await tester.pumpAndSettle();
+    final seeding = find.byKey(const ValueKey('running-knockout-seeding-mode'));
+    await tester.ensureVisible(seeding);
+    await tester.tap(seeding);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leistungsbasierte Setzliste (ELO)').last);
+    await tester.pumpAndSettle();
 
-      final fifthPlace = find.byKey(
-        const ValueKey('running-placement-place-5'),
-      );
-      await tester.ensureVisible(fifthPlace);
-      await tester.tap(fifthPlace);
-      await tester.pumpAndSettle();
+    final thirdPlace = find.byKey(const ValueKey('running-placement-place-3'));
+    await tester.ensureVisible(thirdPlace);
+    await tester.tap(thirdPlace);
+    await tester.pumpAndSettle();
 
-      final save = find.byKey(_saveKey);
-      await tester.ensureVisible(save);
-      await tester.tap(save);
-      await tester.pumpAndSettle();
+    final save = find.byKey(_saveKey);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
 
-      expect(tournament.stages[0].qualifiedParticipantCount, 6);
-      expect(tournament.stages[1].knockoutParticipantCount, 6);
-      expect(tournament.stages[1].knockoutBracketSize, 8);
-      expect(tournament.stages[1].knockoutSeedingMode, 'elo');
-      expect(tournament.stages[1].placementPlaces, contains(5));
-      final koRun = tournament.runStages[1] as KnockoutTournamentRunStage;
-      expect(koRun.rounds.first.length, 4);
-      expect(
-        koRun.placementMatches.map((match) => match.placementRank),
-        contains(5),
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+    expect(tournament.stages[0].qualifiedParticipantCount, 8);
+    expect(tournament.stages[1].knockoutParticipantCount, 8);
+    expect(tournament.stages[1].knockoutBracketSize, 8);
+    expect(tournament.stages[1].knockoutSeedingMode, 'elo');
+    expect(tournament.stages[1].placementPlaces, contains(3));
+    final koRun = tournament.runStages[1] as KnockoutTournamentRunStage;
+    expect(koRun.rounds.first.length, 4);
+    expect(
+      koRun.placementMatches.map((match) => match.placementRank),
+      contains(3),
+    );
+    final persisted = await storage.loadTournaments();
+    expect(persisted.single.stages[1].placementPlaces, contains(3));
+    final persistedKo =
+        persisted.single.runStages[1] as KnockoutTournamentRunStage;
+    expect(
+      persistedKo.placementMatches.map((match) => match.placementRank),
+      contains(3),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('settings view hides phase switcher', (tester) async {
     final tournament = _groupThenKnockoutTournament();

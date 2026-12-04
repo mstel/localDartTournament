@@ -68,6 +68,12 @@ class GroupEndReviewService {
     return false;
   }
 
+  static bool shouldReviewCompletion({
+    required bool hasNextStage,
+    required CreatedTournament tournament,
+    required GroupTournamentRunStage stage,
+  }) => hasNextStage && hasTieOrComparison(tournament, stage);
+
   static bool isAcknowledged(
     CreatedTournament tournament,
     int stageIndex,

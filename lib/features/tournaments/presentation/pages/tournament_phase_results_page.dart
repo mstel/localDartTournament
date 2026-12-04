@@ -98,7 +98,10 @@ class _TournamentPhaseSection extends StatelessWidget {
         }, style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 16),
         switch (phase.type) {
-          TournamentPhaseViewType.table => _TablePhaseBody(phase: phase),
+          TournamentPhaseViewType.table => _TablePhaseBody(
+            tournament: tournament,
+            phase: phase,
+          ),
           TournamentPhaseViewType.knockout => _KnockoutPhaseBody(
             tournament: tournament,
             phase: phase,
@@ -119,8 +122,9 @@ class _TournamentPhaseSection extends StatelessWidget {
 }
 
 class _TablePhaseBody extends StatelessWidget {
-  const _TablePhaseBody({required this.phase});
+  const _TablePhaseBody({required this.tournament, required this.phase});
 
+  final CreatedTournament tournament;
   final TournamentPhaseView phase;
 
   @override
@@ -162,6 +166,14 @@ class _TablePhaseBody extends StatelessWidget {
                         groupNumber: groupView.groupNumber,
                         qualificationPlan: stage.qualificationPlan,
                         tieBreakers: stage.tieBreakers,
+                        maxLegsPerMatch:
+                            phase.index >= 0 &&
+                                phase.index < tournament.stages.length
+                            ? tournament
+                                  .stages[phase.index]
+                                  .gameFormat
+                                  .maximumLegsPerMatch
+                            : null,
                       );
                       final matches = _PhaseMatchList(
                         matches: [

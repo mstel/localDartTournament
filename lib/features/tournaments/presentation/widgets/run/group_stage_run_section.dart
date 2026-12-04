@@ -55,6 +55,13 @@ class _GroupStageRunSectionState extends State<GroupStageRunSection> {
   MiniKnockoutBracketBuilder get miniKnockoutBracketBuilder =>
       widget.miniKnockoutBracketBuilder;
   VoidCallback? get onEditPositions => widget.onEditPositions;
+  int? get _maxLegsPerMatch {
+    final tournament = widget.tournament;
+    if (tournament == null) return null;
+    final stageIndex = tournament.runStages.indexOf(stage);
+    if (stageIndex < 0 || stageIndex >= tournament.stages.length) return null;
+    return tournament.stages[stageIndex].gameFormat.maximumLegsPerMatch;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +163,7 @@ class _GroupStageRunSectionState extends State<GroupStageRunSection> {
                           groupNumber: index + 1,
                           qualificationPlan: stage.qualificationPlan,
                           tieBreakers: stage.tieBreakers,
+                          maxLegsPerMatch: _maxLegsPerMatch,
                           standings: standingsByGroup[stage.groups[index]]!,
                           orderedMatches: _orderedMatchesFor(
                             stage.groups[index],

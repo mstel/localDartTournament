@@ -53,6 +53,8 @@ class TournamentDirectorSnapshot {
   late final List<PlayEntry> entries, ready;
   late final bool _openSinglesRemain;
   late final Map<int, List<BoardAssignment>> _assignedQueueByBoard;
+  final Map<int, Map<int, List<BoardAssignment>>>
+  _globalWaitlistBoardSuggestionsCache = {};
   late final TournamentFlowPriority _flowPriority =
       TournamentFlowPriority.forStage(
         tournament.runStages[stage],
@@ -478,7 +480,7 @@ class TournamentDirectorSnapshot {
   List<BoardAssignment> suggestionsForBoard(int board, {int limit = 3}) {
     if (tournament.blockedBoards.contains(board)) return const [];
     if (usesGlobalWaitlist) {
-      return (_globalWaitlistBoardSuggestions(limit: limit)[board] ?? const [])
+      return (_globalWaitlistBoardSuggestions(limit: 1)[board] ?? const [])
           .take(1)
           .toList(growable: false);
     }
@@ -669,7 +671,8 @@ class TournamentDirectorSnapshot {
         )
         .toList();
     final order = {
-      for (var index = 0; index < entries.length; index++) entries[index]: index,
+      for (var index = 0; index < entries.length; index++)
+        entries[index]: index,
     };
     eligible.sort((a, b) {
       final aPriority = _prioritizedMatches.contains(a.match);
@@ -707,6 +710,15 @@ class TournamentDirectorSnapshot {
     required int limit,
   }) {
     if (limit < 1 || freeBoards.isEmpty) return const {};
+    return _globalWaitlistBoardSuggestionsCache.putIfAbsent(
+      limit,
+      () => _calculateGlobalWaitlistBoardSuggestions(limit: limit),
+    );
+  }
+
+  Map<int, List<BoardAssignment>> _calculateGlobalWaitlistBoardSuggestions({
+    required int limit,
+  }) {
     final candidates = _globalWaitlistSelectableEntries();
     final runningPlayers = <String>{
       for (final running in schedule.blockingRunning) ...running.players,
@@ -778,7 +790,9 @@ class TournamentDirectorSnapshot {
 
   TournamentDirectorBoardRecommendation? recommendationForBoard(int board) {
     if (!freeBoards.contains(board)) return null;
-    final suggestions = suggestionsForBoard(board, limit: 2);
+    final suggestions = usesGlobalWaitlist
+        ? (_globalWaitlistBoardSuggestions(limit: 2)[board] ?? const [])
+        : suggestionsForBoard(board, limit: 2);
     if (suggestions.isEmpty) return null;
     return TournamentDirectorBoardRecommendation(
       next: BoardAssignment(

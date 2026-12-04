@@ -2132,7 +2132,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _manualExtraRank = null;
         _manualExtraCount = null;
         _qualificationPlaceStatuses = const {};
-            _autoAdjustQualification = true;
+        _autoAdjustQualification = true;
         _qualificationAdvancementPolicy = 'larger_group';
         _allowGroupTieBreakDeciders = false;
         _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
@@ -2962,8 +2962,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     }
   }
 
-
-
   void _syncQualificationAfterChange({bool resetManualDistribution = false}) {
     final qualifierCount = _groupQualifierCount();
     if (resetManualDistribution) {
@@ -2976,14 +2974,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     if (_autoAdjustQualification && qualifierCount != null) {
       _qualificationAdvancementPolicy =
           QualificationPlanEngine.recommendedAutomaticPolicy(
-        groupSizes: _calculateGroupSizes(),
-        totalQualifiers: qualifierCount,
-      );
+            groupSizes: _calculateGroupSizes(),
+            totalQualifiers: qualifierCount,
+          );
     }
     final plan = _groupQualificationPlan();
     if (plan == null) return;
-    if (_autoAdjustQualification) {
-    }
+    if (_autoAdjustQualification) {}
   }
 
   void _setExtraGroupSelection(
@@ -3030,7 +3027,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _manualExtraRank = plan.extraRank;
         _manualExtraCount = plan.extraCount;
         _qualificationPlaceStatuses = Map.unmodifiable(plan.placeStatuses);
-        }
+      }
       if (enabled) {
         _fixedQualifiersByGroup.clear();
         _selectedExtraGroups.clear();
@@ -3039,9 +3036,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _qualificationPlaceStatuses = const {};
         _qualificationAdvancementPolicy =
             QualificationPlanEngine.recommendedAutomaticPolicy(
-          groupSizes: _calculateGroupSizes(),
-          totalQualifiers: _groupQualifierCount() ?? 0,
-        );
+              groupSizes: _calculateGroupSizes(),
+              totalQualifiers: _groupQualifierCount() ?? 0,
+            );
         _syncQualificationAfterChange();
       }
     });
@@ -3053,9 +3050,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     if (policy == 'automatic') {
       _qualificationAdvancementPolicy =
           QualificationPlanEngine.recommendedAutomaticPolicy(
-        groupSizes: _calculateGroupSizes(),
-        totalQualifiers: _groupQualifierCount() ?? 0,
-      );
+            groupSizes: _calculateGroupSizes(),
+            totalQualifiers: _groupQualifierCount() ?? 0,
+          );
     } else {
       _qualificationAdvancementPolicy = policy;
     }
@@ -3066,8 +3063,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _qualificationPlaceStatuses = const {};
     _syncQualificationAfterChange();
   });
-
-
 
   void _cycleQualificationPlace(int groupNumber, int place) {
     _markDirty();
@@ -3225,6 +3220,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       );
     }
     final textTheme = Theme.of(context).textTheme;
+    final continuationError = widget.existingTournament == null
+        ? TournamentCreationController.finalStageAdvancementError(_stages)
+        : null;
     final groupSizes = _calculateGroupSizes();
     final canConfigureManualGroups =
         _canConfigureManualGroups && _players.isNotEmpty;
@@ -3236,7 +3234,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     final inheritedQualificationPlan = _storedGroupQualificationPlan(
       latestGroupStage,
     );
-
 
     return Scaffold(
       appBar: AppBar(
@@ -4270,25 +4267,39 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                           : 'Zum Speichern fehlt eine Phase. Bitte eine Phase hinzufügen oder einen Vorschlag übernehmen.',
                     ),
                   ),
-                FilledButton.icon(
-                  onPressed:
-                      _players.isEmpty ||
-                          _stages.isEmpty ||
-                          _isCreatingTournament
-                      ? null
-                      : _createTournament,
-                  icon: _isCreatingTournament
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_circle_outline),
-                  label: Text(
-                    _isCreatingTournament
-                        ? 'Wird gespeichert …'
-                        : widget.existingTournament == null
-                        ? 'Turnier anlegen'
-                        : 'Einstellungen speichern',
+                if (continuationError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      continuationError,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                Tooltip(
+                  message: continuationError ?? '',
+                  child: FilledButton.icon(
+                    onPressed:
+                        _players.isEmpty ||
+                            _stages.isEmpty ||
+                            continuationError != null ||
+                            _isCreatingTournament
+                        ? null
+                        : _createTournament,
+                    icon: _isCreatingTournament
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline),
+                    label: Text(
+                      _isCreatingTournament
+                          ? 'Wird gespeichert …'
+                          : widget.existingTournament == null
+                          ? 'Turnier anlegen'
+                          : 'Einstellungen speichern',
+                    ),
                   ),
                 ),
               ],

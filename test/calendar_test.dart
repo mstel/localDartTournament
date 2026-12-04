@@ -1,0 +1,158 @@
+import 'dart:io';
+
+import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
+import 'package:dart_tournament_manager/features/calendar/presentation/calendar_page.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _pumpDialogTransition(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+Future<void> _pumpUntilVisible(WidgetTester tester, Finder finder) async {
+  for (var attempt = 0; attempt < 30 && finder.evaluate().isEmpty; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(finder, findsOneWidget);
+}
+
+class _CalendarDatabase extends LocalAppDatabase {
+  final List<CalendarEvent> events = [];
+
+  @override
+  Future<List<CalendarEvent>> loadCalendarEvents() async =>
+      List<CalendarEvent>.of(events);
+
+  @override
+  Future<void> saveCalendarEvent(CalendarEvent event) async {
+    events.removeWhere((existing) => existing.id == event.id);
+    events.add(event);
+  }
+
+  @override
+  Future<void> deleteCalendarEvent(String id) async {
+    events.removeWhere((event) => event.id == id);
+  }
+}
+
+void main() {
+  test(
+    'calendar events persist recurrence and support edits and deletion',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('calendar_test_');
+      addTearDown(() => directory.delete(recursive: true));
+      final database = LocalAppDatabase(baseDirectory: directory);
+      final event = CalendarEvent(
+        id: 'annual-meetup',
+        title: 'Vereinsabend',
+        date: DateTime(2020, 2, 2),
+        recurrence: CalendarEventRecurrence.yearly,
+        description: 'Freundschaftsspiel',
+      );
+
+      await database.saveCalendarEvent(event);
+      var events = await database.loadCalendarEvents();
+      expect(events.single.id, event.id);
+      expect(events.single.title, event.title);
+      expect(events.single.description, event.description);
+      expect(
+        events.single.nextOccurrence(DateTime(2026, 1, 16)),
+        DateTime(2026, 2, 2),
+      );
+      expect(events.single.toJson(), {
+        'id': 'annual-meetup',
+        'title': 'Vereinsabend',
+        'date': null,
+        'monthDay': '02-02',
+        'recurrence': 'yearly',
+        'description': 'Freundschaftsspiel',
+      });
+
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: event.id,
+          title: 'Neuer Vereinsabend',
+          date: DateTime(2021, 3, 5),
+          recurrence: CalendarEventRecurrence.none,
+        ),
+      );
+      events = await database.loadCalendarEvents();
+      expect(events.single.title, 'Neuer Vereinsabend');
+      expect(events.single.recurrence, CalendarEventRecurrence.none);
+
+      await database.deleteCalendarEvent(event.id);
+      expect(await database.loadCalendarEvents(), isEmpty);
+    },
+  );
+
+  test('yearly leap-day events skip invalid calendar dates', () {
+    final leapDay = CalendarEvent(
+      id: 'leap-day',
+      title: 'Jahrestag',
+      date: DateTime(2024, 2, 29),
+      recurrence: CalendarEventRecurrence.yearly,
+    );
+
+    expect(leapDay.nextOccurrence(DateTime(2025, 3, 1)), DateTime(2028, 2, 29));
+  });
+
+  test('schema 18 migration preserves existing player profiles', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'calendar_migration_test_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final database = LocalAppDatabase(baseDirectory: directory);
+    await database.createPlayerProfile(
+      id: 'preserved-player',
+      firstName: 'Ada',
+    );
+    await database.withDatabase((connection) async {
+      connection.execute('PRAGMA user_version = 18');
+    });
+
+    await database.loadCalendarEvents();
+
+    final profiles = await database.loadPlayerProfiles();
+    expect(profiles.map((profile) => profile.id), ['preserved-player']);
+  });
+
+  testWidgets('calendar page creates and edits a recurring event', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final database = _CalendarDatabase();
+
+    await tester.pumpWidget(
+      MaterialApp(home: CalendarPage(database: database)),
+    );
+    await tester.tap(find.text('Termin hinzufügen'));
+    await _pumpDialogTransition(tester);
+    await tester.enterText(find.byType(TextField).first, 'Vereinsabend');
+    await tester.tap(find.text('Speichern'));
+    await _pumpDialogTransition(tester);
+
+    await _pumpUntilVisible(tester, find.text('Vereinsabend'));
+    await tester.tap(find.text('Vereinsabend'));
+    await _pumpDialogTransition(tester);
+    await tester.enterText(find.byType(TextField).first, 'Jahresfeier');
+    final recurrenceField = find.byType(
+      DropdownButtonFormField<CalendarEventRecurrence>,
+    );
+    await tester.ensureVisible(recurrenceField);
+    await tester.tap(recurrenceField);
+    await _pumpDialogTransition(tester);
+    await tester.tap(find.text('Jedes Jahr am selben Tag').last);
+    await _pumpDialogTransition(tester);
+    await tester.tap(find.text('Speichern'));
+    await _pumpDialogTransition(tester);
+
+    await _pumpUntilVisible(tester, find.text('Jahresfeier'));
+    expect(find.textContaining('jährlich'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

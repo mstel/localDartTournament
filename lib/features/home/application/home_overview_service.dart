@@ -8,11 +8,14 @@ import '../../tournaments/domain/tournament_models.dart';
 import '../../tournaments/application/tournament_timing.dart';
 import '../../tournaments/domain/engines/placement_engine.dart';
 import '../../tournaments/domain/tournament_winner.dart';
+import '../../calendar/domain/calendar_event.dart';
 import '../../../shared/utils/match_display.dart';
 
 abstract interface class HomeOverviewDataSource {
   Future<List<CreatedTournament>> loadTournaments();
   Future<List<LocalRanking>> loadRankings();
+  Future<List<PlayerProfile>> loadPlayerProfiles();
+  Future<List<CalendarEvent>> loadCalendarEvents();
   Future<LocalEloSnapshot?> loadEloSnapshot(
     LocalRanking ranking,
     List<CreatedTournament> tournaments,
@@ -35,6 +38,14 @@ class LocalHomeOverviewDataSource implements HomeOverviewDataSource {
 
   @override
   Future<List<LocalRanking>> loadRankings() => _database.loadLocalRankings();
+
+  @override
+  Future<List<PlayerProfile>> loadPlayerProfiles() =>
+      _database.loadPlayerProfiles();
+
+  @override
+  Future<List<CalendarEvent>> loadCalendarEvents() =>
+      _database.loadCalendarEvents();
 
   @override
   Future<LocalEloSnapshot?> loadEloSnapshot(
@@ -88,6 +99,8 @@ class HomeOverviewSnapshot {
     this.activeTournament,
     this.latestTournament,
     this.cards = const [],
+    this.birthdayGreetings = const [],
+    this.upcomingEvent,
     this.winnerName,
     this.winnerId,
   });
@@ -95,6 +108,8 @@ class HomeOverviewSnapshot {
   final HomeOverviewActiveTournament? activeTournament;
   final HomeOverviewCard? latestTournament;
   final List<HomeOverviewCard> cards;
+  final List<String> birthdayGreetings;
+  final String? upcomingEvent;
 
   /// Winner of the most recent completed tournament shown in the card.
   final String? winnerName;
@@ -102,12 +117,17 @@ class HomeOverviewSnapshot {
 }
 
 class HomeOverviewService {
-  const HomeOverviewService(this._source);
+  const HomeOverviewService(this._source, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final HomeOverviewDataSource _source;
+  final DateTime Function() _clock;
 
   Future<HomeOverviewSnapshot> load() async {
     final tournaments = await _source.loadTournaments();
+    final profiles = await _source.loadPlayerProfiles();
+    final calendarEvents = await _source.loadCalendarEvents();
+    final today = _clock();
     final active =
         tournaments
             .where(
@@ -165,6 +185,18 @@ class HomeOverviewService {
         activeTournament: activeTournament,
         latestTournament: cards[1],
         cards: cards,
+        birthdayGreetings: [
+          for (final profile in profiles)
+            if (_birthMonthDay(profile.birthdate) case final birthday?
+                when birthday.$1 == today.month && birthday.$2 == today.day)
+              '${profile.displayName} hat heute Geburtstag!',
+        ],
+        upcomingEvent: _upcomingEvent(
+          calendarEvents: calendarEvents,
+          tournaments: tournaments,
+          profiles: profiles,
+          today: today,
+        ),
         winnerName: winnerName,
         winnerId: winnerId,
       );
@@ -218,6 +250,77 @@ class HomeOverviewService {
       ranking: ranking,
       elo: elo,
     );
+  }
+
+  (int, int)? _birthMonthDay(String value) {
+    final birthdate = value.trim();
+    final dotDate = RegExp(
+      r'^(\d{1,2})\.(\d{1,2})(?:\.(\d{4})?)?$',
+    ).firstMatch(birthdate);
+    final isoDate = RegExp(
+      r'^(\d{4})-(\d{1,2})-(\d{1,2})$',
+    ).firstMatch(birthdate);
+    final monthDay = RegExp(r'^(\d{1,2})-(\d{1,2})$').firstMatch(birthdate);
+    final day = int.tryParse(dotDate?.group(1) ?? isoDate?.group(3) ?? '');
+    final month = int.tryParse(dotDate?.group(2) ?? isoDate?.group(2) ?? '');
+    final apiMonth = int.tryParse(monthDay?.group(1) ?? '');
+    final apiDay = int.tryParse(monthDay?.group(2) ?? '');
+    final resolvedMonth = month ?? apiMonth;
+    final resolvedDay = day ?? apiDay;
+    if (resolvedMonth == null || resolvedDay == null) return null;
+    final validated = DateTime(2000, resolvedMonth, resolvedDay);
+    if (validated.month != resolvedMonth || validated.day != resolvedDay) {
+      return null;
+    }
+    return (resolvedMonth, resolvedDay);
+  }
+
+  String? _upcomingEvent({
+    required List<CalendarEvent> calendarEvents,
+    required List<CreatedTournament> tournaments,
+    required List<PlayerProfile> profiles,
+    required DateTime today,
+  }) {
+    final candidates = <({DateTime date, String title})>[];
+    for (final event in calendarEvents) {
+      final date = event.nextOccurrence(today);
+      if (date != null) candidates.add((date: date, title: event.title));
+    }
+    for (final tournament in tournaments) {
+      final date = tournament.tournamentDate;
+      if (date == null ||
+          date.isBefore(DateTime(today.year, today.month, today.day))) {
+        continue;
+      }
+      candidates.add((date: date, title: tournament.name));
+    }
+    for (final profile in profiles) {
+      final monthDay = _birthMonthDay(profile.birthdate);
+      if (monthDay == null) continue;
+      final (month, day) = monthDay;
+      for (var year = today.year; year <= today.year + 4; year++) {
+        final date = DateTime(year, month, day);
+        if (date.month == month &&
+            date.day == day &&
+            !date.isBefore(DateTime(today.year, today.month, today.day))) {
+          candidates.add((
+            date: date,
+            title: 'Geburtstag von ${profile.displayName}',
+          ));
+          break;
+        }
+      }
+    }
+    if (candidates.isEmpty) return null;
+    candidates.sort((left, right) {
+      final byDate = left.date.compareTo(right.date);
+      return byDate != 0 ? byDate : left.title.compareTo(right.title);
+    });
+    final next = candidates.first;
+    final date =
+        '${next.date.day.toString().padLeft(2, '0')}.'
+        '${next.date.month.toString().padLeft(2, '0')}.';
+    return 'Nächste Veranstaltung: $date ${next.title}';
   }
 
   List<HomeOverviewCard> _cards(

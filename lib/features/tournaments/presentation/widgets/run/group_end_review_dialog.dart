@@ -130,6 +130,14 @@ class GroupEndReviewDialog extends StatelessWidget {
                         groupNumber: groupIndex + 1,
                         qualificationPlan: plan,
                         tieBreakers: stage.tieBreakers,
+                        maxLegsPerMatch:
+                            stageIndex >= 0 &&
+                                stageIndex < tournament.stages.length
+                            ? tournament
+                                  .stages[stageIndex]
+                                  .gameFormat
+                                  .maximumLegsPerMatch
+                            : null,
                         compact: true,
                       ),
                     ),

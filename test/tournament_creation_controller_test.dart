@@ -4,6 +4,46 @@ import 'package:dart_tournament_manager/features/tournaments/domain/tournament_m
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('final group or Swiss qualifiers require a follow-up stage', () {
+    const groupsWithQualifiers = TournamentStage(
+      name: 'Gruppenphase',
+      type: 'groups',
+      qualifiedParticipantCount: 4,
+    );
+    const swissWithQualifiers = TournamentStage(
+      name: 'Schweizer System',
+      type: 'swiss',
+      qualifiedParticipantCount: 4,
+    );
+    const knockout = TournamentStage(name: 'KO', type: 'single_knockout');
+
+    expect(
+      TournamentCreationController.finalStageAdvancementError([
+        groupsWithQualifiers,
+      ]),
+      contains('4 Weiterkommende'),
+    );
+    expect(
+      TournamentCreationController.finalStageAdvancementError([
+        swissWithQualifiers,
+      ]),
+      contains('4 Weiterkommende'),
+    );
+    expect(
+      TournamentCreationController.finalStageAdvancementError([
+        groupsWithQualifiers,
+        knockout,
+      ]),
+      isNull,
+    );
+    expect(
+      TournamentCreationController.finalStageAdvancementError([
+        const TournamentStage(name: 'Einzelphase', type: 'groups'),
+      ]),
+      isNull,
+    );
+  });
+
   test(
     'new tournaments default to four boards and persist before returning',
     () async {
@@ -39,6 +79,115 @@ void main() {
     expect(restored.plannedMinutes, 150);
     expect(restored.plannedMatches, 42);
   });
+
+  test(
+    'automatically assigned multiple groups are queued for the second screen',
+    () async {
+      final firstPlayer = TournamentPlayer.generated(1);
+      final secondPlayer = TournamentPlayer.generated(2);
+      final stage = const TournamentStage(
+        name: 'Gruppenphase',
+        type: 'groups',
+        groupAssignmentMode: 'random',
+      );
+      final runStage = GroupTournamentRunStage(
+        name: 'Gruppenphase',
+        groupPlayType: 'round_robin',
+        groups: [
+          TournamentGroup(
+            name: 'Gruppe A',
+            playType: 'round_robin',
+            players: [firstPlayer],
+            matches: const [],
+          ),
+          TournamentGroup(
+            name: 'Gruppe B',
+            playType: 'round_robin',
+            players: [secondPlayer],
+            matches: const [],
+          ),
+        ],
+        qualificationPlan: null,
+        tieBreakers: const [],
+      );
+      final tournament =
+          await TournamentCreationController(
+            storage: _RecordingTournamentStorage(),
+          ).createTournament(
+            name: 'Testturnier',
+            players: [firstPlayer, secondPlayer],
+            stages: [stage],
+            runStages: [runStage],
+          );
+
+      final request = tournament.secondScreenGroupAssignment;
+      expect(request, isNotNull);
+      expect(request!.modeLabel, 'Zufällig');
+      expect(request.consumed, isFalse);
+      expect(
+        request.groups.map((group) => group.name).toList(),
+        ['Gruppe A', 'Gruppe B'],
+      );
+      expect(
+        request.groups.map((group) => group.members.single).toList(),
+        [firstPlayer.name, secondPlayer.name],
+      );
+    },
+  );
+
+  test(
+    'single or manually assigned groups do not create an initial notice',
+    () async {
+      final player = TournamentPlayer.generated(1);
+      final group = TournamentGroup(
+        name: 'Gruppe A',
+        playType: 'round_robin',
+        players: [player],
+        matches: const [],
+      );
+      Future<CreatedTournament> create(
+        String mode,
+        List<TournamentGroup> groups,
+      ) => TournamentCreationController(storage: _RecordingTournamentStorage())
+          .createTournament(
+            name: 'Testturnier',
+            players: [player],
+            stages: [
+              TournamentStage(
+                name: 'Gruppenphase',
+                type: 'groups',
+                groupAssignmentMode: mode,
+              ),
+            ],
+            runStages: [
+              GroupTournamentRunStage(
+                name: 'Gruppenphase',
+                groupPlayType: 'round_robin',
+                groups: groups,
+                qualificationPlan: null,
+                tieBreakers: const [],
+              ),
+            ],
+          );
+
+      expect(
+        (await create('random', [group])).secondScreenGroupAssignment,
+        isNull,
+      );
+      expect(
+        (await create('manual', [
+          group,
+          TournamentGroup(
+            name: 'Gruppe B',
+            playType: 'round_robin',
+            players: const [],
+            matches: const [],
+          ),
+        ])).secondScreenGroupAssignment,
+        isNull,
+      );
+    },
+  );
 
   test(
     'updating configuration keeps the tournament identity and resets run state',

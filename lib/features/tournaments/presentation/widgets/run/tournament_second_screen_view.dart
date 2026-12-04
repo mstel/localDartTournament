@@ -36,6 +36,7 @@ import '../../../application/group_advancement_forecast_service.dart';
 import '../../../application/player_insights_service.dart';
 import '../../../application/order_of_play/order_of_play_controller.dart';
 import '../../../domain/engines/group_advancement_forecast_engine.dart';
+import '../../../modes/kratzer/kratzer_engine.dart';
 import 'standings_table.dart';
 import 'recommended_matches_table.dart';
 import 'global_waitlist_panel.dart';
@@ -137,6 +138,49 @@ const List<SecondScreenWidgetPlacement> _defaultMonitorLayout = [
   SecondScreenWidgetPlacement(widgetId: 'stageProgress', columnIndex: 1),
 ];
 
+const List<SecondScreenWidgetPlacement> _defaultKnockoutMonitorLayout = [
+  SecondScreenWidgetPlacement(
+    widgetId: 'knockoutBracket',
+    widthUnits: 4,
+    heightUnits: 3,
+  ),
+];
+
+const List<SecondScreenWidgetPlacement> _defaultKratzerMonitorLayout = [
+  SecondScreenWidgetPlacement(
+    widgetId: 'boards',
+    widthUnits: 2,
+    heightUnits: 2,
+    columnIndex: 0,
+  ),
+  SecondScreenWidgetPlacement(
+    widgetId: 'recent',
+    widthUnits: 2,
+    columnIndex: 0,
+  ),
+  SecondScreenWidgetPlacement(
+    widgetId: 'combined',
+    widthUnits: 2,
+    heightUnits: 2,
+    columnIndex: 1,
+  ),
+  SecondScreenWidgetPlacement(
+    widgetId: 'kratzerLives',
+    widthUnits: 1,
+    columnIndex: 0,
+  ),
+  SecondScreenWidgetPlacement(
+    widgetId: 'stageProgress',
+    widthUnits: 1,
+    columnIndex: 1,
+  ),
+  SecondScreenWidgetPlacement(
+    widgetId: 'highlights',
+    widthUnits: 4,
+    startsNewRow: true,
+  ),
+];
+
 /// Feste, responsive Info-Tafel für den Vereinsheim-TV (Zweitbildschirm-Modus).
 class TournamentSecondScreenView extends StatefulWidget {
   const TournamentSecondScreenView({
@@ -194,6 +238,7 @@ class _TournamentSecondScreenViewState
   late List<SecondScreenWidgetPlacement> _monitorPlacements;
   String? _loadedLayoutName;
   bool _useCustomLayout = false;
+  int _displayedStageIndex = 0;
   bool _isEditingLayout = false;
   bool _customLayoutBeforeEditing = false;
   DateTime? _completionObservedAt;
@@ -225,6 +270,7 @@ class _TournamentSecondScreenViewState
   final Map<String, int> _previousBestPerformanceCounts = {};
   _BestPerformanceNotice? _activePerformancePopup;
   Timer? _performancePopupTimer;
+  bool _tournamentStartNoticeShown = false;
 
   TournamentStorage get _storage => widget.storage ?? TournamentStorage();
   LocalAppDatabase get _database => widget.database ?? LocalAppDatabase();
@@ -234,8 +280,16 @@ class _TournamentSecondScreenViewState
     super.initState();
     _showNextStagePreview = widget.showNextStagePreviewInitially;
     _lastGroupAssignmentPending = _groupAssignmentPending(widget.tournament);
-    _loadedLayoutName = widget.tournament.secondScreenActiveLayout;
-    _useCustomLayout = _loadedLayoutName != null;
+    _displayedStageIndex = widget.tournament.activeStageIndex;
+    final activeLayout = widget.tournament.secondScreenActiveLayout;
+    _loadedLayoutName = activeLayout == null
+        ? null
+        : _isStandardMonitorLayout(activeLayout)
+        ? _standardMonitorLayoutNameFor(widget.tournament)
+        : activeLayout;
+    _useCustomLayout =
+        _loadedLayoutName != null ||
+        _requiresModeSpecificDefaultLayout(widget.tournament);
     _monitorPlacements = _savedLayoutOrDefault();
     _initializeLiveAnimationBaseline(widget.tournament);
     unawaited(_removeUnavailableMonitorWidgets());
@@ -257,13 +311,18 @@ class _TournamentSecondScreenViewState
 
   List<SecondScreenWidgetPlacement> _savedLayoutOrDefault() {
     final activeName = widget.tournament.secondScreenActiveLayout;
+    final isStandard =
+        activeName == null || _isStandardMonitorLayout(activeName);
+    final layoutName = isStandard
+        ? activeName == null
+              ? null
+              : _standardMonitorLayoutNameFor(widget.tournament)
+        : activeName;
     final saved = activeName == null
         ? null
-        : widget.tournament.secondScreenLayouts[activeName];
-    final isStandard =
-        activeName != null && _isStandardMonitorLayout(activeName);
+        : widget.tournament.secondScreenLayouts[layoutName];
     final placements = saved == null
-        ? _defaultMonitorLayout
+        ? _defaultMonitorLayoutFor(widget.tournament)
         : isStandard &&
               widget.tournament.leagueMatch != null &&
               !saved.any((placement) => placement.widgetId == 'teamComparison')
@@ -318,6 +377,35 @@ class _TournamentSecondScreenViewState
     return _withIndependentColumns(
       effective.where(_isMonitorWidgetAvailable).toList(),
     );
+  }
+
+  TournamentRunStage? _activeRunStage(CreatedTournament tournament) {
+    if (tournament.runStages.isEmpty) return null;
+    final index = tournament.activeStageIndex
+        .clamp(0, tournament.runStages.length - 1)
+        .toInt();
+    return tournament.runStages[index];
+  }
+
+  String _standardMonitorLayoutNameFor(CreatedTournament tournament) {
+    final stage = _activeRunStage(tournament);
+    if (stage is KnockoutTournamentRunStage) {
+      return stage.isKratzer ? 'Standard · Kratzer' : 'Standard · K.-o.';
+    }
+    return _standardMonitorLayoutName;
+  }
+
+  bool _requiresModeSpecificDefaultLayout(CreatedTournament tournament) =>
+      _activeRunStage(tournament) is KnockoutTournamentRunStage;
+
+  List<SecondScreenWidgetPlacement> _defaultMonitorLayoutFor(
+    CreatedTournament tournament,
+  ) {
+    final stage = _activeRunStage(tournament);
+    if (stage is! KnockoutTournamentRunStage) return _defaultMonitorLayout;
+    return stage.isKratzer
+        ? _defaultKratzerMonitorLayout
+        : _defaultKnockoutMonitorLayout;
   }
 
   bool _isMonitorWidgetAvailable(SecondScreenWidgetPlacement placement) {
@@ -381,6 +469,21 @@ class _TournamentSecondScreenViewState
   @override
   void didUpdateWidget(covariant TournamentSecondScreenView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final currentStageIndex = widget.tournament.activeStageIndex;
+    if (currentStageIndex != _displayedStageIndex) {
+      _displayedStageIndex = currentStageIndex;
+      if (!_isEditingLayout &&
+          (_loadedLayoutName == null ||
+              _isStandardMonitorLayout(_loadedLayoutName!))) {
+        _loadedLayoutName = widget.tournament.secondScreenActiveLayout == null
+            ? null
+            : _standardMonitorLayoutNameFor(widget.tournament);
+        _monitorPlacements = _savedLayoutOrDefault();
+        _useCustomLayout =
+            _loadedLayoutName != null ||
+            _requiresModeSpecificDefaultLayout(widget.tournament);
+      }
+    }
     _updateGroupAssignmentNotice();
     _checkTournamentCompletion();
     _checkGroupEndReview();
@@ -611,11 +714,23 @@ class _TournamentSecondScreenViewState
         entry.key: _matchIdentity(entry.value),
     };
     _previousBestPerformanceCounts.addAll(_bestPerformanceCounts(tournament));
+    _tournamentStartNoticeShown = TournamentTiming.matches(tournament).any(
+      (match) =>
+          match.startedAt != null ||
+          match.finishedAt != null ||
+          match.hasResult,
+    );
   }
 
   void _syncLiveAnimations(CreatedTournament current) {
     if (!widget.isStandaloneWindow) return;
     final running = _runningMatchesByBoard(current);
+    final tournamentJustStarted =
+        !_tournamentStartNoticeShown && running.isNotEmpty;
+    if (tournamentJustStarted) {
+      _tournamentStartNoticeShown = true;
+      _showPerformancePopup('Turnierstart! Good Darts!', 'tournament-start');
+    }
 
     for (final entry in running.entries) {
       final identity = _matchIdentity(entry.value);
@@ -647,9 +762,9 @@ class _TournamentSecondScreenViewState
       final performance = match.bestPerformances.isEmpty
           ? null
           : match.bestPerformances.last;
-      if (performance != null) {
+      if (performance != null && !tournamentJustStarted) {
         _showPerformancePopup(
-          '${_performanceShortLabel(performance)} von ${performance.playerName}',
+          '${_performanceLabel(performance)} für ${performance.playerName}',
           '${entry.key}#$before',
         );
       }
@@ -659,14 +774,15 @@ class _TournamentSecondScreenViewState
       ..addAll(counts);
   }
 
-  String _performanceShortLabel(BestPerformance performance) =>
+  String _performanceLabel(BestPerformance performance) =>
       switch (performance.type) {
         BestPerformanceType.score180 => '180',
         BestPerformanceType.score170 || BestPerformanceType.bigFish170 => '170',
         BestPerformanceType.score171Plus => '171+',
-        BestPerformanceType.highFinish => 'HF ${performance.value ?? ''}',
-        BestPerformanceType.bullseyeFinish => 'Bull',
-        BestPerformanceType.shortLeg => 'SL ${performance.value ?? ''}',
+        BestPerformanceType.highFinish =>
+          'High finish ${performance.value ?? ''}',
+        BestPerformanceType.bullseyeFinish => 'Bullseye finish',
+        BestPerformanceType.shortLeg => 'Short leg ${performance.value ?? ''}',
       };
 
   void _showPerformancePopup(String label, String key) {
@@ -1229,6 +1345,25 @@ class _TournamentSecondScreenViewState
     if (stage is KnockoutTournamentRunStage) return matches.length;
     return matches.where((match) => match.hasPlayers).length;
   }
+
+  int _progressPercent(int completed, int total) {
+    if (total <= 0) return 0;
+    return (completed / total * 100).round().clamp(0, 100).toInt();
+  }
+
+  String _progressPercentLabel(int completed, int minimum, int maximum) {
+    if (minimum == maximum) return '${_progressPercent(completed, minimum)}%';
+    final lower = maximum <= 0
+        ? 0
+        : (completed / maximum * 100).floor().clamp(0, 100).toInt();
+    final upper = minimum <= 0
+        ? 0
+        : (completed / minimum * 100).ceil().clamp(0, 100).toInt();
+    return '$lower%–$upper%';
+  }
+
+  String _progressTotalLabel(int minimum, int maximum) =>
+      minimum == maximum ? '$minimum' : '$minimum–$maximum';
 
   Color _monitorCardColor(Color color) {
     if (AppThemeController.instance.themeStyleNotifier.value !=
@@ -3406,7 +3541,7 @@ class _TournamentSecondScreenViewState
       return;
     }
     final applied = await _persistMonitorLayout(
-      _loadedLayoutName ?? _standardMonitorLayoutName,
+      _loadedLayoutName ?? _standardMonitorLayoutNameFor(widget.tournament),
     );
     if (applied && mounted) {
       setState(() {
@@ -3440,16 +3575,19 @@ class _TournamentSecondScreenViewState
     if (!_monitorPlacements.any((placement) => placement.widthUnits > 2)) {
       _monitorPlacements = _withIndependentColumns(_monitorPlacements);
     }
+    final resolvedName = _isStandardMonitorLayout(name)
+        ? _standardMonitorLayoutNameFor(widget.tournament)
+        : name;
     try {
       await _storage.saveSecondScreenLayout(
         tournament: widget.tournament,
-        name: name,
+        name: resolvedName,
         placements: _monitorPlacements,
         activate: true,
       );
       if (mounted) {
         setState(() {
-          _loadedLayoutName = name;
+          _loadedLayoutName = resolvedName;
           _useCustomLayout = true;
         });
       }
@@ -3523,34 +3661,42 @@ class _TournamentSecondScreenViewState
       ),
     );
     if (selected == null || !mounted) return;
-    final storedLayout = widget.tournament.secondScreenLayouts[selected];
-    if (storedLayout == null) return;
+    final resolvedName = _isStandardMonitorLayout(selected)
+        ? _standardMonitorLayoutNameFor(widget.tournament)
+        : selected;
+    final storedLayout = widget.tournament.secondScreenLayouts[resolvedName];
+    final effectiveLayout =
+        storedLayout ??
+        (_isStandardMonitorLayout(selected)
+            ? _defaultMonitorLayoutFor(widget.tournament)
+            : null);
+    if (effectiveLayout == null) return;
     final layout =
         _isStandardMonitorLayout(selected) &&
             widget.tournament.leagueMatch != null &&
-            !storedLayout.any(
+            !effectiveLayout.any(
               (placement) => placement.widgetId == 'teamComparison',
             )
         ? [
-            ...storedLayout,
+            ...effectiveLayout,
             const SecondScreenWidgetPlacement(
               widgetId: 'teamComparison',
               widthUnits: 4,
               startsNewRow: true,
             ),
           ]
-        : storedLayout;
+        : effectiveLayout;
     try {
       await _storage.saveSecondScreenLayout(
         tournament: widget.tournament,
-        name: selected,
+        name: resolvedName,
         placements: layout,
         activate: true,
       );
       if (!mounted) return;
       setState(() {
         _monitorPlacements = _withIndependentColumns(layout);
-        _loadedLayoutName = selected;
+        _loadedLayoutName = resolvedName;
         _useCustomLayout = true;
         _isEditingLayout = false;
       });
@@ -3579,7 +3725,9 @@ class _TournamentSecondScreenViewState
       if (mounted &&
           (previousActiveLayout == name || _loadedLayoutName == name)) {
         setState(() {
-          _monitorPlacements = List.of(_defaultMonitorLayout);
+          _monitorPlacements = List.of(
+            _defaultMonitorLayoutFor(widget.tournament),
+          );
           _loadedLayoutName = null;
           _useCustomLayout = false;
           _isEditingLayout = false;
@@ -3598,25 +3746,30 @@ class _TournamentSecondScreenViewState
     }
   }
 
-  bool _isStandardMonitorLayout(String name) =>
-      name.trim().toLowerCase() == _standardMonitorLayoutName.toLowerCase();
+  bool _isStandardMonitorLayout(String name) => {
+    _standardMonitorLayoutName.toLowerCase(),
+    'standard · k.-o.',
+    'standard · kratzer',
+  }.contains(name.trim().toLowerCase());
 
   Future<void> _resetMonitorLayout() async {
+    final standardName = _standardMonitorLayoutNameFor(widget.tournament);
+    final defaultLayout = _defaultMonitorLayoutFor(widget.tournament);
     try {
       await _storage.saveSecondScreenLayout(
         tournament: widget.tournament,
-        name: _standardMonitorLayoutName,
-        placements: _defaultMonitorLayout,
+        name: standardName,
+        placements: defaultLayout,
         activate: true,
       );
       if (mounted) {
         setState(() {
-          _monitorPlacements = List.of(_defaultMonitorLayout);
-          _loadedLayoutName = 'Standard';
+          _monitorPlacements = List.of(defaultLayout);
+          _loadedLayoutName = standardName;
           _useCustomLayout = true;
           _isEditingLayout = true;
           _customLayoutBeforeEditing = true;
-          _placementsBeforeEditing = List.of(_defaultMonitorLayout);
+          _placementsBeforeEditing = List.of(defaultLayout);
         });
       }
     } catch (error) {
@@ -3637,30 +3790,53 @@ class _TournamentSecondScreenViewState
     final colors = _displayColors(context);
     final stages = tournament.runStages;
     final matches = TournamentTiming.matches(tournament);
-    final allWithPlayers = stages.isEmpty
-        ? matches.where((match) => match.hasPlayers).length
-        : stages.fold<int>(
-            0,
-            (total, stage) => total + _countMatchesForProgress(stage),
+    final kratzerStage = stages.whereType<KnockoutTournamentRunStage>().where(
+      (stage) => stage.isKratzer,
+    );
+    final kratzerEstimate = kratzerStage.isEmpty
+        ? null
+        : const KratzerEngine().estimateProgress(
+            stage: kratzerStage.first,
+            boards: tournament.boardCount,
+            fallbackParticipants: tournament.players,
           );
-    final played = stages.isEmpty
-        ? matches.where((match) => match.hasPlayers && match.hasResult).length
-        : stages.fold<int>(
-            0,
-            (total, stage) =>
-                total +
-                _matchesOf(stage).where((match) => match.hasResult).length,
-          );
+    final minimumTotalGames =
+        kratzerEstimate?.minimumTotalGames ??
+        (stages.isEmpty
+            ? matches.where((match) => match.hasPlayers).length
+            : stages.fold<int>(
+                0,
+                (total, stage) => total + _countMatchesForProgress(stage),
+              ));
+    final maximumTotalGames =
+        kratzerEstimate?.maximumTotalGames ?? minimumTotalGames;
+    final played =
+        kratzerEstimate?.completedGames ??
+        (stages.isEmpty
+            ? matches
+                  .where((match) => match.hasPlayers && match.hasResult)
+                  .length
+            : stages.fold<int>(
+                0,
+                (total, stage) =>
+                    total +
+                    _matchesOf(stage).where((match) => match.hasResult).length,
+              ));
+    final progressFraction = maximumTotalGames == 0
+        ? 0.0
+        : (played / maximumTotalGames).clamp(0.0, 1.0).toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '$played von $allWithPlayers Partien abgeschlossen',
+          '$played von ${_progressTotalLabel(minimumTotalGames, maximumTotalGames)} '
+          'Partien abgeschlossen · '
+          '${_progressPercentLabel(played, minimumTotalGames, maximumTotalGames)}',
           style: TextStyle(color: colors.text),
         ),
         const SizedBox(height: 8),
         LinearProgressIndicator(
-          value: allWithPlayers == 0 ? 0 : played / allWithPlayers,
+          value: progressFraction,
           color: const Color(0xFF70E0BA),
           backgroundColor: colors.border,
         ),
@@ -3673,11 +3849,26 @@ class _TournamentSecondScreenViewState
               stages[index].name,
               style: TextStyle(color: colors.text),
             ),
-            subtitle: Text(
-              '${_matchesOf(stages[index]).where((match) => match.hasResult).length} / '
-              '${_countMatchesForProgress(stages[index])} Partien',
-              style: TextStyle(color: colors.mutedText),
-            ),
+            subtitle: Text(() {
+              final stage = stages[index];
+              final stagePlayed = _matchesOf(
+                stage,
+              ).where((match) => match.hasResult).length;
+              if (stage is KnockoutTournamentRunStage && stage.isKratzer) {
+                final estimate = const KratzerEngine().estimateProgress(
+                  stage: stage,
+                  boards: tournament.boardCount,
+                  fallbackParticipants: tournament.players,
+                );
+                return '$stagePlayed / '
+                    '${_progressTotalLabel(estimate.minimumTotalGames, estimate.maximumTotalGames)} '
+                    'Partien · '
+                    '${_progressPercentLabel(stagePlayed, estimate.minimumTotalGames, estimate.maximumTotalGames)}';
+              }
+              final total = _countMatchesForProgress(stage);
+              return '$stagePlayed / $total Partien · '
+                  '${_progressPercentLabel(stagePlayed, total, total)}';
+            }(), style: TextStyle(color: colors.mutedText)),
             trailing: Icon(
               tournament.completedStageIndexes.contains(index)
                   ? Icons.check_circle
@@ -4170,8 +4361,6 @@ class _TournamentSecondScreenViewState
     return null;
   }
 
-
-
   Widget _buildNextStagePreview(
     BuildContext context,
     CreatedTournament t,
@@ -4208,17 +4397,12 @@ class _TournamentSecondScreenViewState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height,
-              child: _buildBracketPreview(
-                context,
-                t,
-                stage,
-                stageIndex,
-                isActiveStage: isViewingKnockout,
-              ),
-            ),
+          child: _buildBracketPreview(
+            context,
+            t,
+            stage,
+            stageIndex,
+            isActiveStage: isViewingKnockout,
           ),
         ),
         const SizedBox(height: 8),
@@ -4441,6 +4625,7 @@ class _TournamentSecondScreenViewState
             advancementPolicy: advancementPolicy,
             full: full,
             showDraws: showDraws,
+            maxLegsPerMatch: planningStage?.gameFormat.maximumLegsPerMatch,
           ),
       ];
       final wrapContent = full
@@ -4771,6 +4956,7 @@ class _TournamentSecondScreenViewState
     String advancementPolicy = 'larger_group',
     bool full = false,
     bool showDraws = true,
+    int? maxLegsPerMatch,
   }) {
     final colors = _displayColors(context);
     final isLight = Theme.of(context).brightness == Brightness.light;
@@ -4840,6 +5026,7 @@ class _TournamentSecondScreenViewState
             groupNumber: groupNumber,
             qualificationPlan: qualificationPlan,
             tieBreakers: tieBreakers,
+            maxLegsPerMatch: maxLegsPerMatch,
             compact: full,
             showDraws: showDraws,
           ),
@@ -6547,11 +6734,18 @@ class _TournamentSecondScreenViewState
         if (dateComparison != 0) return dateComparison;
         return (enteredOrder[right] ?? 0).compareTo(enteredOrder[left] ?? 0);
       });
+    const resultActivityTypes = {
+      'result_annulled',
+      'result_adjusted',
+      'best_performance_added',
+    };
     final recentActivity = t.activityLog
         .where(
           (entry) =>
-              entry.type == 'substitution' ||
-              entry.type == 'substitution_budget',
+              resultActivityTypes.contains(entry.type) ||
+              (t.leagueMatch != null &&
+                  (entry.type == 'substitution' ||
+                      entry.type == 'substitution_budget')),
         )
         .toList();
     final activityItems =
@@ -6561,9 +6755,8 @@ class _TournamentSecondScreenViewState
               match,
               match.finishedAt ?? match.startedAt ?? t.startedAt ?? t.createdAt,
             ),
-          if (t.leagueMatch != null)
-            for (final entry in recentActivity)
-              _RecentFeedItem.activity(entry, entry.timestamp),
+          for (final entry in recentActivity)
+            _RecentFeedItem.activity(entry, entry.timestamp),
         ]..sort((left, right) {
           final dateComparison = right.timestamp.compareTo(left.timestamp);
           if (dateComparison != 0) return dateComparison;

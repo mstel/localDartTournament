@@ -75,6 +75,26 @@ void main() {
     expect(result.single.hasPendingManualGroupAssignment, isFalse);
   });
 
+  test('single-group and Swiss stages do not require group assignment', () {
+    final singleGroup = TournamentStage(
+      name: 'Einzelgruppe',
+      type: 'groups',
+      groupCount: 1,
+      groupSizes: const [4],
+      groupAssignmentMode: 'manual',
+    );
+    final swiss = TournamentStage(
+      name: 'Schweizer System',
+      type: 'swiss',
+      groupCount: 1,
+      groupSizes: const [4],
+      groupAssignmentMode: 'manual',
+    );
+
+    expect(singleGroup.hasPendingManualGroupAssignment, isFalse);
+    expect(swiss.hasPendingManualGroupAssignment, isFalse);
+  });
+
   test('changing the assignment method drops the old slot order', () {
     final result = preserveExistingGroupAssignment(
       existing: _existingTournament(mode: 'manual', slotOrder: [2, 1, 4, 3]),

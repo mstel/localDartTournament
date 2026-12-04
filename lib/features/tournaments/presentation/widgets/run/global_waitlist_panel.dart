@@ -173,7 +173,7 @@ class _MatchRow extends StatelessWidget {
     final group = _groupShortLabel(entry.groupKey);
     final isFixed = fixed && showFixedIndicator;
     final color = isFixed
-        ? theme.colorScheme.primary
+        ? theme.colorScheme.onPrimaryContainer
         : theme.colorScheme.onSurfaceVariant;
     return Padding(
       padding: EdgeInsets.only(top: dense ? 3 : 4),

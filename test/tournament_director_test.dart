@@ -250,7 +250,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Nächste Partie:'), findsNWidgets(3));
-    expect(find.textContaining('Wenigste Spiele:'), findsNWidgets(3));
+    expect(find.textContaining('Alternative Partie:'), findsNWidgets(3));
+    expect(find.textContaining('Wenigste Spiele:'), findsNWidgets(6));
     expect(
       find.byKey(const ValueKey('global-waitlist-entry-3')),
       findsOneWidget,
@@ -1381,7 +1382,7 @@ void main() {
       find.descendant(
         of: board,
         matching: find.text(
-          'Alternative: ${recommendation.alternative!.entry.match.participantShortLabel}',
+          'Alternative Partie: ${recommendation.alternative!.entry.match.participantShortLabel}',
         ),
       ),
       findsOneWidget,
@@ -1394,7 +1395,7 @@ void main() {
         .where(
           (text) =>
               text.startsWith('Nächste Partie: ') ||
-              text.startsWith('Alternative: ') ||
+              text.startsWith('Alternative Partie: ') ||
               text.startsWith('Weitere Partie: '),
         );
     expect(suggestionLabels.length, lessThanOrEqualTo(3));

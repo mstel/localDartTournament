@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../shared/widgets/adaptive_content.dart';
 import '../../../domain/second_screen_dialog_requests.dart';
 
-/// Hinweisdialog nach „Neu einteilen“ auf dem Zweitmonitor.
+/// Zeigt die aktuelle Gruppeneinteilung auf dem Zweitmonitor.
 ///
 /// „Übernehmen“ schließt nur den Dialog. Die Anzeige selbst wird vom Monitor
 /// als erledigt markiert, damit ein erneutes Öffnen denselben Request nicht
@@ -27,8 +27,7 @@ class SecondScreenGroupAssignmentDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title =
-        'Gruppenzuweisung beendet: ausgewählter modus - ${request.modeLabel}';
+    final title = 'Gruppeneinteilung: ${request.modeLabel}';
     return Dialog.fullscreen(
       child: SafeArea(
         child: Column(

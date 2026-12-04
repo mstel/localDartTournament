@@ -86,6 +86,14 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
   final TextEditingController _standingsSearchController =
       TextEditingController();
 
+  int? get _maxLegsPerMatch {
+    final tournament = widget.tournament;
+    if (tournament == null) return null;
+    final stageIndex = tournament.runStages.indexOf(widget.stage);
+    if (stageIndex < 0 || stageIndex >= tournament.stages.length) return null;
+    return tournament.stages[stageIndex].gameFormat.maximumLegsPerMatch;
+  }
+
   @override
   void dispose() {
     _standingsSearchController.dispose();
@@ -506,9 +514,9 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
             Expanded(
               child: Text(
                 'Letzte Ergebnisse',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
             if (widget.onUndoLastMatch != null && recent.isNotEmpty)
@@ -913,6 +921,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
                       groupNumber: index + 1,
                       qualificationPlan: stage.qualificationPlan,
                       tieBreakers: stage.tieBreakers,
+                      maxLegsPerMatch: _maxLegsPerMatch,
                       showDraws: _showDrawsForStage(),
                       onPlayerTap: _selectPlayer,
                     ),

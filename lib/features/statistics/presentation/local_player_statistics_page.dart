@@ -146,11 +146,11 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
             final date = t.tournamentDate ?? t.finishedAt ?? t.createdAt;
             return date.year == filterYear;
           }).toList();
-    final tournamentResults = const TournamentMonthlyResultCalculator().calculate(
-      tournaments,
-    );
+    final tournamentResults = const TournamentMonthlyResultCalculator()
+        .calculate(tournaments);
     final profiles = await _database.loadPlayerProfiles();
-    final cohort = <PlayerSpiderValues>[];
+    final cohortStats = <LocalPlayerStatistics>[];
+    final cohortPerformance = <List<PlayerMonthlyPerformance>>[];
     for (final profile in profiles) {
       final pStats = await LocalStatisticsService(
         database: _database,
@@ -174,10 +174,20 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
           ),
         ),
       );
-      cohort.add(
-        PlayerSpiderValues.fromStats(stats: pStats, performance: pPerformance),
-      );
+      cohortStats.add(pStats);
+      cohortPerformance.add(pPerformance);
     }
+    final cohort = [
+      for (var index = 0; index < profiles.length; index++)
+        PlayerSpiderValues.fromStats(
+          stats: cohortStats[index],
+          performance: cohortPerformance[index],
+          bestPerformanceRate: PlayerSpiderValues.relativeBestPerformanceRate(
+            player: cohortStats[index],
+            cohort: cohortStats,
+          ),
+        ),
+    ];
     final playerStats = filterYear == null
         ? stats
         : await LocalStatisticsService(
@@ -188,6 +198,10 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
       player: PlayerSpiderValues.fromStats(
         stats: playerStats,
         performance: aggregateMonthlyPlayerPerformances(performance),
+        bestPerformanceRate: PlayerSpiderValues.relativeBestPerformanceRate(
+          player: playerStats,
+          cohort: cohortStats,
+        ),
       ),
       cohort: cohort,
     );
@@ -500,8 +514,10 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                 PerformanceStatisticsDetailSection(
                   entries: performance,
                   allEntries: performance,
-                  spiderBuilder: (entries) =>
-                      _buildSpiderComparison(stats: stats, performance: entries),
+                  spiderBuilder: (entries) => _buildSpiderComparison(
+                    stats: stats,
+                    performance: entries,
+                  ),
                 ),
               ],
             );

@@ -6,7 +6,7 @@ class TournamentInfoSummary {
 
   static String groupAssignmentModeLabel(String mode) => switch (mode) {
     'balanced' => 'Spielstärke gleichmäßig verteilen',
-    'random' => 'Zufällige Verteilung',
+    'random' => 'Zufällig',
     'manual' => 'Gruppen manuell festlegen',
     _ => 'Nach Spielstärke gruppieren',
   };

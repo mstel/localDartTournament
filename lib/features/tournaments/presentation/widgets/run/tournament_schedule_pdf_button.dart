@@ -44,10 +44,12 @@ class TournamentSchedulePdfButton extends StatelessWidget {
                 children: [
                   const Icon(Icons.picture_as_pdf_outlined),
                   const SizedBox(width: 8),
-                  Text(
-                    'Spielplan Exportieren',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      'Spielplan Exportieren',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],

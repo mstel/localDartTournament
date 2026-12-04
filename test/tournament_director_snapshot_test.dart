@@ -159,6 +159,23 @@ void main() {
     );
   });
 
+  test('dynamic board recommendation includes a playable alternative', () {
+    final tournament = _dynamicGlobal();
+    _initializeWaitlist(tournament);
+    final snapshot = TournamentDirectorSnapshot(tournament, 0);
+
+    final recommendation = snapshot.recommendationForBoard(1);
+
+    expect(recommendation, isNotNull);
+    expect(recommendation!.alternative, isNotNull);
+    expect(
+      recommendation.alternative!.entry.match,
+      isNot(same(recommendation.next.entry.match)),
+    );
+    expect(snapshot.canStart(recommendation.alternative!.entry), isTrue);
+    expect(snapshot.suggestionsForBoard(1), hasLength(1));
+  });
+
   test('there is no dynamic + group presentation any more', () {
     final tournament = _fixture()
       ..directorModeEnabled = true

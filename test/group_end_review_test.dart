@@ -145,6 +145,28 @@ void main() {
       );
     });
 
+    test('skips advancement review when the tournament has no next stage', () {
+      final tournament = _tiedGroupTournament();
+      final stage = tournament.runStages.first as GroupTournamentRunStage;
+
+      expect(
+        GroupEndReviewService.shouldReviewCompletion(
+          hasNextStage: true,
+          tournament: tournament,
+          stage: stage,
+        ),
+        isTrue,
+      );
+      expect(
+        GroupEndReviewService.shouldReviewCompletion(
+          hasNextStage: false,
+          tournament: tournament,
+          stage: stage,
+        ),
+        isFalse,
+      );
+    });
+
     test('acknowledgement round-trips through JSON', () {
       final tournament = _tiedGroupTournament();
       final stage = tournament.runStages.first as GroupTournamentRunStage;

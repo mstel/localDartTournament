@@ -617,9 +617,11 @@ class TournamentStage {
   /// Eine manuelle Gruppenzuordnung steht noch aus.
   ///
   /// Die vorläufig alphabetische Sortierung der Laufgruppen zählt bewusst
-  /// nicht als Zuweisung, damit der Zweitmonitor-Hinweis erhalten bleibt.
+  /// nicht als Zuweisung, wenn tatsächlich mehrere Gruppen gespielt werden.
   bool get hasPendingManualGroupAssignment =>
       isGroupStage &&
+      type != 'swiss' &&
+      (groupCount ?? groupSizes.length) > 1 &&
       groupAssignmentMode == 'manual' &&
       groupSlotOrder.isEmpty &&
       !groupDrawCompleted &&
@@ -770,6 +772,8 @@ class TournamentStage {
     int? extraQualifierCount,
     Map<String, String>? qualificationPlaceStatuses,
     List<int>? placementPlaces,
+    bool? kratzerBonusLifeFor180,
+    bool? kratzerBonusLifeForHighFinish,
     bool? kratzerHandicapsEnabled,
     List<String>? kratzerHandicaps,
     Map<int, String>? kratzerHandicapAssignments,
@@ -781,8 +785,10 @@ class TournamentStage {
     kratzerPlayersPerBoard: kratzerPlayersPerBoard,
     kratzerPreferSameScratchCount: kratzerPreferSameScratchCount,
     kratzerPlayUntilElimination: kratzerPlayUntilElimination,
-    kratzerBonusLifeFor180: kratzerBonusLifeFor180,
-    kratzerBonusLifeForHighFinish: kratzerBonusLifeForHighFinish,
+    kratzerBonusLifeFor180:
+        kratzerBonusLifeFor180 ?? this.kratzerBonusLifeFor180,
+    kratzerBonusLifeForHighFinish:
+        kratzerBonusLifeForHighFinish ?? this.kratzerBonusLifeForHighFinish,
     kratzerHandicapsEnabled:
         kratzerHandicapsEnabled ?? this.kratzerHandicapsEnabled,
     kratzerHandicaps: kratzerHandicaps ?? this.kratzerHandicaps,
@@ -982,6 +988,7 @@ class TournamentGameFormat {
     List.generate(50, (i) => 2 + i * 2),
   );
   bool get allowsDraws => bestOfSets == 1 && bestOfLegs.isEven;
+  int get maximumLegsPerMatch => bestOfLegs * bestOfSets;
   static final List<int> supportedBestOfLegs = List.unmodifiable(
     List.generate(51, (index) => 1 + index * 2),
   );

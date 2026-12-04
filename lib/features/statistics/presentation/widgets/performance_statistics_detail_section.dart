@@ -60,9 +60,8 @@ class _PerformanceStatisticsDetailSectionState
       DateTime.now().year,
       ...source.map((entry) => entry.year),
     }.toList()..sort((left, right) => right.compareTo(left));
-    final entries =
-        source.where((entry) => entry.year == _year).toList()
-          ..sort((left, right) => left.month.compareTo(right.month));
+    final entries = source.where((entry) => entry.year == _year).toList()
+      ..sort((left, right) => left.month.compareTo(right.month));
     final summary = summarizeMonthlyPerformance(entries);
     final matches = entries.fold<int>(
       0,
@@ -132,7 +131,7 @@ class _PerformanceStatisticsDetailSectionState
                 return PlayerSpiderChart(
                   title: 'Leistungsprofil',
                   subtitle: hasPlayerData
-                      ? 'Außenkante: Vereinsmaximum, Mitte: Vereinsdurchschnitt'
+                      ? '100 % = Durchschnitt je Teilnahme, Außenkante = 200 %'
                       : 'Keine Daten im ausgewählten Zeitraum – Vereinsdurchschnitt angezeigt',
                   metrics: [
                     for (var i = 0; i < PlayerSpiderValues.labels.length; i++)
@@ -150,7 +149,10 @@ class _PerformanceStatisticsDetailSectionState
                           spider.clubAverage.toList()[i],
                           i,
                         ),
-                        maxText: _spiderValueText(spider.clubMax.toList()[i], i),
+                        maxText: _spiderValueText(
+                          spider.clubMax.toList()[i],
+                          i,
+                        ),
                       ),
                   ],
                   playerColor: Theme.of(context).colorScheme.primary,
@@ -273,10 +275,7 @@ class _PerformanceStatisticsDetailSectionState
     final max = spider.clubMax.toList()[index];
     if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
     if (index == 3) {
-      final cap = PlayerSpiderComparison.bestPerformancesScaleCap(
-        spider.clubAverage.bestPerformances,
-      );
-      return (value / cap).clamp(0.0, 1.0);
+      return PlayerSpiderComparison.normalizeBestPerformanceRate(value);
     }
     if (max <= 0) return 0;
     return (value / max).clamp(0.0, 1.0);
@@ -287,21 +286,15 @@ class _PerformanceStatisticsDetailSectionState
     final max = spider.clubMax.toList()[index];
     if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
     if (index == 3) {
-      final cap = PlayerSpiderComparison.bestPerformancesScaleCap(
-        spider.clubAverage.bestPerformances,
-      );
-      return (value / cap).clamp(0.0, 1.0);
+      return PlayerSpiderComparison.normalizeBestPerformanceRate(value);
     }
     if (max <= 0) return 0;
     return (value / max).clamp(0.0, 1.0);
   }
 
   String _spiderValueText(double value, int index) {
-    if (index == 2 || index == 4) return '${value.toStringAsFixed(1)} %';
-    if (index == 3) {
-      return value == value.roundToDouble()
-          ? value.toStringAsFixed(0)
-          : value.toStringAsFixed(1);
+    if (index == 2 || index == 3 || index == 4) {
+      return '${value.toStringAsFixed(1)} %';
     }
     return value.toStringAsFixed(1);
   }

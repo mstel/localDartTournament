@@ -2,10 +2,10 @@
 
 For compatibility, the app continues to publish the version-1 full read model
 alongside its existing private workspace backup. That model contains the
-active player catalog (names,
-nickname, city and country), configured ranking names and computed standings,
-per-player statistics, best performances, and completed tournaments. Player
-profile birthdays, external service IDs and darts setup details are omitted.
+active player catalog (names, nickname, city and country), yearless birthday
+month/day, external player service IDs, configured ranking names and computed
+standings, per-player statistics, best performances, calendar events, and
+completed tournaments. Other darts setup details are omitted.
 Achievement-enabled rankings also include each eligible catalog player's level,
 experience progress, and achievement states in `rankingAchievements`.
 Completed tournament records retain their stored result and imported-archive
@@ -106,7 +106,23 @@ authorization header.
 ## Response contract, schema version 2
 
 - `generatedAt`: UTC timestamp of the last generated snapshot.
-- `players`: `{ id, firstName, lastName, fullName, nickname, country, city, createdAt }`.
+- `players`: `{ id, firstName, lastName, fullName, nickname, birthMonthDay,
+  country, city, autodartsName, scoliaId, threeKDartsId, createdAt }`.
+  `id` is the stable local player-profile ID. The three external IDs and
+  `birthMonthDay` are nullable and are `null` when unset. `birthMonthDay` is
+  `MM-DD`; any year entered in an older profile value is deliberately removed.
+- `calendarEvents`: stable, read-only event records with
+  `{ id, kind, title, date, monthDay, recurrence, playerId, sourceId }`.
+  A one-time tournament event has a local date-only `date` (`YYYY-MM-DD`),
+  `monthDay: null`, `recurrence: "none"`, and its tournament ID in `sourceId`.
+  A birthday event has `date: null`, `monthDay: "MM-DD"`,
+  `recurrence: "yearly"`, and the profile ID in `playerId`. Date-only values
+  have no timezone or time-of-day. The current producer emits birthdays for
+  active catalog profiles and events for stored tournaments with a scheduled
+  date or a recorded start/finish date; it does not infer a date from creation
+  time. User-managed calendar events use `kind: "event"`, a stable `event:`
+  prefixed ID, the stored date/recurrence fields, optional `description`, and
+  their local event ID in `sourceId`.
 - `rankings`: `{ id, name, type }`, where type is `elo` or `series`.
 - `rankingStandings`: `{ rankingId, entries }`; entry fields vary by ranking type
   and include the position and player ID/name.
@@ -130,6 +146,14 @@ authorization header.
 - `currentForm`: one `{ playerId, weightedLegs, scoring, average, checkoutQuote }`
   record per player, also available independently in the version-2 performance
   resource.
+- `playerSpider`: comparative performance values. The `bestPerformances` count
+  remains the actual total; `bestPerformanceRate` is the actual count divided
+  by expected count at the cohort's average per participation, expressed as a
+  percentage. The full read model's cohort covers completed tournaments across
+  all rankings; the in-app player comparison recalculates the same metric using
+  only tournaments assigned to the selected ranking. The chart maps 0% to the
+  center, 100% to the mean ring and clamps the plotted radius at 200%, while
+  retaining the actual percentage as its value.
 - `bestPerformances`: best-performance records with the corresponding `playerId`.
   Records also contain `tournamentId` and `tournamentName` so the website can
   link each occurrence to its tournament. Repeated performances in one
@@ -177,6 +201,7 @@ Request one resource per call. `version=2` and `resource` are required;
 | Request | Response data |
 | --- | --- |
 | `?version=2&resource=players` | `players` |
+| `?version=2&resource=calendar` | `calendarEvents` |
 | `?version=2&resource=rankings` | `rankings`, `rankingStandings` |
 | `?version=2&resource=statistics` | `statistics`, `bestPerformances`, `currentForm` |
 | `?version=2&resource=performance` | `monthlyPerformance`, `monthlyClubPerformance`, `winRateSeries`, `clubWinRateSeries`, `importedMonthlyStatistics`, `currentForm` |
@@ -189,6 +214,11 @@ validates exactly the corresponding Storage object. Tournament pages are
 pre-sliced and persisted separately, so a page request does not download the
 index or any other tournament page. Pages contain at most ten summaries. An
 empty tournament collection is represented by page 1 with an empty list.
+
+The `players` and `calendar` resources are authenticated internal read-only
+data. They must not be exposed through an unauthenticated/public route. Their
+fields are additive within resource schema version 2; consumers should handle
+nullable optional profile data and unknown future `kind` values.
 
 `monthlyPerformance` contains one row per player/month across manually
 maintained performance and imported historical aggregates:

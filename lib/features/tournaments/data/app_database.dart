@@ -16,11 +16,12 @@ import '../../statistics/domain/monthly_player_performance.dart';
 import '../../statistics/domain/performance_snapshot.dart';
 import '../../statistics/domain/player_monthly_performance.dart';
 import '../application/result_entry_performance_trace.dart';
+import '../../calendar/domain/calendar_event.dart';
 
 class LocalAppDatabase {
   LocalAppDatabase({Directory? baseDirectory}) : _baseDirectory = baseDirectory;
 
-  static const schemaVersion = 18;
+  static const schemaVersion = 19;
 
   final Directory? _baseDirectory;
 
@@ -52,6 +53,61 @@ class LocalAppDatabase {
       }
     });
   }
+
+  Future<List<CalendarEvent>> loadCalendarEvents() =>
+      StorageAccess.run(() async {
+        final database = await _openDatabase();
+        try {
+          return [
+            for (final row in database.select(
+              'SELECT id, title, event_date, recurrence, description '
+              'FROM calendar_events ORDER BY event_date, title COLLATE NOCASE',
+            ))
+              CalendarEvent.fromRow(row),
+          ];
+        } finally {
+          database.close();
+        }
+      });
+
+  Future<void> saveCalendarEvent(
+    CalendarEvent event,
+  ) => StorageAccess.run(() async {
+    final title = event.title.trim();
+    if (title.isEmpty) throw ArgumentError.value(event.title, 'title');
+    final database = await _openDatabase();
+    try {
+      database.execute(
+        '''INSERT INTO calendar_events(id, title, event_date, recurrence, description)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 title = excluded.title,
+                 event_date = excluded.event_date,
+                 recurrence = excluded.recurrence,
+                 description = excluded.description''',
+        [
+          event.id,
+          title,
+          _calendarDate(event.date),
+          event.recurrence.name,
+          event.description.trim(),
+        ],
+      );
+      StorageAccess.markLocalDataChanged();
+    } finally {
+      database.close();
+    }
+  });
+
+  Future<void> deleteCalendarEvent(String id) => StorageAccess.run(() async {
+    final database = await _openDatabase();
+    try {
+      database.execute('DELETE FROM calendar_events WHERE id = ?', [id]);
+      StorageAccess.markLocalDataChanged();
+    } finally {
+      database.close();
+    }
+  });
 
   Future<List<MonthlyPlayerPerformance>> loadMonthlyPlayerPerformances(
     Set<String> playerProfileIds, {
@@ -493,8 +549,7 @@ class LocalAppDatabase {
   /// Entfernt einen kumulierten Scolia-Messpunkt und berechnet alle
   /// abhängigen Monatswerte des Spielers neu. Manuelle und importierte Monate
   /// bleiben unberührt.
-  Future<List<DerivedPerformanceMonth>>
-  deletePerformanceSnapshotAndRebuild({
+  Future<List<DerivedPerformanceMonth>> deletePerformanceSnapshotAndRebuild({
     required String playerId,
     required int year,
     required int month,
@@ -511,11 +566,7 @@ class LocalAppDatabase {
         final derivation = derivePerformanceMonths(
           _loadPerformanceSnapshots(database, playerId),
         );
-        _rebuildDerivedPerformanceMonths(
-          database,
-          playerId,
-          derivation.months,
-        );
+        _rebuildDerivedPerformanceMonths(database, playerId, derivation.months);
         database.execute('COMMIT');
         StorageAccess.markLocalDataChanged();
         return derivation.months;
@@ -1092,7 +1143,9 @@ class LocalAppDatabase {
     database.execute('PRAGMA foreign_keys = OFF');
     database.execute('BEGIN');
     try {
-      if (currentVersion == 17) {
+      if (currentVersion == 18) {
+        // Calendar events are an additive table created below.
+      } else if (currentVersion == 17) {
         // Nur die kumulierten Scolia-Messpunkte und die Quellspalte ergänzen;
         // vorhandene Monatswerte bleiben unverändert.
       } else if (currentVersion == 16) {
@@ -1204,6 +1257,7 @@ class LocalAppDatabase {
       }
       _createPerformanceSnapshotTable(database);
       _createActiveTournamentCopiesTable(database);
+      _createCalendarEventsTable(database);
       database.execute('PRAGMA user_version = $schemaVersion');
       database.execute('COMMIT');
     } catch (_) {
@@ -1265,7 +1319,32 @@ class LocalAppDatabase {
     _createMonthlyPlayerStatisticsTable(database);
     _createPerformanceSnapshotTable(database);
     _createActiveTournamentCopiesTable(database);
+    _createCalendarEventsTable(database);
   }
+
+  void _createCalendarEventsTable(Database database) {
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS calendar_events (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+        event_date TEXT NOT NULL CHECK (
+          length(event_date) = 10 AND
+          substr(event_date, 1, 4) GLOB '[0-9][0-9][0-9][0-9]' AND
+          substr(event_date, 6, 2) GLOB '[0-9][0-9]' AND
+          substr(event_date, 9, 2) GLOB '[0-9][0-9]'
+        ),
+        recurrence TEXT NOT NULL CHECK (recurrence IN ('none', 'yearly')),
+        description TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_calendar_events_date
+        ON calendar_events(event_date);
+    ''');
+  }
+
+  String _calendarDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
 
   void _createActiveTournamentCopiesTable(Database database) {
     database.execute('''

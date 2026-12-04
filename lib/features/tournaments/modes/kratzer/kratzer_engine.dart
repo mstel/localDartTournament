@@ -24,8 +24,74 @@ class KratzerDurationEstimate {
   final int minutes;
 }
 
+class KratzerProgressEstimate {
+  const KratzerProgressEstimate({
+    required this.completedGames,
+    required this.minimumTotalGames,
+    required this.maximumTotalGames,
+  });
+
+  final int completedGames;
+  final int minimumTotalGames;
+  final int maximumTotalGames;
+}
+
 class KratzerEngine {
   const KratzerEngine();
+
+  KratzerProgressEstimate estimateProgress({
+    required KnockoutTournamentRunStage stage,
+    required int boards,
+    List<TournamentPlayer>? fallbackParticipants,
+  }) {
+    final participants = stage.participants.isNotEmpty
+        ? stage.participants
+        : fallbackParticipants ?? const <TournamentPlayer>[];
+    final completedGames = stage.matches
+        .where((match) => match.hasResult)
+        .length;
+    final remainingLives = [
+      for (final player in participants)
+        if (stage.livesRemainingFor(player) > 0)
+          stage.livesRemainingFor(player),
+    ];
+    final minimumRemainingGames = remainingLives.length <= 1
+        ? 0
+        : remainingLives.fold<int>(0, (sum, lives) => sum + lives) -
+              remainingLives.reduce(
+                (left, right) => left > right ? left : right,
+              );
+    final minimumTotalGames = completedGames + minimumRemainingGames;
+    final projectedGames = estimatedGameCount(
+      playerCount: participants.length,
+      lives: stage.eliminationLossLimit,
+      boards: boards,
+      playersPerBoard: stage.kratzerPlayersPerBoard,
+      preferSameScratchCount: stage.kratzerPreferSameScratchCount,
+      playUntilElimination: stage.kratzerPlayUntilElimination,
+    );
+    final startingScratches = participants.fold<int>(
+      0,
+      (sum, player) => sum + player.kratzerStartingScratches,
+    );
+    final bonusLives = participants.fold<int>(
+      0,
+      (sum, player) => sum + stage.bonusLivesFor(player),
+    );
+    final adjustedProjection = projectedGames - startingScratches + bonusLives;
+    final maximumTotalGames = remainingLives.length <= 1
+        ? completedGames
+        : [
+            minimumTotalGames,
+            adjustedProjection,
+          ].reduce((left, right) => left > right ? left : right);
+
+    return KratzerProgressEstimate(
+      completedGames: completedGames,
+      minimumTotalGames: minimumTotalGames,
+      maximumTotalGames: maximumTotalGames,
+    );
+  }
 
   List<KratzerRoundAssignment> assignRound({
     required List<TournamentPlayer> players,

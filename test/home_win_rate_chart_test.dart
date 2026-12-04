@@ -1,7 +1,9 @@
 import 'package:dart_tournament_manager/features/home/application/home_overview_service.dart';
 import 'package:dart_tournament_manager/features/home/presentation/widgets/home_activity_panel.dart';
+import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_elo_calculator.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,12 @@ class _ChartFakeSource implements HomeOverviewDataSource {
 
   @override
   Future<List<LocalRanking>> loadRankings() async => const [];
+
+  @override
+  Future<List<PlayerProfile>> loadPlayerProfiles() async => const [];
+
+  @override
+  Future<List<CalendarEvent>> loadCalendarEvents() async => const [];
 
   @override
   Future<LocalEloSnapshot?> loadEloSnapshot(

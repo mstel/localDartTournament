@@ -120,7 +120,11 @@ class _HomeActivityPanelState extends State<HomeActivityPanel> {
         final carouselCards = !_dashboardEnabled
             ? const <HomeOverviewCard>[]
             : overview.cards.where((card) => card != latest).toList();
-        if (carouselCards.isEmpty && active == null && latest == null) {
+        if (carouselCards.isEmpty &&
+            active == null &&
+            latest == null &&
+            overview.birthdayGreetings.isEmpty &&
+            overview.upcomingEvent == null) {
           return const SizedBox.shrink();
         }
         if (carouselCards.length > 1) {
@@ -146,6 +150,62 @@ class _HomeActivityPanelState extends State<HomeActivityPanel> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (overview.upcomingEvent != null) ...[
+              _PanelCard(
+                borderColor: appAccentColor(context),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.event_available_outlined,
+                      color: appAccentColor(context),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        overview.upcomingEvent!,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (overview.birthdayGreetings.isNotEmpty ||
+                  active != null ||
+                  latest != null ||
+                  carousel != null)
+                const SizedBox(height: 12),
+            ],
+            if (overview.birthdayGreetings.isNotEmpty) ...[
+              _PanelCard(
+                borderColor: appAccentColor(context),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.cake_outlined, color: appAccentColor(context)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final greeting in overview.birthdayGreetings)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                greeting,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (active != null || latest != null || carousel != null)
+                const SizedBox(height: 12),
+            ],
             if (active != null) _activeCard(context, active),
             if (active == null && latest != null)
               _rotatingCard(context, latest, -1, 0),

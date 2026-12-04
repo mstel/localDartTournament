@@ -17,6 +17,7 @@ class GroupRunSection extends StatefulWidget {
     required this.onEditResult,
     required this.canEditResults,
     this.orderedMatches,
+    this.maxLegsPerMatch,
   });
 
   final TournamentGroup group;
@@ -27,6 +28,7 @@ class GroupRunSection extends StatefulWidget {
   final void Function(GroupMatch match) onEditResult;
   final bool canEditResults;
   final List<GroupMatch>? orderedMatches;
+  final int? maxLegsPerMatch;
 
   @override
   State<GroupRunSection> createState() => _GroupRunSectionState();
@@ -56,6 +58,7 @@ class _GroupRunSectionState extends State<GroupRunSection> {
                 groupNumber: widget.groupNumber,
                 qualificationPlan: widget.qualificationPlan,
                 tieBreakers: widget.tieBreakers,
+                maxLegsPerMatch: widget.maxLegsPerMatch,
               ),
               onEditResult: widget.onEditResult,
               canEditResults: widget.canEditResults,
@@ -86,6 +89,7 @@ class _GroupRunSectionState extends State<GroupRunSection> {
                 groupNumber: widget.groupNumber,
                 qualificationPlan: widget.qualificationPlan,
                 tieBreakers: widget.tieBreakers,
+                maxLegsPerMatch: widget.maxLegsPerMatch,
               ),
               const SizedBox(height: 16),
               InkWell(

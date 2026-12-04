@@ -2,8 +2,10 @@ import 'package:dart_tournament_manager/features/home/application/home_overview_
 import 'package:dart_tournament_manager/features/rankings/domain/local_elo_calculator.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/home/presentation/widgets/home_activity_panel.dart';
+import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,10 +14,14 @@ class _FakeHomeOverviewSource implements HomeOverviewDataSource {
   _FakeHomeOverviewSource({
     required this.tournaments,
     this.rankings = const [],
+    this.playerProfiles = const [],
+    this.calendarEvents = const [],
   });
 
   final List<CreatedTournament> tournaments;
   final List<LocalRanking> rankings;
+  final List<PlayerProfile> playerProfiles;
+  final List<CalendarEvent> calendarEvents;
   int tournamentLoads = 0;
   int rankingLoads = 0;
   int eloLoads = 0;
@@ -31,6 +37,12 @@ class _FakeHomeOverviewSource implements HomeOverviewDataSource {
     rankingLoads++;
     return rankings;
   }
+
+  @override
+  Future<List<PlayerProfile>> loadPlayerProfiles() async => playerProfiles;
+
+  @override
+  Future<List<CalendarEvent>> loadCalendarEvents() async => calendarEvents;
 
   @override
   Future<LocalEloSnapshot?> loadEloSnapshot(
@@ -208,6 +220,7 @@ void main() {
         runStages: const [],
         finishedAt: DateTime(2026, 7, 1, 19),
       );
+
       final source = _FakeHomeOverviewSource(tournaments: [past]);
 
       final snapshot = await HomeOverviewService(source).load();
@@ -222,6 +235,67 @@ void main() {
       );
     },
   );
+
+  test('shows yearless birthdays on their recurring calendar day', () async {
+    PlayerProfile profile({
+      required String id,
+      required String firstName,
+      required String birthdate,
+    }) => PlayerProfile(
+      id: id,
+      firstName: firstName,
+      country: '',
+      city: '',
+      dartsSetupJson: PlayerProfile.encodeMetadata(birthdate: birthdate),
+      createdAt: DateTime.utc(2020),
+      isActive: true,
+    );
+
+    final snapshot = await HomeOverviewService(
+      _FakeHomeOverviewSource(
+        tournaments: const [],
+        playerProfiles: [
+          profile(id: 'andre', firstName: 'Andre', birthdate: '16.01.'),
+          profile(id: 'rita', firstName: 'Rita', birthdate: '16.01.1980'),
+          profile(id: 'later', firstName: 'Später', birthdate: '17.01.2000'),
+          profile(id: 'invalid', firstName: 'Ungültig', birthdate: '31.02.'),
+        ],
+      ),
+      clock: () => DateTime(2026, 1, 16, 12),
+    ).load();
+
+    expect(snapshot.birthdayGreetings, [
+      'Andre hat heute Geburtstag!',
+      'Rita hat heute Geburtstag!',
+    ]);
+  });
+
+  test('home overview selects the next recurring calendar event', () async {
+    final snapshot = await HomeOverviewService(
+      _FakeHomeOverviewSource(
+        tournaments: const [],
+        calendarEvents: [
+          CalendarEvent(
+            id: 'annual',
+            title: 'Freundschaftsspiel vs X',
+            date: DateTime(2020, 2, 2),
+            recurrence: CalendarEventRecurrence.yearly,
+          ),
+          CalendarEvent(
+            id: 'past',
+            title: 'Vergangener Termin',
+            date: DateTime(2025, 12, 1),
+          ),
+        ],
+      ),
+      clock: () => DateTime(2026, 1, 16, 12),
+    ).load();
+
+    expect(
+      snapshot.upcomingEvent,
+      'Nächste Veranstaltung: 02.02. Freundschaftsspiel vs X',
+    );
+  });
 
   test('a 16-player two-group event reports all round-robin matches', () async {
     final players = [
@@ -338,6 +412,44 @@ void main() {
 
     await tester.tap(find.text('Vereinsmeisterschaft'));
     expect(opened, ['active']);
+  });
+
+  testWidgets('home activity panel displays birthday greetings', (
+    tester,
+  ) async {
+    final source = _FakeHomeOverviewSource(
+      tournaments: const [],
+      playerProfiles: [
+        PlayerProfile(
+          id: 'andre',
+          firstName: 'Andre',
+          country: '',
+          city: '',
+          dartsSetupJson: PlayerProfile.encodeMetadata(birthdate: '16.01.'),
+          createdAt: DateTime.utc(2020),
+          isActive: true,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeActivityPanel(
+            service: HomeOverviewService(
+              source,
+              clock: () => DateTime(2026, 1, 16, 12),
+            ),
+            onOpenTournament: (_) {},
+          ),
+        ),
+      ),
+    );
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Andre hat heute Geburtstag!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('rotating cards do not reload the snapshot', (tester) async {
