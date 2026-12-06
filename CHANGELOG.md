@@ -1,4 +1,4 @@
-# 4.3.7+160
+# 4.4.0+160
 
 - **Zeitannahmen**: Die gespeicherten Minuten pro Leg und der
   Board-Leerstand werden jetzt unmittelbar innerhalb von
