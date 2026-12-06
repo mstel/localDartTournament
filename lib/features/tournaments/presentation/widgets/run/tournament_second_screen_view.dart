@@ -598,6 +598,13 @@ class _TournamentSecondScreenViewState
                 match.scratchedPlayer?.profileId,
                 match.scratchedPlayer?.name,
               ],
+              'kratzerLifeChanges': [
+                for (final change in match.kratzerLifeChanges)
+                  [
+                    change.player.profileId ?? change.player.name,
+                    change.amount,
+                  ],
+              ],
               'homeLegs': match.homeLegs,
               'awayLegs': match.awayLegs,
               'homeSets': match.homeSets,
@@ -845,7 +852,7 @@ class _TournamentSecondScreenViewState
   void _showPerformancePopup(String label, String key) {
     _activePerformancePopup = (key: key, label: label);
     _performancePopupTimer?.cancel();
-    _performancePopupTimer = Timer(const Duration(seconds: 3), () {
+    _performancePopupTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       setState(() => _activePerformancePopup = null);
     });
@@ -1589,6 +1596,7 @@ class _TournamentSecondScreenViewState
                       'second-screen-best-performance-popup-${performanceNotice.key}',
                     ),
                     label: performanceNotice.label,
+                    showConfetti: performanceNotice.key != 'tournament-start',
                     onDismiss: () {
                       _performancePopupTimer?.cancel();
                       if (mounted) {
@@ -7452,10 +7460,12 @@ class _BestPerformancePopup extends StatefulWidget {
   const _BestPerformancePopup({
     super.key,
     required this.label,
+    required this.showConfetti,
     required this.onDismiss,
   });
 
   final String label;
+  final bool showConfetti;
   final VoidCallback onDismiss;
 
   @override
@@ -7471,7 +7481,7 @@ class _BestPerformancePopupState extends State<_BestPerformancePopup>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(seconds: 5),
     )..forward();
   }
 
@@ -7514,11 +7524,12 @@ class _BestPerformancePopupState extends State<_BestPerformancePopup>
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _ConfettiPainter(progress: value),
+                    if (widget.showConfetti)
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _ConfettiPainter(progress: value),
+                        ),
                       ),
-                    ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 900),
                       child: Container(
@@ -7544,8 +7555,10 @@ class _BestPerformancePopupState extends State<_BestPerformancePopup>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
-                              Icons.celebration,
+                            Icon(
+                              widget.showConfetti
+                                  ? Icons.celebration
+                                  : Icons.sports_outlined,
                               color: Color(0xFFFFD166),
                               size: 64,
                             ),

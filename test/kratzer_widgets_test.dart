@@ -1,8 +1,64 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/main.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/models/match_result.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/result_entry.dart';
 
 void main() {
+  testWidgets('Kratzer result entry accepts multiple life changes', (
+    tester,
+  ) async {
+    final players = [
+      TournamentPlayer.generated(1),
+      TournamentPlayer.generated(2),
+      TournamentPlayer.generated(3),
+    ];
+    final match = GroupMatch(
+      players: players,
+      scratchEligiblePlayers: players,
+      isKratzer: true,
+      round: 1,
+    );
+    MatchResult? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (context) => KratzerResultDialog(match: match),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 1')),
+      '2',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 2')),
+      '-1',
+    );
+    await tester.tap(find.text('Kratzer speichern'));
+    await tester.pumpAndSettle();
+
+    expect(
+      result!.kratzerLifeChanges
+          .map((change) => (change.player.name, change.amount))
+          .toList(),
+      [(players[0].name, 2), (players[1].name, -1)],
+    );
+  });
+
   testWidgets(
     'creation configures Kratzer board size without draw or bracket controls',
     (tester) async {

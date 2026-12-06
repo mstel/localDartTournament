@@ -48,7 +48,7 @@ class KratzerEngine {
         ? stage.participants
         : fallbackParticipants ?? const <TournamentPlayer>[];
     final completedGames = stage.matches
-        .where((match) => match.hasResult)
+        .where((match) => match.hasResult && match.manualScratchAdjustment == 0)
         .length;
     final remainingLives = [
       for (final player in participants)
@@ -78,7 +78,23 @@ class KratzerEngine {
       0,
       (sum, player) => sum + stage.bonusLivesFor(player),
     );
-    final adjustedProjection = projectedGames - startingScratches + bonusLives;
+    final appliedLifeChanges = stage.matches.fold<int>(0, (total, match) {
+      if (match.manualScratchAdjustment != 0) {
+        return total +
+            match.manualScratchAdjustment * match.scratchEligiblePlayers.length;
+      }
+      if (match.kratzerLifeChanges.isNotEmpty) {
+        return total +
+            match.kratzerLifeChanges.fold<int>(
+              0,
+              (sum, change) => sum + change.amount,
+            ) -
+            1;
+      }
+      return total;
+    });
+    final adjustedProjection =
+        projectedGames - startingScratches - appliedLifeChanges + bonusLives;
     final maximumTotalGames = remainingLives.length <= 1
         ? completedGames
         : [
@@ -135,6 +151,7 @@ class KratzerEngine {
       final gamesPlayed = {for (final player in orderedPlayers) player: 0};
       final pairCounts = <TournamentPlayer, Map<TournamentPlayer, int>>{};
       for (final match in completedMatches) {
+        if (match.manualScratchAdjustment != 0) continue;
         final participants = match.scratchEligiblePlayers
             .where(gamesPlayed.containsKey)
             .toList();
@@ -161,11 +178,11 @@ class KratzerEngine {
         }
       }
       matchPlayers.sort((a, b) {
-        final gamesCompare = gamesPlayed[a]!.compareTo(gamesPlayed[b]!);
-        if (gamesCompare != 0) return gamesCompare;
         final scratchCompare = (scratches[a] ?? 0).compareTo(scratches[b] ?? 0);
-        return scratchCompare != 0
-            ? scratchCompare
+        if (scratchCompare != 0) return scratchCompare;
+        final gamesCompare = gamesPlayed[a]!.compareTo(gamesPlayed[b]!);
+        return gamesCompare != 0
+            ? gamesCompare
             : rotationOrder[a]!.compareTo(rotationOrder[b]!);
       });
       final remaining = matchPlayers.take(playingPlayerCount).toList();
@@ -185,10 +202,18 @@ class KratzerEngine {
         final group = <TournamentPlayer>[remaining.removeAt(0)];
         while (group.length < size) {
           var bestIndex = 0;
-          var bestRepeatCount = 1 << 30;
+          var bestScratchSpread = 1 << 30;
           var bestScratchDistance = 1 << 30;
+          var bestRepeatCount = 1 << 30;
           for (var index = 0; index < remaining.length; index++) {
             final candidate = remaining[index];
+            final levels = [
+              ...group.map((member) => scratches[member] ?? 0),
+              scratches[candidate] ?? 0,
+            ];
+            final scratchSpread =
+                levels.reduce((left, right) => left > right ? left : right) -
+                levels.reduce((left, right) => left < right ? left : right);
             final repeats = group.fold<int>(
               0,
               (total, member) => total + (pairCounts[member]?[candidate] ?? 0),
@@ -200,12 +225,15 @@ class KratzerEngine {
                   ((scratches[member] ?? 0) - (scratches[candidate] ?? 0))
                       .abs(),
             );
-            if (repeats < bestRepeatCount ||
-                (repeats == bestRepeatCount &&
-                    scratchDistance < bestScratchDistance)) {
+            if (scratchSpread < bestScratchSpread ||
+                (scratchSpread == bestScratchSpread &&
+                    (scratchDistance < bestScratchDistance ||
+                        (scratchDistance == bestScratchDistance &&
+                            repeats < bestRepeatCount)))) {
               bestIndex = index;
-              bestRepeatCount = repeats;
+              bestScratchSpread = scratchSpread;
               bestScratchDistance = scratchDistance;
+              bestRepeatCount = repeats;
             }
           }
           final candidate = remaining.removeAt(bestIndex);
@@ -282,13 +310,34 @@ class KratzerEngine {
       for (final player in match.players) {
         scratches.putIfAbsent(player, () => player.kratzerStartingScratches);
       }
-      final scratched = match.scratchedPlayer;
-      if (scratched != null) {
-        scratches.update(
-          scratched,
-          (count) => count + 1,
-          ifAbsent: () => scratched.kratzerStartingScratches + 1,
-        );
+      if (match.kratzerLifeChanges.isNotEmpty) {
+        for (final change in match.kratzerLifeChanges) {
+          scratches.update(
+            change.player,
+            (count) => count + change.amount,
+            ifAbsent: () =>
+                change.player.kratzerStartingScratches + change.amount,
+          );
+        }
+      } else {
+        final scratched = match.scratchedPlayer;
+        if (scratched != null) {
+          scratches.update(
+            scratched,
+            (count) => count + 1,
+            ifAbsent: () => scratched.kratzerStartingScratches + 1,
+          );
+        }
+      }
+      if (match.manualScratchAdjustment != 0) {
+        for (final player in match.scratchEligiblePlayers) {
+          scratches.update(
+            player,
+            (count) => count + match.manualScratchAdjustment,
+            ifAbsent: () =>
+                player.kratzerStartingScratches + match.manualScratchAdjustment,
+          );
+        }
       }
       for (final bonus in match.kratzerBonusLives) {
         scratches.update(
@@ -322,21 +371,50 @@ class KratzerEngine {
     bool preferSameScratchCount = false,
     bool playUntilElimination = false,
   }) {
-    if (playUntilElimination &&
-        previousRound.isNotEmpty &&
-        !wasEliminatedInRound(
-          round: previousRound,
-          activePlayers: activePlayers,
-        )) {
-      return [
-        for (final match in previousRound)
-          KratzerRoundAssignment(
-            players: List.unmodifiable(match.players),
-            scratchEligiblePlayers: List.unmodifiable(
-              match.scratchEligiblePlayers,
+    if (playUntilElimination && previousRound.isNotEmpty) {
+      final active = activePlayers.toSet();
+      final continuing = <KratzerRoundAssignment>[];
+      final continuingPlayers = <TournamentPlayer>{};
+      for (final match in previousRound) {
+        final eligible = match.scratchEligiblePlayers;
+        if (eligible.length >= 2 &&
+            eligible.every(active.contains) &&
+            availableBoards.contains(match.boardNumber ?? 1)) {
+          continuing.add(
+            KratzerRoundAssignment(
+              players: List.unmodifiable(match.players),
+              scratchEligiblePlayers: List.unmodifiable(eligible),
+              boardNumber: match.boardNumber ?? 1,
             ),
-            boardNumber: match.boardNumber ?? 1,
-          ),
+          );
+          continuingPlayers.addAll(eligible);
+        }
+      }
+      final freeBoards = availableBoards
+          .where(
+            (board) => !continuing.any(
+              (assignment) => assignment.boardNumber == board,
+            ),
+          )
+          .toList();
+      final availablePlayers = activePlayers
+          .where((player) => !continuingPlayers.contains(player))
+          .toList();
+      if (continuing.isNotEmpty && availablePlayers.length < 3) {
+        return continuing;
+      }
+      return [
+        ...continuing,
+        ...assignRound(
+          players: availablePlayers,
+          eliminatedFillers: eliminatedPlayers,
+          availableBoards: freeBoards,
+          round: round,
+          playersPerBoard: playersPerBoard,
+          preferSameScratchCount:
+              preferSameScratchCount || playUntilElimination,
+          completedMatches: completedMatches,
+        ),
       ];
     }
 
@@ -406,16 +484,8 @@ class KratzerEngine {
       final previousRoundMatches = completedMatches
           .where((match) => match.round == round)
           .toList();
-      final repeatGroups =
-          playUntilElimination &&
-          previousRoundAssignments.isNotEmpty &&
-          !wasEliminatedInRound(
-            round: previousRoundMatches,
-            activePlayers: active,
-          );
-      final assignments = repeatGroups
-          ? previousRoundAssignments
-          : assignRound(
+      final assignments = previousRoundAssignments.isEmpty
+          ? assignRound(
               players: active,
               eliminatedFillers: players
                   .where((p) => !active.contains(p))
@@ -425,6 +495,19 @@ class KratzerEngine {
               playersPerBoard: playersPerBoard,
               preferSameScratchCount: preferSameScratchCount,
               completedMatches: completedMatches,
+            )
+          : assignNextRound(
+              activePlayers: active,
+              eliminatedPlayers: players
+                  .where((player) => !active.contains(player))
+                  .toList(),
+              availableBoards: availableBoards,
+              round: round + 1,
+              previousRound: previousRoundMatches,
+              completedMatches: completedMatches,
+              playersPerBoard: playersPerBoard,
+              preferSameScratchCount: preferSameScratchCount,
+              playUntilElimination: playUntilElimination,
             );
       if (assignments.isEmpty) break;
       if (round > 0) minutes += boardIdleMinutes;

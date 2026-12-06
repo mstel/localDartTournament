@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
 import 'package:dart_tournament_manager/features/calendar/presentation/calendar_page.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,6 +57,16 @@ class _CalendarDatabase extends LocalAppDatabase {
   Future<void> deleteCalendarEvent(String id) async {
     events.removeWhere((event) => event.id == id);
   }
+}
+
+class _TournamentStorage extends TournamentStorage {
+  _TournamentStorage(this.tournaments)
+    : super(file: File('${Directory.systemTemp.path}\\calendar_test.json'));
+
+  final List<CreatedTournament> tournaments;
+
+  @override
+  Future<List<CreatedTournament>> loadTournaments() async => tournaments;
 }
 
 void main() {
@@ -137,8 +149,7 @@ void main() {
       recurrence: CalendarEventRecurrence.monthly,
     );
 
-    final nextWeekly =
-        weekly.nextOccurrence(DateTime(2026, 6, 4));
+    final nextWeekly = weekly.nextOccurrence(DateTime(2026, 6, 4));
     expect(nextWeekly?.month, 6);
     expect(nextWeekly?.day, 10);
     expect(
@@ -149,8 +160,7 @@ void main() {
           .toList(),
       [3, 10, 17, 24],
     );
-    final nextMonthly =
-        monthly.nextOccurrence(DateTime(2026, 2, 1));
+    final nextMonthly = monthly.nextOccurrence(DateTime(2026, 2, 1));
     expect(nextMonthly?.month, 3);
     expect(nextMonthly?.day, 31);
     expect(
@@ -162,43 +172,114 @@ void main() {
     );
   });
 
-  test('schema 21 migration preserves calendar data and adds recurrence kinds', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'calendar_schema_21_migration_test_',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final database = LocalAppDatabase(baseDirectory: directory);
-    await database.saveCalendarEvent(
-      CalendarEvent(
-        id: 'preserved',
-        title: 'Alte Veranstaltung',
-        date: DateTime(2026, 2, 4),
-        recurrence: CalendarEventRecurrence.yearly,
-      ),
-    );
-    await database.withDatabase((connection) async {
-      connection.execute('PRAGMA user_version = 21');
-    });
-
-    final original = (await database.loadCalendarEvents()).single;
-    await database.saveCalendarEvent(
-      CalendarEvent(
-        id: 'weekly',
-        title: 'Training',
-        date: DateTime(2026, 6, 3),
+  test(
+    'recurring event exclusions persist and skip the removed date',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'calendar_occurrence_exclusion_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final database = LocalAppDatabase(baseDirectory: directory);
+      final training = CalendarEvent(
+        id: 'training',
+        title: 'Dart Training',
+        date: DateTime(2026, 12, 2),
         recurrence: CalendarEventRecurrence.weekly,
-      ),
-    );
+        excludedDates: [DateTime(2026, 12, 9)],
+      );
 
-    expect(original.title, 'Alte Veranstaltung');
-    expect(original.recurrence, CalendarEventRecurrence.yearly);
-    expect(
-      (await database.loadCalendarEvents())
-          .singleWhere((event) => event.id == 'weekly')
-          .recurrence,
-      CalendarEventRecurrence.weekly,
-    );
-  });
+      await database.saveCalendarEvent(training);
+      final saved = (await database.loadCalendarEvents()).single;
+
+      expect(saved.excludedDates, [DateTime(2026, 12, 9)]);
+      expect(
+        saved
+            .occurrencesInYear(2026)
+            .where((date) => date.month == 12)
+            .map((date) => date.day),
+        [2, 16, 23, 30],
+      );
+    },
+  );
+
+  test(
+    'schema 21 migration preserves calendar data and adds recurrence kinds',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'calendar_schema_21_migration_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final database = LocalAppDatabase(baseDirectory: directory);
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'preserved',
+          title: 'Alte Veranstaltung',
+          date: DateTime(2026, 2, 4),
+          recurrence: CalendarEventRecurrence.yearly,
+        ),
+      );
+      await database.withDatabase((connection) async {
+        connection.execute('PRAGMA user_version = 21');
+      });
+
+      final original = (await database.loadCalendarEvents()).single;
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'weekly',
+          title: 'Training',
+          date: DateTime(2026, 6, 3),
+          recurrence: CalendarEventRecurrence.weekly,
+        ),
+      );
+
+      expect(original.title, 'Alte Veranstaltung');
+      expect(original.recurrence, CalendarEventRecurrence.yearly);
+      expect(
+        (await database.loadCalendarEvents())
+            .singleWhere((event) => event.id == 'weekly')
+            .recurrence,
+        CalendarEventRecurrence.weekly,
+      );
+    },
+  );
+
+  test(
+    'schema 22 migration adds exceptions without dropping stored data',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'calendar_schema_22_migration_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final database = LocalAppDatabase(baseDirectory: directory);
+      await database.createPlayerProfile(
+        id: 'preserved-player',
+        firstName: 'Ada',
+      );
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'preserved-event',
+          title: 'Training',
+          date: DateTime(2026, 12, 2),
+          recurrence: CalendarEventRecurrence.weekly,
+        ),
+      );
+      await database.withDatabase((connection) async {
+        connection.execute(
+          'ALTER TABLE calendar_events DROP COLUMN excluded_dates',
+        );
+        connection.execute('PRAGMA user_version = 22');
+      });
+
+      final events = await database.loadCalendarEvents();
+
+      expect(events.single.title, 'Training');
+      expect(events.single.excludedDates, isEmpty);
+      expect(
+        (await database.loadPlayerProfiles()).map((profile) => profile.id),
+        ['preserved-player'],
+      );
+    },
+  );
 
   test('calendar reminder and type settings round-trip', () async {
     final directory = await Directory.systemTemp.createTemp(
@@ -301,7 +382,12 @@ void main() {
     final database = _CalendarDatabase();
 
     await tester.pumpWidget(
-      MaterialApp(home: CalendarPage(database: database)),
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+        ),
+      ),
     );
     await tester.tap(find.text('Termin hinzufügen'));
     await _pumpDialogTransition(tester);
@@ -326,11 +412,199 @@ void main() {
 
     await _pumpUntilVisible(tester, find.text('Jahresfeier'));
     expect(database.events.single.title, 'Jahresfeier');
-    expect(
-      database.events.single.recurrence,
-      CalendarEventRecurrence.yearly,
-    );
+    expect(database.events.single.recurrence, CalendarEventRecurrence.yearly);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('new calendar event defaults to the selected date', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final database = _CalendarDatabase();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+          initialSelectedDate: DateTime(2026, 12, 17),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Termin hinzufügen'));
+    await _pumpDialogTransition(tester);
+
+    expect(find.text('17.12.2026'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('calendar-event-title')),
+      'Sondertermin',
+    );
+    await tester.pump();
+    final saveButton = find.widgetWithText(FilledButton, 'Speichern');
+    await tester.ensureVisible(saveButton);
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    await tester.tap(find.text('Speichern'));
+    await _pumpDialogTransition(tester);
+
+    expect(database.events.single.date, DateTime(2026, 12, 17));
+  });
+
+  testWidgets(
+    'monthly list collapses weekly training and replaces a tournament day',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final database = _CalendarDatabase()
+        ..events.add(
+          CalendarEvent(
+            id: 'weekly-training',
+            title: 'Dart Training',
+            date: DateTime(2026, 12, 2),
+            recurrence: CalendarEventRecurrence.weekly,
+          ),
+        );
+      final tournamentDate = DateTime(2026, 12, 9);
+      final tournament = CreatedTournament(
+        id: 'training-day-tournament',
+        name: 'Trainings-Spieltag 26',
+        players: const [],
+        stages: const [],
+        runStages: const [],
+        tournamentDate: tournamentDate,
+        startedAt: tournamentDate,
+        finishedAt: tournamentDate.add(const Duration(hours: 3)),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CalendarPage(
+            database: database,
+            tournamentStorage: _TournamentStorage([tournament]),
+            initialSelectedDate: DateTime(2026, 12, 2),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('calendar-day-event-weekly-training')),
+        findsNWidgets(4),
+      );
+      expect(
+        find.byKey(
+          const ValueKey(
+            'calendar-list-event-tournament:training-day-tournament',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('calendar-list-event-weekly-training')),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Termin löschen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('deleting one recurring occurrence preserves its series', (
+    tester,
+  ) async {
+    final database = _CalendarDatabase()
+      ..events.add(
+        CalendarEvent(
+          id: 'weekly-training',
+          title: 'Dart Training',
+          date: DateTime(2026, 12, 2),
+          recurrence: CalendarEventRecurrence.weekly,
+        ),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+          initialSelectedDate: DateTime(2026, 12, 2),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('calendar-day-event-weekly-training')).first,
+    );
+    await _pumpDialogTransition(tester);
+    await tester.tap(find.text('Diesen Termin löschen'));
+    await _pumpDialogTransition(tester);
+
+    expect(database.events.single.excludedDates, [DateTime(2026, 12, 2)]);
+    expect(
+      database.events.single
+          .occurrencesInYear(2026)
+          .where((date) => date.month == 12)
+          .map((date) => date.day),
+      [9, 16, 23, 30],
+    );
+  });
+
+  testWidgets('series delete is confirmed and removes all recurrences', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final database = _CalendarDatabase()
+      ..events.add(
+        CalendarEvent(
+          id: 'weekly-training',
+          title: 'Dart Training',
+          date: DateTime(2026, 12, 2),
+          recurrence: CalendarEventRecurrence.weekly,
+        ),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+          initialSelectedDate: DateTime(2026, 12, 2),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('calendar-list-event-weekly-training')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byTooltip('Termin löschen'));
+    await tester.tap(find.byTooltip('Termin löschen'));
+    await _pumpDialogTransition(tester);
+
+    expect(find.text('Terminreihe löschen?'), findsOneWidget);
+    expect(
+      find.textContaining('alle zugehörigen Wiederholungstermine'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Abbrechen'));
+    await _pumpDialogTransition(tester);
+    expect(database.events, hasLength(1));
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('calendar-list-event-weekly-training')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byTooltip('Termin löschen'));
+    await tester.tap(find.byTooltip('Termin löschen'));
+    await _pumpDialogTransition(tester);
+    await tester.tap(find.text('Löschen'));
+    await _pumpDialogTransition(tester);
+    expect(database.events, isEmpty);
   });
 
   testWidgets(
@@ -343,7 +617,12 @@ void main() {
       final database = _CalendarDatabase();
 
       await tester.pumpWidget(
-        MaterialApp(home: CalendarPage(database: database)),
+        MaterialApp(
+          home: CalendarPage(
+            database: database,
+            tournamentStorage: _TournamentStorage(const []),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -389,7 +668,12 @@ void main() {
       ..events.addAll([currentMonthEvent, nextMonthEvent]);
 
     await tester.pumpWidget(
-      MaterialApp(home: CalendarPage(database: database)),
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Aktueller Monat'), findsWidgets);
@@ -422,7 +706,12 @@ void main() {
       );
 
     await tester.pumpWidget(
-      MaterialApp(home: CalendarPage(database: database)),
+      MaterialApp(
+        home: CalendarPage(
+          database: database,
+          tournamentStorage: _TournamentStorage(const []),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final birthdayEvent = find.byKey(

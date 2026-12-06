@@ -11,6 +11,7 @@ class MatchResult {
     this.bestPerformances = const [],
     this.scratchedPlayer,
     this.kratzerBonusLives = const [],
+    this.kratzerLifeChanges = const [],
   });
 
   const MatchResult.annulled()
@@ -21,7 +22,8 @@ class MatchResult {
       isAnnulled = true,
       bestPerformances = const [],
       scratchedPlayer = null,
-      kratzerBonusLives = const [];
+      kratzerBonusLives = const [],
+      kratzerLifeChanges = const [];
 
   const MatchResult.cleared()
     : homeLegs = null,
@@ -31,11 +33,13 @@ class MatchResult {
       isAnnulled = false,
       bestPerformances = const [],
       scratchedPlayer = null,
-      kratzerBonusLives = const [];
+      kratzerBonusLives = const [],
+      kratzerLifeChanges = const [];
 
   const MatchResult.kratzer(
     this.scratchedPlayer, {
     this.kratzerBonusLives = const [],
+    this.kratzerLifeChanges = const [],
   }) : homeLegs = null,
        awayLegs = null,
        homeSets = null,
@@ -51,4 +55,5 @@ class MatchResult {
   final List<BestPerformance> bestPerformances;
   final TournamentPlayer? scratchedPlayer;
   final List<KratzerBonusLife> kratzerBonusLives;
+  final List<KratzerLifeChange> kratzerLifeChanges;
 }

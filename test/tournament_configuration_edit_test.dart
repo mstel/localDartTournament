@@ -204,7 +204,7 @@ void main() {
     await tester.tap(directorSwitch);
     await tester.pumpAndSettle();
 
-    final playOrderDropdown = labeledDropdown('Spielplanmodus');
+    final playOrderDropdown = labeledDropdown('Reihenfolge der Partien');
     await tester.scrollUntilVisible(
       playOrderDropdown,
       300,
@@ -303,7 +303,7 @@ void main() {
     await tester.tap(settings);
     await tester.pumpAndSettle();
 
-    expect(labeledDropdown('Spielplanmodus'), findsOneWidget);
+    expect(labeledDropdown('Reihenfolge der Partien'), findsOneWidget);
     expect(labeledDropdown('Board Zuweisung'), findsNothing);
     expect(find.text('Fixierte Vorschau'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -100,37 +100,40 @@ class RecentMatchResultLogEntry extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      if (match.isKratzer)
-                        TextSpan(
-                          text: match.participantLabel,
-                          style: TextStyle(
-                            color: palette.text,
-                            fontWeight: FontWeight.w600,
+                child: Tooltip(
+                  message: match.participantLabel,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (match.isKratzer)
+                          TextSpan(
+                            text: match.participantLabel,
+                            style: TextStyle(
+                              color: palette.text,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else ...[
+                          if (awayIsWinner) awayTextSpan else homeTextSpan,
+                          TextSpan(
+                            text: homeIsWinner || awayIsWinner
+                                ? ' besiegte '
+                                : ' spielte gegen ',
+                            style: TextStyle(color: palette.text),
                           ),
-                        )
-                      else ...[
-                        if (awayIsWinner) awayTextSpan else homeTextSpan,
-                        TextSpan(
-                          text: homeIsWinner || awayIsWinner
-                              ? ' besiegte '
-                              : ' spielte gegen ',
-                          style: TextStyle(color: palette.text),
-                        ),
-                        if (awayIsWinner) homeTextSpan else awayTextSpan,
+                          if (awayIsWinner) homeTextSpan else awayTextSpan,
+                        ],
+                        if (showBoardNumber && match.boardNumber != null)
+                          TextSpan(
+                            text:
+                                ' an ${tournament.boardDisplayName(match.boardNumber!)}',
+                            style: TextStyle(color: palette.mutedText),
+                          ),
                       ],
-                      if (showBoardNumber && match.boardNumber != null)
-                        TextSpan(
-                          text:
-                              ' an ${tournament.boardDisplayName(match.boardNumber!)}',
-                          style: TextStyle(color: palette.mutedText),
-                        ),
-                    ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 8),
@@ -150,9 +153,7 @@ class RecentMatchResultLogEntry extends StatelessWidget {
                     match.isAnnulled
                         ? 'annulliert'
                         : match.isKratzer
-                        ? match.scratchedPlayer == null
-                              ? 'Kratzer offen'
-                              : 'Kratzer: ${match.scratchedPlayer!.name}'
+                        ? match.scoreLabel
                         : winnerFirstScore(match),
                     style: TextStyle(
                       color: match.isKratzer

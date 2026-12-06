@@ -44,6 +44,273 @@ void main() {
     expect(assignments.single.players, hasLength(5));
   });
 
+  test(
+    'same-life pairing avoids mixing opposite life counts when possible',
+    () {
+      const engine = KratzerEngine();
+      final players = [for (var index = 1; index <= 6; index++) player(index)];
+      final history = [
+        for (final player in [...players.skip(2).take(2), ...players.skip(4)])
+          GroupMatch(
+            isKratzer: true,
+            players: [player],
+            scratchEligiblePlayers: [player],
+            scratchedPlayer: player,
+            round: 1,
+          ),
+        for (final player in players.skip(4))
+          GroupMatch(
+            isKratzer: true,
+            players: [player],
+            scratchEligiblePlayers: [player],
+            scratchedPlayer: player,
+            round: 2,
+          ),
+      ];
+
+      final assignments = engine.assignRound(
+        players: players,
+        availableBoards: [1, 2],
+        round: 3,
+        playersPerBoard: 3,
+        preferSameScratchCount: true,
+        completedMatches: history,
+      );
+      final scratches = engine.scratchCounts(history);
+
+      expect(assignments, hasLength(2));
+      for (final assignment in assignments) {
+        final levels = assignment.players
+            .map((player) => scratches[player] ?? 0)
+            .toList();
+        expect(
+          levels.reduce((a, b) => a > b ? a : b) -
+              levels.reduce((a, b) => a < b ? a : b),
+          lessThan(2),
+        );
+      }
+    },
+  );
+
+  test(
+    'play-until-elimination keeps unaffected groups and lets others wait',
+    () {
+      const engine = KratzerEngine();
+      final players = [for (var index = 1; index <= 6; index++) player(index)];
+      final previousRound = [
+        GroupMatch(
+          isKratzer: true,
+          players: players.take(3).toList(),
+          scratchEligiblePlayers: players.take(3).toList(),
+          scratchedPlayer: players.first,
+          round: 1,
+          boardNumber: 1,
+        ),
+        GroupMatch(
+          isKratzer: true,
+          players: players.skip(3).toList(),
+          scratchEligiblePlayers: players.skip(3).toList(),
+          round: 1,
+          boardNumber: 2,
+        ),
+      ];
+
+      final assignments = engine.assignNextRound(
+        activePlayers: players.skip(1).toList(),
+        eliminatedPlayers: [players.first],
+        availableBoards: [1, 2],
+        round: 2,
+        previousRound: previousRound,
+        completedMatches: previousRound,
+        playersPerBoard: 3,
+        playUntilElimination: true,
+      );
+
+      expect(assignments, hasLength(1));
+      expect(assignments.single.boardNumber, 2);
+      expect(assignments.single.players, players.skip(3));
+    },
+  );
+
+  test('two survivors from different groups are paired when all are free', () {
+    const engine = KratzerEngine();
+    final players = [for (var index = 1; index <= 6; index++) player(index)];
+    final active = [players.first, players[3]];
+    final previousRound = [
+      GroupMatch(
+        isKratzer: true,
+        players: players.take(3).toList(),
+        scratchEligiblePlayers: players.take(3).toList(),
+        round: 1,
+        boardNumber: 1,
+      ),
+      GroupMatch(
+        isKratzer: true,
+        players: players.skip(3).toList(),
+        scratchEligiblePlayers: players.skip(3).toList(),
+        round: 1,
+        boardNumber: 2,
+      ),
+    ];
+
+    final assignments = engine.assignNextRound(
+      activePlayers: active,
+      eliminatedPlayers: players
+          .where((candidate) => !active.contains(candidate))
+          .toList(),
+      availableBoards: [1, 2, 3, 4],
+      round: 2,
+      previousRound: previousRound,
+      completedMatches: previousRound,
+      playersPerBoard: 4,
+      playUntilElimination: true,
+    );
+
+    expect(assignments, hasLength(1));
+    expect(assignments.single.scratchEligiblePlayers, active);
+    expect(assignments.single.players, hasLength(3));
+    expect(
+      assignments.single.players.any(
+        (candidate) => !active.contains(candidate),
+      ),
+      isTrue,
+      reason: 'One eliminated player can fill the three-player minimum.',
+    );
+  });
+
+  test(
+    '12–16 player Kratzer tournaments finish in every automatic pairing mode',
+    () {
+      const engine = KratzerEngine();
+      for (final playerCount in [12, 13, 14, 15, 16]) {
+        for (final lives in [2, 3]) {
+          for (final playersPerBoard in [null, 3, 4, 5, 6]) {
+            for (final pairingMode in [
+              (preferSame: false, playUntilElimination: false),
+              (preferSame: true, playUntilElimination: false),
+              (preferSame: false, playUntilElimination: true),
+              (preferSame: true, playUntilElimination: true),
+            ]) {
+              final players = [
+                for (var index = 1; index <= playerCount; index++)
+                  player(index),
+              ];
+              final completed = <GroupMatch>[];
+              var active = List<TournamentPlayer>.of(players);
+              var previousRound = <GroupMatch>[];
+              var round = 0;
+
+              while (active.length > 1 && round < playerCount * lives * 4) {
+                final eliminated = players
+                    .where((candidate) => !active.contains(candidate))
+                    .toList();
+                final assignments = round == 0
+                    ? engine.assignRound(
+                        players: active,
+                        eliminatedFillers: eliminated,
+                        availableBoards: [1, 2, 3, 4],
+                        round: 1,
+                        playersPerBoard: playersPerBoard,
+                        preferSameScratchCount: pairingMode.preferSame,
+                        completedMatches: completed,
+                      )
+                    : engine.assignNextRound(
+                        activePlayers: active,
+                        eliminatedPlayers: eliminated,
+                        availableBoards: [1, 2, 3, 4],
+                        round: round + 1,
+                        previousRound: previousRound,
+                        completedMatches: completed,
+                        playersPerBoard: playersPerBoard,
+                        preferSameScratchCount: pairingMode.preferSame,
+                        playUntilElimination: pairingMode.playUntilElimination,
+                      );
+
+                expect(
+                  assignments,
+                  isNotEmpty,
+                  reason:
+                      '$playerCount players, $lives lives, '
+                      '$playersPerBoard per board, $pairingMode, round $round',
+                );
+                final assignedPlayers = <TournamentPlayer>{};
+                final scratches = engine.scratchCounts(completed);
+                final nextMatches = <GroupMatch>[];
+                for (final assignment in assignments) {
+                  expect(assignment.players.length, inInclusiveRange(3, 6));
+                  expect(assignment.scratchEligiblePlayers, isNotEmpty);
+                  expect(
+                    assignment.scratchEligiblePlayers.every(active.contains),
+                    isTrue,
+                    reason: 'Eliminated participants must not be eligible.',
+                  );
+                  expect(
+                    assignment.scratchEligiblePlayers.every(
+                      assignedPlayers.add,
+                    ),
+                    isTrue,
+                    reason: 'A participant cannot be assigned twice per round.',
+                  );
+                  final eligible = assignment.scratchEligiblePlayers;
+                  final scratched = eligible.reduce(
+                    (left, right) =>
+                        (scratches[left] ?? 0) >= (scratches[right] ?? 0)
+                        ? left
+                        : right,
+                  );
+                  nextMatches.add(
+                    GroupMatch(
+                      players: assignment.players,
+                      scratchEligiblePlayers: eligible,
+                      isKratzer: true,
+                      scratchedPlayer: scratched,
+                      round: round + 1,
+                      boardNumber: assignment.boardNumber,
+                      finishedAt: DateTime.utc(2026, 1, 1, 0, round),
+                    ),
+                  );
+                }
+                previousRound = nextMatches;
+                completed.addAll(nextMatches);
+                active = engine.activePlayers(
+                  players: players,
+                  completedMatches: completed,
+                  lives: lives,
+                );
+                round++;
+              }
+
+              expect(
+                active,
+                hasLength(1),
+                reason:
+                    '$playerCount players, $lives lives, '
+                    '$playersPerBoard per board, $pairingMode did not finish.',
+              );
+              expect(completed.every((match) => match.isResolved), isTrue);
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'a 16-player four-board Kratzer estimate uses one leg per encounter',
+    () {
+      final estimate = const KratzerEngine().estimateDuration(
+        playerCount: 16,
+        lives: 3,
+        boards: 4,
+        playersPerBoard: 4,
+        baseMatchMinutes: 3.5,
+      );
+
+      expect(estimate.games, greaterThan(0));
+      expect(estimate.minutes, lessThan(180));
+    },
+  );
+
   test('fixed player counts use that many active players per board', () {
     const engine = KratzerEngine();
     final players = [for (var index = 1; index <= 15; index++) player(index)];
@@ -454,6 +721,42 @@ void main() {
     expect(matches.first.loser, players.first);
   });
 
+  test('multiple life changes support extra scratches and life refunds', () {
+    final players = [player(1), player(2), player(3)];
+    final match = GroupMatch(
+      isKratzer: true,
+      players: players,
+      scratchEligiblePlayers: players,
+      kratzerLifeChanges: [
+        KratzerLifeChange(player: players[0], amount: 2),
+        KratzerLifeChange(player: players[1], amount: -1),
+      ],
+      round: 1,
+    );
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      rounds: [
+        [match],
+      ],
+      eliminationLossLimit: 3,
+      isKratzer: true,
+      participants: players,
+    );
+
+    expect(stage.scratchesFor(players[0]), 2);
+    expect(stage.livesRemainingFor(players[0]), 1);
+    expect(stage.scratchesFor(players[1]), -1);
+    expect(stage.livesRemainingFor(players[1]), 4);
+    expect(
+      const KratzerEngine().activePlayers(
+        players: players,
+        completedMatches: stage.matches,
+        lives: stage.eliminationLossLimit,
+      ),
+      players,
+    );
+  });
+
   test('unused boards do not increase the Kratzer duration estimate', () {
     const engine = KratzerEngine();
     final oneBoard = engine.estimateDuration(
@@ -634,8 +937,19 @@ void main() {
         players: players,
         scratchEligiblePlayers: players,
         scratchedPlayer: players.first,
+        kratzerLifeChanges: [
+          KratzerLifeChange(player: players.first, amount: 2),
+          KratzerLifeChange(player: players[1], amount: -1),
+        ],
         round: 1,
         boardNumber: 2,
+      );
+      final administration = GroupMatch(
+        isKratzer: true,
+        players: [players.last],
+        scratchEligiblePlayers: [players.last],
+        manualScratchAdjustment: 1,
+        round: 1,
       );
       final tournament = CreatedTournament(
         name: 'Kratzer',
@@ -666,6 +980,7 @@ void main() {
             kratzerBonusLifeFor180: true,
             kratzerBonusLifeForHighFinish: true,
             participants: players,
+            administrativeMatches: [administration],
           ),
         ],
         countsForRanking: true,
@@ -675,7 +990,7 @@ void main() {
       final restored = CreatedTournament.fromJson(tournament.toJson());
       final restoredStage =
           restored.runStages.single as KnockoutTournamentRunStage;
-      final restoredMatch = restoredStage.matches.single;
+      final restoredMatch = restoredStage.rounds.single.single;
       expect(restored.isKratzerTournament, isTrue);
       expect(restored.countsForRanking, isFalse);
       expect(restoredStage.isKratzer, isTrue);
@@ -691,10 +1006,21 @@ void main() {
       expect(restoredStage.kratzerBonusLifeForHighFinish, isTrue);
       expect(restoredStage.participants, players);
       expect(
+        restoredStage.administrativeMatches.single.manualScratchAdjustment,
+        1,
+      );
+      expect(restoredStage.scratchesFor(players.last), 1);
+      expect(
         restoredMatch.participantLabel,
         'Teilnehmer 1 · Teilnehmer 2 · Teilnehmer 3',
       );
       expect(restoredMatch.scratchedPlayer, players.first);
+      expect(
+        restoredMatch.kratzerLifeChanges
+            .map((change) => (change.player.name, change.amount))
+            .toList(),
+        [(players.first.name, 2), (players[1].name, -1)],
+      );
       expect(restoredMatch.winner, isNull);
       expect(restoredMatch.loser, players.first);
     },

@@ -222,7 +222,7 @@ class TournamentScheduleView extends StatelessWidget {
                         DataCell(
                           Text(
                             row.match.isKratzer
-                                ? row.match.scratchedPlayer?.name ?? '–'
+                                ? ''
                                 : row.match.awayPlayer?.name ?? 'Offen',
                           ),
                         ),
@@ -473,9 +473,7 @@ class _KnockoutTreePage extends StatelessWidget {
                   ),
                 ),
               Text(
-                match.scratchedPlayer == null
-                    ? 'Kratzer noch offen'
-                    : 'Kratzer: ${match.scratchedPlayer!.name}',
+                match.scoreLabel,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.error,
                 ),

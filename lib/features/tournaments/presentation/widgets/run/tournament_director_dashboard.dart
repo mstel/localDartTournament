@@ -49,6 +49,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.saveError,
     this.canOperate = true,
     this.onCompleteStage,
+    this.onCreateKratzerEncounters,
     this.onFinishEarly,
     this.canCompleteStage = false,
     this.isLastStage = false,
@@ -92,6 +93,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
   final String? saveError;
   final bool canOperate;
   final VoidCallback? onCompleteStage;
+  final Future<void> Function()? onCreateKratzerEncounters;
   final VoidCallback? onFinishEarly;
   final bool canCompleteStage;
   final bool isLastStage;
@@ -874,14 +876,17 @@ class _TournamentDirectorDashboardState
           Row(
             children: [
               Expanded(
-                child: Text(
-                  match.participantShortLabel,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: _palette.text,
+                child: Tooltip(
+                  message: match.participantLabel,
+                  child: Text(
+                    match.participantShortLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: _palette.text,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (quickStartBoard != null)
@@ -1523,6 +1528,7 @@ class _TournamentDirectorDashboardState
         .length;
 
     final hasStageActions =
+        widget.onCreateKratzerEncounters != null ||
         widget.onCompleteStage != null ||
         widget.onFinishEarly != null ||
         (widget.onReopenPreviousStage != null &&
@@ -1533,6 +1539,14 @@ class _TournamentDirectorDashboardState
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (widget.onCreateKratzerEncounters != null)
+                OutlinedButton.icon(
+                  key: const ValueKey('kratzer-create-encounters'),
+                  onPressed: () =>
+                      unawaited(widget.onCreateKratzerEncounters!()),
+                  icon: const Icon(Icons.groups_outlined),
+                  label: const Text('Neue Begegnungen erstellen'),
+                ),
               if (widget.onReopenPreviousStage != null &&
                   widget.canReopenPreviousStage)
                 OutlinedButton.icon(

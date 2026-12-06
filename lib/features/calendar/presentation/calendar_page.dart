@@ -2,13 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/adaptive_content.dart';
 import '../../tournaments/data/app_database.dart';
+import '../../tournaments/data/tournament_storage.dart';
 import '../domain/calendar_event.dart';
 
 class CalendarPage extends StatefulWidget {
-  const CalendarPage({super.key, LocalAppDatabase? database})
-    : _database = database;
+  const CalendarPage({
+    super.key,
+    LocalAppDatabase? database,
+    TournamentStorage? tournamentStorage,
+    DateTime? initialSelectedDate,
+  }) : _database = database,
+       _tournamentStorage = tournamentStorage,
+       _initialSelectedDate = initialSelectedDate;
 
   final LocalAppDatabase? _database;
+  final TournamentStorage? _tournamentStorage;
+  final DateTime? _initialSelectedDate;
 
   @override
   State<CalendarPage> createState() => _CalendarPageState();
@@ -17,12 +26,17 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   late final LocalAppDatabase _database =
       widget._database ?? LocalAppDatabase();
+  late final TournamentStorage _tournamentStorage =
+      widget._tournamentStorage ?? TournamentStorage();
   late Future<List<CalendarEvent>> _events = _loadEvents();
-  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
+  late DateTime _selectedDate = DateUtils.dateOnly(
+    widget._initialSelectedDate ?? DateTime.now(),
+  );
   bool _saving = false;
 
   Future<List<CalendarEvent>> _loadEvents() async {
     final events = await _database.loadCalendarEvents();
+    final tournaments = await _tournamentStorage.loadTournaments();
     final savedBirthdays = {
       for (final event in events)
         if (event.id.startsWith('birthday:')) event.id: event,
@@ -54,6 +68,15 @@ class _CalendarPageState extends State<CalendarPage> {
     return [
       ...events.where((event) => !event.id.startsWith('birthday:')),
       ...birthdays,
+      for (final tournament in tournaments)
+        if (tournament.startedAt != null || tournament.finishedAt != null)
+          CalendarEvent(
+            id: 'tournament:${tournament.id}',
+            title: tournament.name,
+            date: DateUtils.dateOnly(tournament.effectiveDate),
+            description: tournament.tournamentNotes,
+            isReadOnly: true,
+          ),
     ];
   }
 
@@ -82,36 +105,57 @@ class _CalendarPageState extends State<CalendarPage> {
     List<CalendarEvent> events,
   ) {
     final matches = <({CalendarEvent event, DateTime date})>[];
+    final tournamentDates = {
+      for (final event in events)
+        if (event.isReadOnly) DateUtils.dateOnly(event.date),
+    };
     for (final event in events) {
       for (final date in event.occurrencesInYear(_selectedDate.year)) {
-        if (date.month == _selectedDate.month) {
+        if (date.month == _selectedDate.month &&
+            !(event.recurrence != CalendarEventRecurrence.none &&
+                tournamentDates.contains(DateUtils.dateOnly(date)))) {
           matches.add((event: event, date: date));
         }
       }
     }
-    matches.sort((a, b) {
+    final uniqueRecurring = <String>{};
+    final collapsed = matches.where((item) {
+      if (item.event.recurrence == CalendarEventRecurrence.none) return true;
+      return uniqueRecurring.add(item.event.id);
+    }).toList();
+    collapsed.sort((a, b) {
       final byDate = a.date.compareTo(b.date);
       return byDate != 0 ? byDate : a.event.title.compareTo(b.event.title);
     });
-    return matches;
+    return collapsed;
   }
 
   Future<void> _addEvent() async {
-    final event = await showDialog<CalendarEvent>(
+    final result = await showDialog<_CalendarEventDialogResult>(
       context: context,
-      builder: (context) => const _CalendarEventDialog(),
+      builder: (context) => _CalendarEventDialog(initialDate: _selectedDate),
     );
-    if (event == null || !mounted) return;
-    await _save(event);
+    if (result?.event == null || !mounted) return;
+    await _save(result!.event!);
   }
 
-  Future<void> _editEvent(CalendarEvent event) async {
-    final updated = await showDialog<CalendarEvent>(
+  Future<void> _editEvent(CalendarEvent event, DateTime occurrenceDate) async {
+    if (event.isReadOnly) return;
+    final result = await showDialog<_CalendarEventDialogResult>(
       context: context,
-      builder: (context) => _CalendarEventDialog(event: event),
+      builder: (context) =>
+          _CalendarEventDialog(event: event, occurrenceDate: occurrenceDate),
     );
-    if (updated == null || !mounted) return;
-    await _save(updated);
+    if (result == null || !mounted) return;
+    if (result.deleteRequested) {
+      if (event.recurrence != CalendarEventRecurrence.none) {
+        await _deleteOccurrence(event, occurrenceDate);
+      } else {
+        await _delete(event);
+      }
+      return;
+    }
+    if (result.event != null) await _save(result.event!);
   }
 
   Future<void> _save(CalendarEvent event) async {
@@ -133,12 +177,20 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _delete(CalendarEvent event) async {
-    if (event.playerId != null) return;
+    if (event.playerId != null || event.isReadOnly) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Termin löschen?'),
-        content: Text('„${event.title}“ wird dauerhaft gelöscht.'),
+        title: Text(
+          event.recurrence == CalendarEventRecurrence.none
+              ? 'Termin löschen?'
+              : 'Terminreihe löschen?',
+        ),
+        content: Text(
+          event.recurrence == CalendarEventRecurrence.none
+              ? '„${event.title}“ wird dauerhaft gelöscht.'
+              : '„${event.title}“ und alle zugehörigen Wiederholungstermine werden dauerhaft gelöscht.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -169,13 +221,38 @@ class _CalendarPageState extends State<CalendarPage> {
     }
   }
 
+  Future<void> _deleteOccurrence(
+    CalendarEvent event,
+    DateTime occurrenceDate,
+  ) async {
+    final date = DateUtils.dateOnly(occurrenceDate);
+    if (event.excludedDates.any(
+      (excluded) => DateUtils.isSameDay(excluded, date),
+    )) {
+      return;
+    }
+    await _save(
+      CalendarEvent(
+        id: event.id,
+        title: event.title,
+        date: event.date,
+        recurrence: event.recurrence,
+        description: event.description,
+        type: event.type,
+        showHomeReminder: event.showHomeReminder,
+        reminderStart: event.reminderStart,
+        reminderEnd: event.reminderEnd,
+        excludedDates: [...event.excludedDates, date],
+      ),
+    );
+  }
+
   String _dateLabel(DateTime date, CalendarEventRecurrence recurrence) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
     return switch (recurrence) {
       CalendarEventRecurrence.none => '$day.$month.${date.year}',
-      CalendarEventRecurrence.weekly =>
-        'Jeden ${_weekdayName(date.weekday)}',
+      CalendarEventRecurrence.weekly => 'Jeden ${_weekdayName(date.weekday)}',
       CalendarEventRecurrence.monthly => 'Jeden Monat am ${date.day}.',
       CalendarEventRecurrence.yearly => '$day.$month. · jedes Jahr',
     };
@@ -222,7 +299,13 @@ class _CalendarPageState extends State<CalendarPage> {
     final marked = <int, List<CalendarEvent>>{};
     for (final event in events) {
       for (final date in event.occurrencesInYear(year)) {
-        if (date.month == month) {
+        if (date.month == month &&
+            !(event.recurrence != CalendarEventRecurrence.none &&
+                events.any(
+                  (tournament) =>
+                      tournament.isReadOnly &&
+                      DateUtils.isSameDay(tournament.date, date),
+                ))) {
           marked.putIfAbsent(date.day, () => <CalendarEvent>[]).add(event);
         }
       }
@@ -358,7 +441,7 @@ class _CalendarPageState extends State<CalendarPage> {
                               child: InkWell(
                                 key: ValueKey('calendar-day-event-${event.id}'),
                                 borderRadius: BorderRadius.circular(4),
-                                onTap: () => _editEvent(event),
+                                onTap: () => _editEvent(event, date),
                                 child: SizedBox(
                                   width: double.infinity,
                                   child: Text(
@@ -445,6 +528,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 ),
               for (final item in monthEvents)
                 Card(
+                  key: ValueKey('calendar-list-event-${item.event.id}'),
                   child: ListTile(
                     leading: Icon(
                       item.event.type == CalendarEventType.birthday
@@ -458,7 +542,9 @@ class _CalendarPageState extends State<CalendarPage> {
                       '${item.event.description.isEmpty ? '' : '\n${item.event.description}'}',
                     ),
                     isThreeLine: item.event.description.isNotEmpty,
-                    onTap: _saving ? null : () => _editEvent(item.event),
+                    onTap: _saving || item.event.isReadOnly
+                        ? null
+                        : () => _editEvent(item.event, item.date),
                     trailing: item.event.playerId != null
                         ? Tooltip(
                             message: 'Geburtstagseinstellungen bearbeiten',
@@ -466,10 +552,12 @@ class _CalendarPageState extends State<CalendarPage> {
                               tooltip: 'Geburtstagseinstellungen bearbeiten',
                               onPressed: _saving
                                   ? null
-                                  : () => _editEvent(item.event),
+                                  : () => _editEvent(item.event, item.date),
                               icon: const Icon(Icons.edit_outlined),
                             ),
                           )
+                        : item.event.isReadOnly
+                        ? const Icon(Icons.lock_outline)
                         : IconButton(
                             tooltip: 'Termin löschen',
                             constraints: const BoxConstraints(
@@ -492,9 +580,15 @@ class _CalendarPageState extends State<CalendarPage> {
 }
 
 class _CalendarEventDialog extends StatefulWidget {
-  const _CalendarEventDialog({this.event});
+  const _CalendarEventDialog({
+    this.event,
+    this.initialDate,
+    this.occurrenceDate,
+  });
 
   final CalendarEvent? event;
+  final DateTime? initialDate;
+  final DateTime? occurrenceDate;
 
   @override
   State<_CalendarEventDialog> createState() => _CalendarEventDialogState();
@@ -508,7 +602,9 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
     text: widget.event?.description ?? '',
   );
   late DateTime _date =
-      widget.event?.date ?? DateUtils.dateOnly(DateTime.now());
+      widget.event?.date ??
+      widget.initialDate ??
+      DateUtils.dateOnly(DateTime.now());
   late CalendarEventRecurrence _recurrence =
       widget.event?.recurrence ?? CalendarEventRecurrence.none;
   late CalendarEventType _type = widget.event?.type ?? CalendarEventType.event;
@@ -560,25 +656,34 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
     if (title.isEmpty) return;
     Navigator.pop(
       context,
-      CalendarEvent(
-        id:
-            widget.event?.id ??
-            'event-${DateTime.now().microsecondsSinceEpoch}',
-        title: title,
-        date: DateUtils.dateOnly(_date),
-        recurrence: _recurrence,
-        description: _description.text.trim(),
-        type: _type,
-        showHomeReminder: _showHomeReminder,
-        reminderStart: _showHomeReminder
-            ? DateUtils.dateOnly(_reminderStart)
-            : null,
-        reminderEnd: _showHomeReminder
-            ? DateUtils.dateOnly(_reminderEnd)
-            : null,
+      _CalendarEventDialogResult(
+        event: CalendarEvent(
+          id:
+              widget.event?.id ??
+              'event-${DateTime.now().microsecondsSinceEpoch}',
+          title: title,
+          date: DateUtils.dateOnly(_date),
+          recurrence: _recurrence,
+          description: _description.text.trim(),
+          type: _type,
+          showHomeReminder: _showHomeReminder,
+          reminderStart: _showHomeReminder
+              ? DateUtils.dateOnly(_reminderStart)
+              : null,
+          reminderEnd: _showHomeReminder
+              ? DateUtils.dateOnly(_reminderEnd)
+              : null,
+          excludedDates: widget.event?.excludedDates ?? const [],
+          playerId: widget.event?.playerId,
+        ),
       ),
     );
   }
+
+  void _delete() => Navigator.pop(
+    context,
+    const _CalendarEventDialogResult(deleteRequested: true),
+  );
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -590,6 +695,7 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
+            key: const ValueKey('calendar-event-title'),
             controller: _title,
             autofocus: true,
             enabled: !_isCatalogBirthday,
@@ -725,6 +831,16 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
       ),
     ),
     actions: [
+      if (widget.event != null && widget.event!.playerId == null)
+        TextButton.icon(
+          onPressed: _delete,
+          icon: const Icon(Icons.delete_outline),
+          label: Text(
+            widget.event!.recurrence == CalendarEventRecurrence.none
+                ? 'Löschen'
+                : 'Diesen Termin löschen',
+          ),
+        ),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Abbrechen'),
@@ -735,4 +851,11 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
       ),
     ],
   );
+}
+
+class _CalendarEventDialogResult {
+  const _CalendarEventDialogResult({this.event, this.deleteRequested = false});
+
+  final CalendarEvent? event;
+  final bool deleteRequested;
 }

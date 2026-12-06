@@ -31,6 +31,63 @@ void main() {
   });
 
   test(
+    'calendar v2 resource serializes weekly and monthly recurrence',
+    () async {
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'weekly',
+          title: 'Training',
+          date: DateTime(2026, 6, 3),
+          recurrence: CalendarEventRecurrence.weekly,
+        ),
+      );
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'monthly',
+          title: 'Vereinsabend',
+          date: DateTime(2026, 1, 31),
+          recurrence: CalendarEventRecurrence.monthly,
+        ),
+      );
+
+      final service = WebsiteReadModelService(
+        database: database,
+        tournamentStorage: tournamentStorage,
+        clock: () => DateTime(2026, 6, 1),
+      );
+      final model = await service.create();
+      final resources = await service.createVersion2Resources(model);
+      final events = (resources['calendar']!['calendarEvents'] as List)
+          .cast<Map<String, dynamic>>();
+
+      expect(events.map((event) => event['recurrence']), ['monthly', 'weekly']);
+      for (final event in events) {
+        expect(event.keys.toSet(), {
+          'id',
+          'kind',
+          'eventType',
+          'title',
+          'date',
+          'monthDay',
+          'recurrence',
+          'description',
+          'showHomeReminder',
+          'reminderStart',
+          'reminderEnd',
+          'reminderStartOffsetDays',
+          'reminderEndOffsetDays',
+          'playerId',
+          'sourceId',
+        });
+        expect(event['kind'], 'event');
+        expect(event['eventType'], 'event');
+        expect(event['date'], isA<String>());
+        expect(event['monthDay'], isNull);
+      }
+    },
+  );
+
+  test(
     'publishes completed tournaments and derived private catalog data',
     () async {
       final player = await database.createPlayerProfile(

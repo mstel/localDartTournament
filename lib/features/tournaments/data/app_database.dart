@@ -21,7 +21,7 @@ import '../../calendar/domain/calendar_event.dart';
 class LocalAppDatabase {
   LocalAppDatabase({Directory? baseDirectory}) : _baseDirectory = baseDirectory;
 
-  static const schemaVersion = 22;
+  static const schemaVersion = 23;
 
   final Directory? _baseDirectory;
 
@@ -62,7 +62,8 @@ class LocalAppDatabase {
             for (final row in database.select(
               'SELECT id, title, event_date, recurrence, description, kind, '
               'show_home_reminder, reminder_start, reminder_end '
-              'FROM calendar_events ORDER BY event_date, title COLLATE NOCASE',
+              ', excluded_dates FROM calendar_events '
+              'ORDER BY event_date, title COLLATE NOCASE',
             ))
               CalendarEvent.fromRow(row),
           ];
@@ -81,8 +82,9 @@ class LocalAppDatabase {
             '''INSERT INTO calendar_events(
                  id, title, event_date, recurrence, description, kind,
                  show_home_reminder, reminder_start, reminder_end
+                 , excluded_dates
                )
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  title = excluded.title,
                  event_date = excluded.event_date,
@@ -91,7 +93,8 @@ class LocalAppDatabase {
                  kind = excluded.kind,
                  show_home_reminder = excluded.show_home_reminder,
                  reminder_start = excluded.reminder_start,
-                 reminder_end = excluded.reminder_end''',
+                 reminder_end = excluded.reminder_end,
+                 excluded_dates = excluded.excluded_dates''',
             [
               event.id,
               title,
@@ -106,6 +109,9 @@ class LocalAppDatabase {
               event.reminderEnd == null
                   ? null
                   : _calendarDate(event.reminderEnd!),
+              jsonEncode([
+                for (final date in event.excludedDates) _calendarDate(date),
+              ]),
             ],
           );
           StorageAccess.markLocalDataChanged();
@@ -1188,9 +1194,7 @@ class LocalAppDatabase {
         database.execute(
           'ALTER TABLE calendar_events RENAME TO calendar_events_v19',
         );
-        database.execute(
-          'DROP INDEX IF EXISTS idx_calendar_events_date',
-        );
+        database.execute('DROP INDEX IF EXISTS idx_calendar_events_date');
         _createCalendarEventsTable(database);
         database.execute('''
           INSERT INTO calendar_events(
@@ -1210,9 +1214,7 @@ class LocalAppDatabase {
           database.execute(
             'ALTER TABLE calendar_events RENAME TO calendar_events_v20',
           );
-          database.execute(
-            'DROP INDEX IF EXISTS idx_calendar_events_date',
-          );
+          database.execute('DROP INDEX IF EXISTS idx_calendar_events_date');
           _createCalendarEventsTable(database);
           database.execute('''
             INSERT INTO calendar_events(
@@ -1235,9 +1237,7 @@ class LocalAppDatabase {
           database.execute(
             'ALTER TABLE calendar_events RENAME TO calendar_events_v21',
           );
-          database.execute(
-            'DROP INDEX IF EXISTS idx_calendar_events_date',
-          );
+          database.execute('DROP INDEX IF EXISTS idx_calendar_events_date');
           _createCalendarEventsTable(database);
           database.execute('''
             INSERT INTO calendar_events(
@@ -1252,6 +1252,8 @@ class LocalAppDatabase {
         } else {
           _createCalendarEventsTable(database);
         }
+      } else if (currentVersion >= 22) {
+        // Additive calendar-occurrence migration; preserve the existing data.
       } else if (currentVersion == 18) {
         // Calendar events are an additive table created below.
       } else if (currentVersion == 17) {
@@ -1367,6 +1369,15 @@ class LocalAppDatabase {
       _createPerformanceSnapshotTable(database);
       _createActiveTournamentCopiesTable(database);
       _createCalendarEventsTable(database);
+      final calendarColumns = database
+          .select('PRAGMA table_info(calendar_events)')
+          .map((row) => row['name'] as String)
+          .toSet();
+      if (!calendarColumns.contains('excluded_dates')) {
+        database.execute(
+          "ALTER TABLE calendar_events ADD COLUMN excluded_dates TEXT NOT NULL DEFAULT '[]'",
+        );
+      }
       final rankingsTable = database.select(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_rankings'",
       );
@@ -1465,7 +1476,8 @@ class LocalAppDatabase {
         show_home_reminder INTEGER NOT NULL DEFAULT 1
           CHECK (show_home_reminder IN (0, 1)),
         reminder_start TEXT,
-        reminder_end TEXT
+        reminder_end TEXT,
+        excluded_dates TEXT NOT NULL DEFAULT '[]'
       );
       CREATE INDEX IF NOT EXISTS idx_calendar_events_date
         ON calendar_events(event_date);

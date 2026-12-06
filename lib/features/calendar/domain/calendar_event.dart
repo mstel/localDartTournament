@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum CalendarEventRecurrence { none, weekly, monthly, yearly }
 
 enum CalendarEventType { event, birthday, other }
@@ -14,6 +16,8 @@ class CalendarEvent {
     this.reminderStart,
     this.reminderEnd,
     this.playerId,
+    this.isReadOnly = false,
+    this.excludedDates = const [],
   });
 
   final String id;
@@ -28,28 +32,42 @@ class CalendarEvent {
 
   /// Non-null for catalog birthdays generated from player profiles.
   final String? playerId;
+  final bool isReadOnly;
+  final List<DateTime> excludedDates;
 
   DateTime? nextOccurrence(DateTime from) {
     final day = DateTime(from.year, from.month, from.day);
     if (recurrence == CalendarEventRecurrence.none) {
       final occurrence = DateTime(date.year, date.month, date.day);
-      return occurrence.isBefore(day) ? null : occurrence;
+      return occurrence.isBefore(day) || _isExcluded(occurrence)
+          ? null
+          : occurrence;
     }
     if (recurrence == CalendarEventRecurrence.weekly) {
       final daysUntil = (date.weekday - day.weekday) % DateTime.daysPerWeek;
-      return day.add(Duration(days: daysUntil));
+      var occurrence = day.add(Duration(days: daysUntil));
+      while (_isExcluded(occurrence)) {
+        occurrence = occurrence.add(const Duration(days: 7));
+      }
+      return occurrence;
     }
     if (recurrence == CalendarEventRecurrence.monthly) {
       for (var monthOffset = 0; monthOffset <= 120; monthOffset++) {
         final month = DateTime(day.year, day.month + monthOffset);
         final occurrence = _dateInMonth(month.year, month.month, date.day);
-        if (occurrence != null && !occurrence.isBefore(day)) return occurrence;
+        if (occurrence != null &&
+            !occurrence.isBefore(day) &&
+            !_isExcluded(occurrence)) {
+          return occurrence;
+        }
       }
       return null;
     }
     for (var year = day.year; year <= day.year + 4; year++) {
       final occurrence = _dateInMonth(year, date.month, date.day);
-      if (occurrence != null && !occurrence.isBefore(day)) {
+      if (occurrence != null &&
+          !occurrence.isBefore(day) &&
+          !_isExcluded(occurrence)) {
         return occurrence;
       }
     }
@@ -62,14 +80,21 @@ class CalendarEvent {
     }
     if (recurrence == CalendarEventRecurrence.weekly) {
       final firstDay = DateTime(year, 1, 1);
-      return firstDay.add(
-        Duration(days: (date.weekday - firstDay.weekday) % DateTime.daysPerWeek),
+      var occurrence = firstDay.add(
+        Duration(
+          days: (date.weekday - firstDay.weekday) % DateTime.daysPerWeek,
+        ),
       );
+      while (occurrence.year == year && _isExcluded(occurrence)) {
+        occurrence = occurrence.add(const Duration(days: 7));
+      }
+      return occurrence.year == year ? occurrence : null;
     }
     if (recurrence == CalendarEventRecurrence.monthly) {
       return _dateInMonth(year, 1, date.day);
     }
-    return _dateInMonth(year, date.month, date.day);
+    final occurrence = _dateInMonth(year, date.month, date.day);
+    return occurrence != null && _isExcluded(occurrence) ? null : occurrence;
   }
 
   List<DateTime> occurrencesInYear(int year) {
@@ -80,15 +105,22 @@ class CalendarEvent {
     }
     final occurrences = <DateTime>[];
     if (recurrence == CalendarEventRecurrence.weekly) {
-      var occurrence = occurrenceIn(year)!;
+      final firstDay = DateTime(year, 1, 1);
+      var occurrence = firstDay.add(
+        Duration(
+          days: (date.weekday - firstDay.weekday) % DateTime.daysPerWeek,
+        ),
+      );
       while (occurrence.year == year) {
-        occurrences.add(occurrence);
+        if (!_isExcluded(occurrence)) occurrences.add(occurrence);
         occurrence = occurrence.add(const Duration(days: 7));
       }
     } else {
       for (var month = 1; month <= 12; month++) {
         final occurrence = _dateInMonth(year, month, date.day);
-        if (occurrence != null) occurrences.add(occurrence);
+        if (occurrence != null && !_isExcluded(occurrence)) {
+          occurrences.add(occurrence);
+        }
       }
     }
     return occurrences;
@@ -143,7 +175,8 @@ class CalendarEvent {
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
-    'date': recurrence == CalendarEventRecurrence.none ||
+    'date':
+        recurrence == CalendarEventRecurrence.none ||
             recurrence == CalendarEventRecurrence.weekly ||
             recurrence == CalendarEventRecurrence.monthly
         ? _dateOnly(date)
@@ -178,15 +211,26 @@ class CalendarEvent {
       showHomeReminder: (row['show_home_reminder'] as int? ?? 1) == 1,
       reminderStart: _parseDate(row['reminder_start'] as String?),
       reminderEnd: _parseDate(row['reminder_end'] as String?),
+      excludedDates:
+          (jsonDecode(row['excluded_dates'] as String? ?? '[]') as List)
+              .whereType<String>()
+              .map(DateTime.parse)
+              .toList(),
     );
   }
+
+  bool _isExcluded(DateTime value) => excludedDates.any(
+    (excluded) =>
+        excluded.year == value.year &&
+        excluded.month == value.month &&
+        excluded.day == value.day,
+  );
 
   static DateTime? _parseDate(String? value) =>
       value == null ? null : DateTime.tryParse(value);
 
-  static DateTime? _dateOnlyValue(DateTime? value) => value == null
-      ? null
-      : DateTime(value.year, value.month, value.day);
+  static DateTime? _dateOnlyValue(DateTime? value) =>
+      value == null ? null : DateTime(value.year, value.month, value.day);
 
   static DateTime? _dateInMonth(int year, int month, int day) {
     final occurrence = DateTime(year, month, day);

@@ -50,10 +50,17 @@ void main() {
     );
     await tester.tap(find.text('Ergebnis öffnen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Teilnehmer 3'));
+    await tester.enterText(
+      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 3')),
+      '1',
+    );
+    await tester.ensureVisible(find.text('Bonusleben hinzufügen'));
     await tester.tap(find.text('Bonusleben hinzufügen'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('kratzer-bonus-type-0-score180')),
+    );
     await tester.tap(
       find.byKey(const ValueKey('kratzer-bonus-type-0-score180')),
     );

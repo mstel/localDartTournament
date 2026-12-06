@@ -13,6 +13,7 @@ import 'general_defaults_panel.dart';
 import 'tie_breaker_defaults_panel.dart';
 import 'player_insight_defaults_panel.dart';
 import 'tournament_trash_panel.dart';
+import 'defaults_transfer_panel.dart';
 import 'app_presentation_settings.dart';
 import 'director_mode_defaults_dialog.dart';
 
@@ -92,6 +93,8 @@ class _DataPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TournamentTrashPanel(),
+        const SizedBox(height: 12),
+        const DefaultsTransferPanel(),
         const SizedBox(height: 12),
         Card(
           child: ListTile(

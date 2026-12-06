@@ -198,7 +198,7 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
                                         ? 'Eingetragene Kratzer'
                                         : 'Gespielte Legs',
                                     value: tournament.isKratzerTournament
-                                        ? '${_resultMatches(tournament).where((entry) => entry.match.scratchedPlayer != null).length}'
+                                        ? '${_totalKratzerScratches(tournament)}'
                                         : '${summary.legCount}',
                                   ),
                                   if (!tournament.isKratzerTournament)
@@ -609,6 +609,12 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
     final parameters = TournamentPlanningParameters.fromJson(saved);
     final planner = TournamentFormatPlanner(parameters: parameters);
     final formats = <String, TournamentGameFormat>{};
+    if (tournament.stages.isEmpty) {
+      formats['501-double-out'] = const TournamentGameFormat(
+        x01Score: 501,
+        checkoutType: 'double_out',
+      );
+    }
     for (final stage in tournament.stages) {
       final format = stage.gameFormat;
       final key =
@@ -1195,9 +1201,7 @@ class _ResultMatchCard extends StatelessWidget {
     final home = match.isKratzer
         ? match.participantLabel
         : match.homePlayer?.name ?? 'Noch offen';
-    final away = match.isKratzer
-        ? match.scratchedPlayer?.name ?? 'Noch kein Kratzer'
-        : match.awayPlayer?.name ?? 'Noch offen';
+    final away = match.isKratzer ? '' : match.awayPlayer?.name ?? 'Noch offen';
     final score = match.isAnnulled
         ? 'Annulliert'
         : match.hasResult
@@ -1219,7 +1223,7 @@ class _ResultMatchCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '$home  $score  $away',
+              match.isKratzer ? '$home · $score' : '$home  $score  $away',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -1360,14 +1364,31 @@ List<_ResultMatch> _resultMatches(CreatedTournament tournament) => [
 ];
 
 int _playerScratches(CreatedTournament tournament, TournamentPlayer player) {
-  var total = player.kratzerStartingScratches;
-  for (final entry in _resultMatches(tournament)) {
-    if (entry.match.isKratzer && entry.match.scratchedPlayer == player) {
-      total++;
+  for (final stage in tournament.runStages) {
+    if (stage is KnockoutTournamentRunStage && stage.isKratzer) {
+      final total = stage.scratchesFor(player);
+      return total < 0 ? 0 : total;
     }
   }
-  return total;
+  return player.kratzerStartingScratches;
 }
+
+int _totalKratzerScratches(CreatedTournament tournament) => tournament.runStages
+    .whereType<KnockoutTournamentRunStage>()
+    .where((stage) => stage.isKratzer)
+    .fold<int>(
+      0,
+      (total, stage) =>
+          total +
+          stage.participants.fold<int>(
+            0,
+            (sum, player) =>
+                sum +
+                (stage.scratchesFor(player) - player.kratzerStartingScratches)
+                    .clamp(0, 1 << 30)
+                    .toInt(),
+          ),
+    );
 
 class _TournamentResultSummary {
   _TournamentResultSummary({
@@ -1399,7 +1420,7 @@ class _TournamentResultSummary {
 
     for (final stage in tournament.runStages) {
       for (final match in _matchesFor(stage)) {
-        if (!match.hasResult) continue;
+        if (!match.hasResult || match.manualScratchAdjustment != 0) continue;
         matchCount++;
         if (match.isKratzer) continue;
         final home = match.homePlayer!;

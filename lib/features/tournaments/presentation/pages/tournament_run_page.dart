@@ -3116,6 +3116,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               'scratchedPlayer':
                   match.scratchedPlayer?.profileId ??
                   match.scratchedPlayer?.name,
+              'kratzerLifeChanges': [
+                for (final change in match.kratzerLifeChanges)
+                  [
+                    change.player.profileId ?? change.player.name,
+                    change.amount,
+                  ],
+              ],
               'homeLegs': match.homeLegs,
               'awayLegs': match.awayLegs,
               'homeSets': match.homeSets,
@@ -4519,10 +4526,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     required Map<int, String> assignments,
     bool? bonusLifeFor180,
     bool? bonusLifeForHighFinish,
+    int? playersPerBoard,
+    bool? preferSameScratchCount,
+    bool? playUntilElimination,
+    String? activityMessage,
   }) async {
     final stageIndex = _activeStageIndex;
-    final currentRunStage =
-        stageIndex < widget.tournament.runStages.length
+    final currentRunStage = stageIndex < widget.tournament.runStages.length
         ? widget.tournament.runStages[stageIndex]
         : null;
     if (_savingKratzerHandicapSettings ||
@@ -4551,14 +4561,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       name: currentRunStage.name,
       rounds: currentRunStage.rounds,
       placementMatches: currentRunStage.placementMatches,
+      administrativeMatches: currentRunStage.administrativeMatches,
       eliminationLossLimit: currentRunStage.eliminationLossLimit,
       finalEndsTournament: currentRunStage.finalEndsTournament,
       isKratzer: currentRunStage.isKratzer,
-      kratzerPlayersPerBoard: currentRunStage.kratzerPlayersPerBoard,
+      kratzerPlayersPerBoard:
+          playersPerBoard ?? currentRunStage.kratzerPlayersPerBoard,
       kratzerPreferSameScratchCount:
+          preferSameScratchCount ??
           currentRunStage.kratzerPreferSameScratchCount,
       kratzerPlayUntilElimination:
-          currentRunStage.kratzerPlayUntilElimination,
+          playUntilElimination ?? currentRunStage.kratzerPlayUntilElimination,
       kratzerBonusLifeFor180:
           bonusLifeFor180 ?? currentRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
@@ -4570,6 +4583,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       participants: currentRunStage.participants,
     );
     final updatedStage = previousStage?.copyWith(
+      kratzerPlayersPerBoard: updatedRunStage.kratzerPlayersPerBoard,
+      kratzerPreferSameScratchCount:
+          updatedRunStage.kratzerPreferSameScratchCount,
+      kratzerPlayUntilElimination: updatedRunStage.kratzerPlayUntilElimination,
       kratzerBonusLifeFor180: updatedRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
           updatedRunStage.kratzerBonusLifeForHighFinish,
@@ -4584,8 +4601,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         widget.tournament.stages[stageIndex] = updatedStage;
       }
       widget.tournament.addActivity(
-        'kratzer_handicaps_changed',
-        'Handicap-Einstellungen in Phase „${currentRunStage.name}“ geändert',
+        'kratzer_settings_changed',
+        activityMessage ??
+            'Kratzer-Einstellungen in Phase „${currentRunStage.name}“ geändert',
       );
     });
     try {
@@ -4664,6 +4682,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     VoidCallback? onSaved,
   }) async {
     if (_simulation != null) return;
+    if (match.manualScratchAdjustment != 0) return;
     final correctingExistingResult = match.hasResult;
     final previousScore = correctingExistingResult ? match.scoreLabel : null;
     final matchDescription = match.isKratzer
@@ -4762,7 +4781,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         match.finishedAt =
             result.isAnnulled ||
                 (match.isKratzer
-                    ? result.scratchedPlayer == null
+                    ? result.kratzerLifeChanges.isEmpty &&
+                          result.scratchedPlayer == null
                     : result.homeLegs == null)
             ? null
             : match.finishedAt ?? DateTime.now();
@@ -4777,9 +4797,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         match.isAnnulled = result.isAnnulled;
         match.bestPerformances = result.bestPerformances;
         if (match.isKratzer) {
+          match.kratzerLifeChanges = result.isAnnulled
+              ? []
+              : result.kratzerLifeChanges;
           match.scratchedPlayer = result.isAnnulled
               ? null
-              : result.scratchedPlayer;
+              : result.kratzerLifeChanges
+                        .where((change) => change.amount > 0)
+                        .firstOrNull
+                        ?.player ??
+                    result.scratchedPlayer;
           match.kratzerBonusLives = result.isAnnulled
               ? []
               : result.kratzerBonusLives;
@@ -4813,11 +4840,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         _initializeGlobalWaitlist();
         final stageName = widget.tournament.runStages[_activeStageIndex].name;
         final description = match.isKratzer
-            ? 'Verlierer ${result.scratchedPlayer?.name ?? 'ermittelt'}'
+            ? 'Kratzer/Leben: ${match.scoreLabel}'
                   '${result.kratzerBonusLives.isEmpty ? '' : ' · ${result.kratzerBonusLives.length} Bonusleben'}'
             : '${match.homePlayer?.name ?? 'Heim'} ${result.homeLegs ?? 0}:${result.awayLegs ?? 0} ${match.awayPlayer?.name ?? 'Gast'}';
         final hasNewResult = match.isKratzer
-            ? result.scratchedPlayer != null
+            ? result.kratzerLifeChanges.isNotEmpty ||
+                  result.scratchedPlayer != null
             : result.homeLegs != null;
         if (result.isAnnulled || (correctingExistingResult && !hasNewResult)) {
           widget.tournament.addActivity(
@@ -7254,6 +7282,331 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (lastRound.isNotEmpty && !lastRound.every((match) => match.isResolved)) {
       return;
     }
+    _continueKratzerRoundAdvance(stage, lastRound);
+  }
+
+  Future<void> _createKratzerEncounters() async {
+    if (_savingKratzerHandicapSettings) return;
+    final stageIndex = _activeStageIndex;
+    if (stageIndex >= widget.tournament.runStages.length) return;
+    final current = widget.tournament.runStages[stageIndex];
+    if (current is! KnockoutTournamentRunStage ||
+        !current.isKratzer ||
+        _completedStageIndexes.contains(stageIndex)) {
+      return;
+    }
+
+    final engine = const KratzerEngine();
+    final activePlayers = engine.activePlayers(
+      players: current.participants,
+      completedMatches: current.matches,
+      lives: current.eliminationLossLimit,
+    );
+    final runningMatches = current.matches
+        .where((match) => match.startedAt != null && !match.isResolved)
+        .toList();
+    final busyPlayers = runningMatches.expand((match) => match.players).toSet();
+    final freePlayers = activePlayers
+        .where((player) => !busyPlayers.contains(player))
+        .toList();
+    final runningBoards = runningMatches
+        .map((match) => match.boardNumber)
+        .whereType<int>()
+        .toSet();
+    final availableBoards = [
+      for (var board = 1; board <= widget.tournament.boardCount; board++)
+        if (!widget.tournament.blockedBoards.contains(board) &&
+            !runningBoards.contains(board))
+          board,
+    ];
+    if (freePlayers.length < 2 || availableBoards.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Aktuell sind nicht genug freie Spieler oder Boards verfügbar.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final selection =
+        await showDialog<
+          ({bool automatic, Map<int, List<TournamentPlayer>> assignments})
+        >(
+          context: context,
+          builder: (context) {
+            final selected = <int, Set<TournamentPlayer>>{
+              for (final board in availableBoards) board: <TournamentPlayer>{},
+            };
+            return StatefulBuilder(
+              builder: (context, setDialogState) => AlertDialog(
+                title: const Text('Neue Kratzer-Begegnungen'),
+                content: SizedBox(
+                  width: 640,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.62,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Freie Teilnehmer: ${freePlayers.length}. Wähle je Board 2 bis 6 Spieler; eine Person kann nur auf einem Board stehen.',
+                          ),
+                          for (final board in availableBoards) ...[
+                            const Divider(),
+                            Text(
+                              widget.tournament.boardDisplayName(board),
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            for (final player in freePlayers)
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(player.name),
+                                value: selected[board]!.contains(player),
+                                onChanged: (checked) {
+                                  setDialogState(() {
+                                    if (checked == true) {
+                                      for (final group in selected.values) {
+                                        group.remove(player);
+                                      }
+                                      selected[board]!.add(player);
+                                    } else {
+                                      selected[board]!.remove(player);
+                                    }
+                                  });
+                                },
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Abbrechen'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(context, (
+                      automatic: true,
+                      assignments: <int, List<TournamentPlayer>>{},
+                    )),
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Automatisch paaren'),
+                  ),
+                  FilledButton(
+                    onPressed:
+                        selected.values.any(
+                              (players) =>
+                                  players.isNotEmpty &&
+                                  (players.length < 2 || players.length > 6),
+                            ) ||
+                            selected.values.every((players) => players.isEmpty)
+                        ? null
+                        : () => Navigator.pop(context, (
+                            automatic: false,
+                            assignments: {
+                              for (final entry in selected.entries)
+                                if (entry.value.isNotEmpty)
+                                  entry.key: entry.value.toList(),
+                            },
+                          )),
+                    child: const Text('Begegnungen erstellen'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+    if (selection == null || !mounted) return;
+
+    final previousMatches = current.rounds.expand((round) => round).toList();
+    final latestRound = previousMatches.isEmpty
+        ? 0
+        : previousMatches
+              .map((match) => match.round)
+              .reduce((left, right) => left > right ? left : right);
+    final currentRound = latestRound == 0
+        ? 1
+        : current.rounds.isNotEmpty &&
+              current.rounds.last.any((match) => !match.isResolved)
+        ? latestRound
+        : latestRound + 1;
+    final assignments = selection.automatic
+        ? engine.assignRound(
+            players: freePlayers,
+            availableBoards: availableBoards,
+            round: currentRound,
+            playersPerBoard: current.kratzerPlayersPerBoard,
+            preferSameScratchCount: current.kratzerPreferSameScratchCount,
+            completedMatches: current.matches,
+          )
+        : [
+            for (final entry in selection.assignments.entries)
+              KratzerRoundAssignment(
+                players: List.unmodifiable(entry.value),
+                scratchEligiblePlayers: List.unmodifiable(entry.value),
+                boardNumber: entry.key,
+              ),
+          ];
+    if (assignments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Es konnten keine gültigen Begegnungen erstellt werden. Für automatische Kratzer-Paarungen werden mindestens drei freie Spieler benötigt.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final previous = current;
+    final rounds = [
+      for (final round in current.rounds)
+        round
+            .where((match) => match.isResolved || match.startedAt != null)
+            .toList(),
+    ]..removeWhere((round) => round.isEmpty);
+    final matches = [
+      for (final assignment in assignments)
+        GroupMatch(
+          players: assignment.players,
+          scratchEligiblePlayers: assignment.scratchEligiblePlayers,
+          isKratzer: true,
+          round: currentRound,
+          boardNumber: assignment.boardNumber,
+        ),
+    ];
+    if (rounds.isNotEmpty && rounds.last.any((match) => !match.isResolved)) {
+      rounds.last.addAll(matches);
+    } else {
+      rounds.add(matches);
+    }
+    final updated = _copyKratzerRunStage(current, rounds: rounds);
+    setState(() {
+      _savingKratzerHandicapSettings = true;
+      widget.tournament.runStages[stageIndex] = updated;
+      widget.tournament.addActivity(
+        'kratzer_encounters_created',
+        'Neue Kratzer-Begegnungen erstellt: ${matches.map((match) => match.participantLabel).join('; ')}',
+      );
+    });
+    try {
+      await _runController.saveProgress(
+        tournament: widget.tournament,
+        activeStageIndex: _activeStageIndex,
+        completedStageIndexes: _completedStageIndexes,
+      );
+      if (mounted) {
+        setState(() => _savingKratzerHandicapSettings = false);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingKratzerHandicapSettings = false;
+        widget.tournament.runStages[stageIndex] = previous;
+        widget.tournament.activityLog.removeLast();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Begegnungen konnten nicht gespeichert werden: $error'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _adjustKratzerScratches(
+    KnockoutTournamentRunStage stage,
+    TournamentPlayer player,
+    int adjustment,
+  ) async {
+    if (_savingKratzerHandicapSettings ||
+        _completedStageIndexes.contains(_activeStageIndex)) {
+      return;
+    }
+    if (stage.scratchesFor(player) + adjustment < 0) return;
+    final stageIndex = _activeStageIndex;
+    final previous = stage;
+    final entry = GroupMatch(
+      players: [player],
+      scratchEligiblePlayers: [player],
+      isKratzer: true,
+      round: stage.rounds.isEmpty || stage.rounds.last.isEmpty
+          ? 1
+          : stage.rounds.last.first.round,
+      manualScratchAdjustment: adjustment,
+      finishedAt: DateTime.now(),
+    );
+    final updated = _copyKratzerRunStage(
+      stage,
+      rounds: stage.rounds,
+      administrativeMatches: [...stage.administrativeMatches, entry],
+    );
+    setState(() {
+      _savingKratzerHandicapSettings = true;
+      widget.tournament.runStages[stageIndex] = updated;
+      widget.tournament.addActivity(
+        'kratzer_scratch_adjusted',
+        '${player.name}: ${adjustment > 0 ? 'Kratzer hinzugefügt' : 'Kratzer entfernt'}',
+      );
+    });
+    try {
+      await _runController.saveProgress(
+        tournament: widget.tournament,
+        activeStageIndex: _activeStageIndex,
+        completedStageIndexes: _completedStageIndexes,
+      );
+      if (mounted) {
+        setState(() => _savingKratzerHandicapSettings = false);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingKratzerHandicapSettings = false;
+        widget.tournament.runStages[stageIndex] = previous;
+        widget.tournament.activityLog.removeLast();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Kratzeränderung konnte nicht gespeichert werden: $error',
+          ),
+        ),
+      );
+    }
+  }
+
+  KnockoutTournamentRunStage _copyKratzerRunStage(
+    KnockoutTournamentRunStage stage, {
+    required List<List<GroupMatch>> rounds,
+    List<GroupMatch>? administrativeMatches,
+  }) => KnockoutTournamentRunStage(
+    name: stage.name,
+    rounds: rounds,
+    placementMatches: stage.placementMatches,
+    administrativeMatches: administrativeMatches ?? stage.administrativeMatches,
+    eliminationLossLimit: stage.eliminationLossLimit,
+    finalEndsTournament: stage.finalEndsTournament,
+    isKratzer: stage.isKratzer,
+    kratzerPlayersPerBoard: stage.kratzerPlayersPerBoard,
+    kratzerPreferSameScratchCount: stage.kratzerPreferSameScratchCount,
+    kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
+    kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
+    kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
+    kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
+    kratzerHandicaps: stage.kratzerHandicaps,
+    kratzerHandicapAssignments: stage.kratzerHandicapAssignments,
+    participants: stage.participants,
+  );
+  void _continueKratzerRoundAdvance(
+    KnockoutTournamentRunStage stage,
+    List<GroupMatch> lastRound,
+  ) {
     final engine = const KratzerEngine();
     final active = engine.activePlayers(
       players: stage.participants,
@@ -7820,6 +8173,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final activeStage = _simulation == null
         ? _stageForView(_viewStageIndex)
         : displayedTournament.runStages[displayedStageIndex];
+    final kratzerStage = activeStage is KnockoutTournamentRunStage
+        ? activeStage
+        : null;
     final kratzerParticipants = activeStage is KnockoutTournamentRunStage
         ? activeStage.participants.isNotEmpty
               ? activeStage.participants
@@ -8009,6 +8365,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                           },
                           onCompleteStage: _simulation == null
                               ? _completeCurrentStage
+                              : null,
+                          onCreateKratzerEncounters:
+                              _simulation == null &&
+                                  displayedStageIndex == _activeStageIndex &&
+                                  displayedTournament
+                                          .runStages[displayedStageIndex]
+                                      is KnockoutTournamentRunStage &&
+                                  (displayedTournament
+                                              .runStages[displayedStageIndex]
+                                          as KnockoutTournamentRunStage)
+                                      .isKratzer
+                              ? _createKratzerEncounters
                               : null,
                           onFinishEarly: _simulation == null
                               ? _finishCurrentStageEarly
@@ -8221,6 +8589,190 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                         top: 8,
                                       ),
                                       children: [
+                                        if (kratzerStage?.isKratzer ==
+                                            true) ...[
+                                          DropdownButtonFormField<String>(
+                                            key: const ValueKey(
+                                              'kratzer-pairing-mode',
+                                            ),
+                                            initialValue:
+                                                kratzerStage!
+                                                    .kratzerPlayUntilElimination
+                                                ? 'play_until_elimination'
+                                                : kratzerStage
+                                                      .kratzerPreferSameScratchCount
+                                                ? 'same_scratch_count'
+                                                : 'dynamic',
+                                            decoration: const InputDecoration(
+                                              labelText:
+                                                  'Kratzer-Spielplanmodus',
+                                              border: OutlineInputBorder(),
+                                              helperText:
+                                                  'Der gewählte Modus gilt für alle folgenden Begegnungen.',
+                                            ),
+                                            items: const [
+                                              DropdownMenuItem(
+                                                value: 'dynamic',
+                                                child: Text(
+                                                  'Dynamisch neu mischen',
+                                                ),
+                                              ),
+                                              DropdownMenuItem(
+                                                value: 'same_scratch_count',
+                                                child: Text(
+                                                  'Teilnehmer mit gleichem Lebensstand bevorzugen',
+                                                ),
+                                              ),
+                                              DropdownMenuItem(
+                                                value: 'play_until_elimination',
+                                                child: Text(
+                                                  'Gruppen bis zum Ausscheiden beibehalten',
+                                                ),
+                                              ),
+                                            ],
+                                            onChanged:
+                                                _savingKratzerHandicapSettings
+                                                ? null
+                                                : (mode) {
+                                                    if (mode == null) return;
+                                                    _saveKratzerHandicapSettings(
+                                                      runStage: kratzerStage,
+                                                      enabled: kratzerStage
+                                                          .kratzerHandicapsEnabled,
+                                                      handicaps: kratzerStage
+                                                          .kratzerHandicaps,
+                                                      assignments: kratzerStage
+                                                          .kratzerHandicapAssignments,
+                                                      preferSameScratchCount:
+                                                          mode ==
+                                                          'same_scratch_count',
+                                                      playUntilElimination:
+                                                          mode ==
+                                                          'play_until_elimination',
+                                                      activityMessage:
+                                                          'Kratzer-Spielplanmodus geändert',
+                                                    );
+                                                  },
+                                          ),
+                                          const SizedBox(height: 12),
+                                          DropdownButtonFormField<int>(
+                                            key: ValueKey(
+                                              'kratzer-players-per-board-${kratzerStage.kratzerPlayersPerBoard}',
+                                            ),
+                                            initialValue:
+                                                kratzerStage
+                                                    .kratzerPlayersPerBoard ??
+                                                4,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Teilnehmer pro Board',
+                                              border: OutlineInputBorder(),
+                                              helperText:
+                                                  'Gilt für automatisch erstellte künftige Begegnungen.',
+                                            ),
+                                            items: [
+                                              for (
+                                                var count = 3;
+                                                count <= 6;
+                                                count++
+                                              )
+                                                DropdownMenuItem(
+                                                  value: count,
+                                                  child: Text(
+                                                    '$count Teilnehmer',
+                                                  ),
+                                                ),
+                                            ],
+                                            onChanged:
+                                                _savingKratzerHandicapSettings
+                                                ? null
+                                                : (count) {
+                                                    if (count == null) return;
+                                                    _saveKratzerHandicapSettings(
+                                                      runStage: kratzerStage,
+                                                      enabled: kratzerStage
+                                                          .kratzerHandicapsEnabled,
+                                                      handicaps: kratzerStage
+                                                          .kratzerHandicaps,
+                                                      assignments: kratzerStage
+                                                          .kratzerHandicapAssignments,
+                                                      playersPerBoard: count,
+                                                      activityMessage:
+                                                          'Teilnehmerzahl pro Kratzer-Board auf $count geändert',
+                                                    );
+                                                  },
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Kratzer-Verwaltung',
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleSmall,
+                                            ),
+                                          ),
+                                          for (final player
+                                              in kratzerParticipants)
+                                            ListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              title: Tooltip(
+                                                message: player.name,
+                                                child: Text(
+                                                  player.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                '${kratzerStage.scratchesFor(player)} Kratzer · '
+                                                '${kratzerStage.livesRemainingFor(player)} Leben übrig',
+                                              ),
+                                              trailing: Wrap(
+                                                spacing: 4,
+                                                children: [
+                                                  IconButton(
+                                                    tooltip:
+                                                        'Kratzer entfernen',
+                                                    onPressed:
+                                                        _savingKratzerHandicapSettings ||
+                                                            kratzerStage
+                                                                    .scratchesFor(
+                                                                      player,
+                                                                    ) <=
+                                                                0
+                                                        ? null
+                                                        : () =>
+                                                              _adjustKratzerScratches(
+                                                                kratzerStage,
+                                                                player,
+                                                                -1,
+                                                              ),
+                                                    icon: const Icon(
+                                                      Icons
+                                                          .remove_circle_outline,
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    tooltip:
+                                                        'Kratzer hinzufügen',
+                                                    onPressed:
+                                                        _savingKratzerHandicapSettings
+                                                        ? null
+                                                        : () =>
+                                                              _adjustKratzerScratches(
+                                                                kratzerStage,
+                                                                player,
+                                                                1,
+                                                              ),
+                                                    icon: const Icon(
+                                                      Icons.add_circle_outline,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
                                         SwitchListTile(
                                           contentPadding: EdgeInsets.zero,
                                           title: const Text(
@@ -8264,10 +8816,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   .tournament
                                                   .directorPlayOrderMode,
                                               decoration: const InputDecoration(
-                                                labelText: 'Spielplanmodus',
+                                                labelText:
+                                                    'Reihenfolge der Partien',
                                                 border: OutlineInputBorder(),
                                                 helperText:
-                                                    'Dynamisch ordnet offene Partien laufend neu; der feste Spielplan hält die Reihenfolge inklusive zukünftiger Begegnungen fest.',
+                                                    'Dynamisch sortiert offene Partien nach Verfügbarkeit. „Fester Spielplan“ fixiert die Reihenfolge bereits erstellter Partien; neue Paarungen kommen hinzu, sobald sie feststehen.',
                                               ),
                                               items: const [
                                                 DropdownMenuItem(

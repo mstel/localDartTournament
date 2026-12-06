@@ -57,7 +57,14 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.widget<Tooltip>(find.byType(Tooltip)).message,
+        tester
+            .widget<Tooltip>(
+              find.ancestor(
+                of: find.text('Alex hat „Maximum“ erzielt! · Saison 2026'),
+                matching: find.byType(Tooltip),
+              ),
+            )
+            .message,
         'Du hast eine 180 geworfen.',
       );
       expect(tester.takeException(), isNull);

@@ -632,17 +632,20 @@ class WebsiteReadModelService {
     final events = <Map<String, dynamic>>[
       for (final event in calendarEntries)
         if (!event.id.startsWith('birthday:'))
-        event.toJson()
-          ..['id'] = 'event:${event.id}'
-          ..['kind'] = 'event'
-          ..['eventType'] = event.type.name
-          ..['playerId'] = null
-          ..['reminderStartOffsetDays'] = reminderOffset(
-            event,
-            event.reminderStart,
-          )
-          ..['reminderEndOffsetDays'] = reminderOffset(event, event.reminderEnd)
-          ..['sourceId'] = event.id,
+          event.toJson()
+            ..['id'] = 'event:${event.id}'
+            ..['kind'] = 'event'
+            ..['eventType'] = event.type.name
+            ..['playerId'] = null
+            ..['reminderStartOffsetDays'] = reminderOffset(
+              event,
+              event.reminderStart,
+            )
+            ..['reminderEndOffsetDays'] = reminderOffset(
+              event,
+              event.reminderEnd,
+            )
+            ..['sourceId'] = event.id,
       for (final profile in profiles)
         if (_birthMonthDay(profile.birthdate) case final monthDay?)
           (() {
@@ -655,33 +658,35 @@ class WebsiteReadModelService {
             );
             int? birthdayOffset(DateTime? reminder, int defaultValue) {
               if (reminder == null) return defaultValue;
-              return DateTime(reminder.year, reminder.month, reminder.day)
-                  .difference(date)
-                  .inDays;
+              return DateTime(
+                reminder.year,
+                reminder.month,
+                reminder.day,
+              ).difference(date).inDays;
             }
 
             return {
-            'id': 'birthday:${profile.id}',
-            'kind': 'birthday',
-            'eventType': 'birthday',
-            'title': 'Geburtstag von ${profile.displayName}',
-            'date': null,
-            'monthDay': monthDay,
-            'recurrence': 'yearly',
-            'playerId': profile.id,
-            'sourceId': null,
-            'description': savedSettings?.description ?? '',
-            'showHomeReminder': savedSettings?.showHomeReminder ?? true,
-            'reminderStart': null,
-            'reminderEnd': null,
-            'reminderStartOffsetDays': birthdayOffset(
-              savedSettings?.reminderStart,
-              -14,
-            ),
-            'reminderEndOffsetDays': birthdayOffset(
-              savedSettings?.reminderEnd,
-              14,
-            ),
+              'id': 'birthday:${profile.id}',
+              'kind': 'birthday',
+              'eventType': 'birthday',
+              'title': 'Geburtstag von ${profile.displayName}',
+              'date': null,
+              'monthDay': monthDay,
+              'recurrence': 'yearly',
+              'playerId': profile.id,
+              'sourceId': null,
+              'description': savedSettings?.description ?? '',
+              'showHomeReminder': savedSettings?.showHomeReminder ?? true,
+              'reminderStart': null,
+              'reminderEnd': null,
+              'reminderStartOffsetDays': birthdayOffset(
+                savedSettings?.reminderStart,
+                -14,
+              ),
+              'reminderEndOffsetDays': birthdayOffset(
+                savedSettings?.reminderEnd,
+                14,
+              ),
             };
           })(),
       for (final tournament in tournaments)

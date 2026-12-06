@@ -55,7 +55,9 @@ class KratzerDurationPreview extends StatelessWidget {
               playersPerBoard: stage.kratzerPlayersPerBoard,
               preferSameScratchCount: stage.kratzerPreferSameScratchCount,
               playUntilElimination: stage.kratzerPlayUntilElimination,
-              baseMatchMinutes: planner.estimatedMatchMinutes(stage.gameFormat),
+              baseMatchMinutes: planner.estimatedMinutesPerLeg(
+                stage.gameFormat,
+              ),
               boardIdleMinutes: parameters.boardIdleMinutes.toDouble(),
             ),
           ),

@@ -251,13 +251,13 @@ void main() {
         tester.widget<ExpansionTile>(directorSettings).initiallyExpanded,
         isFalse,
       );
-      expect(find.text('Spielplanmodus'), findsNothing);
+      expect(find.text('Reihenfolge der Partien'), findsNothing);
       expect(find.text('Spielleiter-Modus aktivieren'), findsNothing);
 
       await tester.tap(directorSettings);
       await tester.pumpAndSettle();
       expect(find.text('Spielleiter-Modus aktivieren'), findsOneWidget);
-      expect(find.text('Spielplanmodus'), findsOneWidget);
+      expect(find.text('Reihenfolge der Partien'), findsOneWidget);
       expect(find.text('Player Insights anzeigen'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

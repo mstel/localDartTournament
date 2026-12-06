@@ -1,3 +1,18 @@
+# 4.4.1+161
+
+- **Kratzer**: Automatische Rundenplanung für 12–16 Teilnehmende,
+  manuelle Begegnungen und Kratzerverwaltung sowie Mehrfach-Kratzer und
+  Bonusleben bei der Ergebniseingabe.
+- **Zweitmonitor**: Die Turnierstart-Meldung dauert länger und erscheint ohne
+  Konfetti.
+- **Kalender**: Termine starten am ausgewählten Tag; einzelne Wiederholungen
+  lassen sich unabhängig von ihrer Terminreihe löschen. Turniere ersetzen am
+  selben Tag den Trainingseintrag.
+- **Standardwerte**: JSON-Export und -Import unter „Einstellungen → Daten“.
+- **Abgeschlossene Turniere**: Zeitannahmen stehen jetzt direkt unter
+  Gesamtdauer, Start- und Endzeit im Bereich „Uhr & Zeiteinstellungen“
+  und sind unabhängig von der geladenen Phasenliste sichtbar.
+
 # 4.4.0+160
 
 - **Zeitannahmen**: Die gespeicherten Minuten pro Leg und der

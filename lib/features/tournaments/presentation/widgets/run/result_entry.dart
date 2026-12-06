@@ -299,16 +299,50 @@ class KratzerResultDialog extends StatefulWidget {
 }
 
 class _KratzerResultDialogState extends State<KratzerResultDialog> {
-  late TournamentPlayer? _selected = widget.match.scratchedPlayer;
+  late final Map<TournamentPlayer, TextEditingController> _lifeChanges;
   late final List<KratzerBonusLife> _bonuses = [
     ...widget.match.kratzerBonusLives,
   ];
 
+  List<TournamentPlayer> get _eligible =>
+      widget.match.scratchEligiblePlayers.isEmpty
+      ? widget.match.players
+      : widget.match.scratchEligiblePlayers;
+
+  @override
+  void initState() {
+    super.initState();
+    final previous = {
+      for (final change in widget.match.kratzerLifeChanges)
+        change.player: change.amount,
+    };
+    if (previous.isEmpty && widget.match.scratchedPlayer != null) {
+      previous[widget.match.scratchedPlayer!] = 1;
+    }
+    _lifeChanges = {
+      for (final player in _eligible)
+        player: TextEditingController(text: previous[player]?.toString() ?? ''),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _lifeChanges.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  List<KratzerLifeChange> get _parsedLifeChanges => [
+    for (final entry in _lifeChanges.entries)
+      if (int.tryParse(entry.value.text.trim()) case final amount?
+          when amount != 0)
+        KratzerLifeChange(player: entry.key, amount: amount),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final eligible = widget.match.scratchEligiblePlayers.isEmpty
-        ? widget.match.players
-        : widget.match.scratchEligiblePlayers;
+    final eligible = _eligible;
     final bonusTypes = {
       ...widget.enabledBonusTypes,
       for (final bonus in _bonuses) bonus.type,
@@ -321,22 +355,34 @@ class _KratzerResultDialogState extends State<KratzerResultDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Es gibt keinen Matchsieger. Wähle nur die Person aus, die ein Leben verliert.',
+              'Trage für jeden Teilnehmer die Änderung ein: positive Werte kosten Leben, negative Werte geben Leben zurück (z. B. -1 bei einem 180er-Check).',
             ),
             const SizedBox(height: 8),
-            RadioGroup<TournamentPlayer>(
-              groupValue: _selected,
-              onChanged: (value) => setState(() => _selected = value),
-              child: Column(
-                children: [
-                  for (final player in eligible)
-                    RadioListTile<TournamentPlayer>(
-                      value: player,
-                      title: Text(player.name),
-                    ),
-                ],
+            for (final player in eligible)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  key: ValueKey(
+                    'kratzer-result-change-${player.profileId ?? player.name}',
+                  ),
+                  controller: _lifeChanges[player],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: player.name,
+                    helperText: 'Kratzer / Leben (+/-)',
+                    border: const OutlineInputBorder(),
+                    errorText:
+                        _lifeChanges[player]!.text.trim().isEmpty ||
+                            int.tryParse(_lifeChanges[player]!.text.trim()) !=
+                                null
+                        ? null
+                        : 'Ganze Zahl eingeben',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
-            ),
             if (bonusTypes.isNotEmpty) ...[
               const Divider(height: 24),
               Text('Bonusleben', style: Theme.of(context).textTheme.titleSmall),
@@ -448,22 +494,35 @@ class _KratzerResultDialogState extends State<KratzerResultDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Abbrechen'),
         ),
-        if (widget.match.scratchedPlayer != null)
+        if (widget.match.hasResult)
           TextButton(
             onPressed: () =>
                 Navigator.pop(context, const MatchResult.cleared()),
             child: const Text('Eintrag entfernen'),
           ),
         FilledButton(
-          onPressed: _selected == null
-              ? null
-              : () => Navigator.pop(
-                  context,
-                  MatchResult.kratzer(
-                    _selected,
-                    kratzerBonusLives: List.unmodifiable(_bonuses),
-                  ),
-                ),
+          onPressed:
+              _lifeChanges.values.every(
+                    (controller) =>
+                        controller.text.trim().isEmpty ||
+                        int.tryParse(controller.text.trim()) != null,
+                  ) &&
+                  _parsedLifeChanges.isNotEmpty
+              ? () {
+                  final changes = _parsedLifeChanges;
+                  Navigator.pop(
+                    context,
+                    MatchResult.kratzer(
+                      changes
+                          .where((change) => change.amount > 0)
+                          .firstOrNull
+                          ?.player,
+                      kratzerBonusLives: List.unmodifiable(_bonuses),
+                      kratzerLifeChanges: List.unmodifiable(changes),
+                    ),
+                  );
+                }
+              : null,
           child: const Text('Kratzer speichern'),
         ),
       ],

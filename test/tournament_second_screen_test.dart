@@ -1407,7 +1407,7 @@ void main() {
   );
 
   testWidgets(
-    'a new best performance opens a confetti popup for three seconds',
+    'a new best performance opens a confetti popup for five seconds',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
@@ -1470,7 +1470,7 @@ void main() {
           const TextStyle();
       expect(labelStyle.fontSize, greaterThanOrEqualTo(40));
 
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pump();
       expect(find.text('180 für Robin'), findsNothing);
       expect(tester.takeException(), isNull);

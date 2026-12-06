@@ -118,7 +118,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             !existing.runStages.whereType<KnockoutTournamentRunStage>().any(
               (stage) =>
                   stage.isKratzer &&
-                  stage.matches.any((match) => match.scratchedPlayer != null),
+                  stage.matches.any((match) => match.hasResult),
             ));
   }
 

@@ -1,0 +1,154 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_tournament_manager/features/settings/data/app_presentation_preferences.dart';
+import 'package:dart_tournament_manager/features/settings/data/defaults_transfer_service.dart';
+import 'package:dart_tournament_manager/features/settings/data/director_mode_defaults.dart';
+import 'package:dart_tournament_manager/features/settings/data/general_defaults_storage.dart';
+import 'package:dart_tournament_manager/features/settings/data/planning_settings_storage.dart';
+import 'package:dart_tournament_manager/features/tournaments/application/group_tie_breaker_preferences.dart';
+import 'package:dart_tournament_manager/features/tournaments/application/player_insight_preferences.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/player_insight.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'defaults export and import round-trip every standard-default area',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final directory = await Directory.systemTemp.createTemp(
+        'defaults_transfer_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final general = const GeneralDefaultsStorage();
+      final planning = PlanningSettingsStorage(
+        file: File('${directory.path}\\planning_settings.json'),
+      );
+      final service = DefaultsTransferService(planningStorage: planning);
+      final insightsStorage = PlayerInsightPreferencesStorage();
+      final tieBreakers = GroupTieBreakerPreferences();
+      final insights = PlayerInsightPreferences.defaults()
+          .withEnabled(PlayerInsightType.momentum, false)
+          .withThreshold(PlayerInsightType.giantKiller, 600);
+      final planningValues = TournamentPlanningParameters.fromValues({
+        for (final parameter in PlanningParameter.values)
+          parameter: parameter == PlanningParameter.minutes501DoubleOut
+              ? 3.5
+              : parameter.defaultValue,
+      });
+
+      await general.save(const GeneralDefaults(defaultBoardCount: 6));
+      await AppPresentationPreferences.load().then(
+        (settings) => settings.save(
+          dynamicDashboardEnabled: false,
+          dashboardIntervalSeconds: 13,
+          pdfShowDate: false,
+          pdfShowSignatures: true,
+          pdfShowAdvancement: false,
+          pdfLandscape: false,
+          pdfShowNotes: true,
+          pdfShowBestPerformances: false,
+        ),
+      );
+      await insightsStorage.save(insights);
+      await const DirectorModeDefaultsStorage().save(
+        const DirectorModeDefaults(
+          tournamentsEnabled: false,
+          tournamentScheduleMode: 'fixed_schedule',
+          tournamentBoardAssignment: 'global',
+          tournamentPlayerInsights: true,
+        ),
+      );
+      await planning.save(planningValues);
+      await tieBreakers.save(defaultGroupTieBreakers.reversed.toList());
+      final exported = await service.exportBytes();
+      final json = jsonDecode(utf8.decode(exported)) as Map<String, dynamic>;
+      expect(json['format'], 'dart-tournament-defaults');
+      expect(json['schemaVersion'], DefaultsTransferService.schemaVersion);
+      expect(
+        (json['defaults'] as Map)['planning'],
+        containsPair('minutes501DoubleOut', 3.5),
+      );
+
+      await general.save(const GeneralDefaults());
+      await AppPresentationPreferences.load().then(
+        (settings) => settings.save(
+          dynamicDashboardEnabled: true,
+          dashboardIntervalSeconds: 5,
+          pdfShowDate: true,
+          pdfShowSignatures: false,
+          pdfShowAdvancement: true,
+          pdfLandscape: true,
+          pdfShowNotes: false,
+          pdfShowBestPerformances: true,
+        ),
+      );
+      await insightsStorage.save(PlayerInsightPreferences.defaults());
+      await const DirectorModeDefaultsStorage().save(
+        DirectorModeDefaults.defaults,
+      );
+      await planning.save(const TournamentPlanningParameters());
+      await tieBreakers.save(defaultGroupTieBreakers);
+
+      await service.importBytes(exported);
+
+      expect((await general.load()).defaultBoardCount, 6);
+      final presentation = await AppPresentationPreferences.load();
+      expect(presentation.dynamicDashboardEnabled, isFalse);
+      expect(presentation.dashboardIntervalSeconds, 13);
+      expect(presentation.pdfShowDate, isFalse);
+      expect(presentation.pdfLandscape, isFalse);
+      expect(presentation.pdfShowBestPerformances, isFalse);
+      final restoredInsights = await insightsStorage.load();
+      expect(restoredInsights.isEnabled(PlayerInsightType.momentum), isFalse);
+      expect(restoredInsights.thresholdFor(PlayerInsightType.giantKiller), 600);
+      expect(
+        (await const DirectorModeDefaultsStorage().load()).tournamentsEnabled,
+        isFalse,
+      );
+      expect((await planning.load()).minutes501DoubleOut, 3.5);
+      expect(
+        await tieBreakers.load(),
+        defaultGroupTieBreakers.reversed.toList(),
+      );
+    },
+  );
+
+  test(
+    'invalid defaults file is rejected before changing saved values',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final directory = await Directory.systemTemp.createTemp(
+        'defaults_transfer_invalid_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final general = const GeneralDefaultsStorage();
+      await general.save(const GeneralDefaults(defaultBoardCount: 5));
+      final service = DefaultsTransferService(
+        planningStorage: PlanningSettingsStorage(
+          file: File('${directory.path}\\planning_settings.json'),
+        ),
+      );
+      final invalid = utf8.encode(
+        jsonEncode({
+          'format': 'dart-tournament-defaults',
+          'schemaVersion': DefaultsTransferService.schemaVersion,
+          'defaults': {
+            'general': {'schemaVersion': 1, 'defaultBoardCount': 100},
+          },
+        }),
+      );
+
+      await expectLater(
+        service.importBytes(invalid),
+        throwsA(isA<FormatException>()),
+      );
+      expect((await general.load()).defaultBoardCount, 5);
+    },
+  );
+}

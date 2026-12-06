@@ -282,6 +282,10 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
         json['placementMatches'],
         GroupMatch.fromJson,
       ),
+      administrativeMatches: _mapListFromJson(
+        json['administrativeMatches'],
+        GroupMatch.fromJson,
+      ),
       eliminationLossLimit: json['eliminationLossLimit'] as int? ?? 1,
       finalEndsTournament: json['finalEndsTournament'] as bool? ?? false,
       isKratzer: json['isKratzer'] as bool? ?? false,
@@ -782,6 +786,9 @@ class TournamentStage {
     List<int>? placementPlaces,
     bool? kratzerBonusLifeFor180,
     bool? kratzerBonusLifeForHighFinish,
+    int? kratzerPlayersPerBoard,
+    bool? kratzerPreferSameScratchCount,
+    bool? kratzerPlayUntilElimination,
     bool? kratzerHandicapsEnabled,
     List<String>? kratzerHandicaps,
     Map<int, String>? kratzerHandicapAssignments,
@@ -790,9 +797,12 @@ class TournamentStage {
     type: type,
     finalEndsTournament: finalEndsTournament,
     knockoutLives: knockoutLives,
-    kratzerPlayersPerBoard: kratzerPlayersPerBoard,
-    kratzerPreferSameScratchCount: kratzerPreferSameScratchCount,
-    kratzerPlayUntilElimination: kratzerPlayUntilElimination,
+    kratzerPlayersPerBoard:
+        kratzerPlayersPerBoard ?? this.kratzerPlayersPerBoard,
+    kratzerPreferSameScratchCount:
+        kratzerPreferSameScratchCount ?? this.kratzerPreferSameScratchCount,
+    kratzerPlayUntilElimination:
+        kratzerPlayUntilElimination ?? this.kratzerPlayUntilElimination,
     kratzerBonusLifeFor180:
         kratzerBonusLifeFor180 ?? this.kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish:
@@ -1541,6 +1551,7 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
     required super.name,
     required this.rounds,
     this.placementMatches = const [],
+    this.administrativeMatches = const [],
     this.eliminationLossLimit = 1,
     this.finalEndsTournament = false,
     this.isKratzer = false,
@@ -1557,6 +1568,7 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
 
   final List<List<GroupMatch>> rounds;
   final List<GroupMatch> placementMatches;
+  final List<GroupMatch> administrativeMatches;
   final int eliminationLossLimit;
   final bool finalEndsTournament;
   final bool isKratzer;
@@ -1573,11 +1585,27 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
   List<GroupMatch> get matches => [
     for (final round in rounds) ...round,
     ...placementMatches,
+    ...administrativeMatches,
   ];
 
   int scratchesFor(TournamentPlayer player) =>
       player.kratzerStartingScratches +
-      matches.where((match) => match.scratchedPlayer == player).length;
+      matches.fold<int>(
+        0,
+        (total, match) =>
+            total +
+            (match.manualScratchAdjustment != 0
+                ? match.scratchEligiblePlayers.contains(player)
+                      ? match.manualScratchAdjustment
+                      : 0
+                : match.kratzerLifeChanges.isNotEmpty
+                ? match.kratzerLifeChanges
+                      .where((change) => change.player == player)
+                      .fold<int>(0, (sum, change) => sum + change.amount)
+                : match.scratchedPlayer == player
+                ? 1
+                : 0),
+      );
 
   int bonusLivesFor(TournamentPlayer player) => matches
       .expand((match) => match.kratzerBonusLives)
@@ -1600,6 +1628,10 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
       'placementMatches': placementMatches
           .map((match) => match.toJson())
           .toList(),
+      if (administrativeMatches.isNotEmpty)
+        'administrativeMatches': administrativeMatches
+            .map((match) => match.toJson())
+            .toList(),
       'eliminationLossLimit': eliminationLossLimit,
       'finalEndsTournament': finalEndsTournament,
       if (isKratzer) 'isKratzer': true,
@@ -1736,6 +1768,26 @@ class KratzerBonusLife {
   };
 }
 
+class KratzerLifeChange {
+  const KratzerLifeChange({required this.player, required this.amount});
+
+  factory KratzerLifeChange.fromJson(Map<String, dynamic> json) =>
+      KratzerLifeChange(
+        player: TournamentPlayer.fromJson(
+          Map<String, dynamic>.from(json['player'] as Map),
+        ),
+        amount: json['amount'] as int? ?? 0,
+      );
+
+  final TournamentPlayer player;
+  final int amount;
+
+  Map<String, dynamic> toJson() => {
+    'player': player.toJson(),
+    'amount': amount,
+  };
+}
+
 class GroupMatch {
   GroupMatch({
     this.homePlayer,
@@ -1766,6 +1818,8 @@ class GroupMatch {
     this.bestPerformances = const [],
     List<TournamentAchievementNotice>? achievementNotifications,
     this.kratzerBonusLives = const [],
+    this.kratzerLifeChanges = const [],
+    this.manualScratchAdjustment = 0,
     this.fixedScheduleOrder,
   }) : achievementNotifications = List<TournamentAchievementNotice>.of(
          achievementNotifications ?? const [],
@@ -1822,6 +1876,11 @@ class GroupMatch {
         json['kratzerBonusLives'],
         KratzerBonusLife.fromJson,
       ),
+      kratzerLifeChanges: _mapListFromJson(
+        json['kratzerLifeChanges'],
+        KratzerLifeChange.fromJson,
+      ),
+      manualScratchAdjustment: json['manualScratchAdjustment'] as int? ?? 0,
       fixedScheduleOrder: json['fixedScheduleOrder'] as int?,
     );
   }
@@ -1841,7 +1900,18 @@ class GroupMatch {
   int? get homeScore => hasSetScore ? homeSets : homeLegs;
   int? get awayScore => hasSetScore ? awaySets : awayLegs;
   String get scoreLabel => isKratzer
-      ? scratchedPlayer == null
+      ? manualScratchAdjustment != 0
+            ? 'Manuelle Kratzerkorrektur: '
+                  '${manualScratchAdjustment > 0 ? '+' : ''}$manualScratchAdjustment'
+            : kratzerLifeChanges.isNotEmpty
+            ? kratzerLifeChanges
+                  .map(
+                    (change) =>
+                        '${change.player.name} '
+                        '(${change.amount > 0 ? '+' : ''}${change.amount})',
+                  )
+                  .join(' · ')
+            : scratchedPlayer == null
             ? 'Noch offen'
             : 'Kratzer: ${scratchedPlayer!.name}'
       : withdrawalIgnored
@@ -1864,11 +1934,14 @@ class GroupMatch {
   List<BestPerformance> bestPerformances;
   List<TournamentAchievementNotice> achievementNotifications;
   List<KratzerBonusLife> kratzerBonusLives;
+  List<KratzerLifeChange> kratzerLifeChanges;
+  final int manualScratchAdjustment;
   int? fixedScheduleOrder;
-  bool get countsForStatistics => hasResult && !withdrawalIgnored;
+  bool get countsForStatistics =>
+      hasResult && !withdrawalIgnored && manualScratchAdjustment == 0;
 
   bool get hasPlayers => isKratzer
-      ? players.length >= 3 && players.length <= 6
+      ? players.length >= 2 && players.length <= 6
       : homePlayer != null && awayPlayer != null;
   String get participantLabel => isKratzer
       ? players.map((player) => player.name).join(' · ')
@@ -1877,10 +1950,15 @@ class GroupMatch {
       ? players.map((player) => player.shortDisplayName).join(' · ')
       : '${homePlayer?.shortDisplayName ?? 'Offen'} – ${awayPlayer?.shortDisplayName ?? 'Offen'}';
   bool get hasScore => isKratzer
-      ? scratchedPlayer != null
+      ? scratchedPlayer != null ||
+            kratzerLifeChanges.isNotEmpty ||
+            manualScratchAdjustment != 0
       : hasPlayers && homeLegs != null && awayLegs != null;
-  bool get hasResult =>
-      isKratzer ? scratchedPlayer != null : hasScore && !isAnnulled;
+  bool get hasResult => isKratzer
+      ? scratchedPlayer != null ||
+            kratzerLifeChanges.isNotEmpty ||
+            manualScratchAdjustment != 0
+      : hasScore && !isAnnulled;
   bool get hasTeamParticipant =>
       homePlayer?.isTeam == true ||
       awayPlayer?.isTeam == true ||
@@ -1958,6 +2036,12 @@ class GroupMatch {
         'kratzerBonusLives': kratzerBonusLives
             .map((bonus) => bonus.toJson())
             .toList(),
+      if (kratzerLifeChanges.isNotEmpty)
+        'kratzerLifeChanges': kratzerLifeChanges
+            .map((change) => change.toJson())
+            .toList(),
+      if (manualScratchAdjustment != 0)
+        'manualScratchAdjustment': manualScratchAdjustment,
       if (fixedScheduleOrder != null) 'fixedScheduleOrder': fixedScheduleOrder,
     };
   }

@@ -364,16 +364,16 @@ class _TournamentTimingPanelState extends State<TournamentTimingPanel> {
               ),
           ],
         ),
+        if (widget.belowDetails != null) ...[
+          const SizedBox(height: 12),
+          widget.belowDetails!,
+        ],
         const SizedBox(height: 8),
         const Text(
           'Das Turnierdatum ordnet das Turnier kalenderbezogen ein. '
           'Start- und Endzeit der Turnieruhr beschreiben den tatsächlichen '
           'Ablauf; das Enddatum wird beim Abschluss automatisch erfasst.',
         ),
-        if (widget.belowDetails != null) ...[
-          const SizedBox(height: 12),
-          widget.belowDetails!,
-        ],
       ],
     );
     if (tournament.startedAt != null && tournament.finishedAt == null) {
