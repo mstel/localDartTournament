@@ -1475,10 +1475,18 @@ class _TournamentDirectorDashboardState
     final latestResults = recentResults;
     final flowNotices = flowPriority.notices;
     _observeNotices(flowNotices);
+    String? tieBreakNotice;
+    for (final entry in t.activityLog.reversed) {
+      if (entry.type == 'tie_break_scheduled') {
+        tieBreakNotice = entry.message;
+        break;
+      }
+    }
 
     final hasOperationalNotice =
         widget.saveError != null ||
         _actionError != null ||
+        tieBreakNotice != null ||
         waiting > 0 ||
         (state.freeBoards.isEmpty &&
             state.schedule.blockingRunning.isEmpty &&
@@ -1705,6 +1713,33 @@ class _TournamentDirectorDashboardState
         ),
       ],
       if (_actionError != null) Text(_actionError!),
+      if (tieBreakNotice != null)
+        Container(
+          key: const ValueKey('persistent-tie-break-notice'),
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: _palette.card,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: _palette.accent),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.sports_martial_arts_outlined, color: _palette.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tieBreakNotice,
+                  style: TextStyle(
+                    color: _palette.text,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       for (final notice in flowNotices)
         Container(
           margin: const EdgeInsets.symmetric(vertical: 4),

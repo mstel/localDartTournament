@@ -5578,6 +5578,7 @@ class _TournamentSecondScreenViewState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _buildTieBreakNoticeCard(context, t),
                 for (final notice in flowPriority.notices)
                   Container(
                     margin: const EdgeInsets.only(bottom: 6),
@@ -6769,6 +6770,7 @@ class _TournamentSecondScreenViewState
       'result_annulled',
       'result_adjusted',
       'best_performance_added',
+      'tie_break_scheduled',
     };
     final recentActivity = t.activityLog
         .where(
@@ -6961,6 +6963,45 @@ class _TournamentSecondScreenViewState
         '${local.minute.toString().padLeft(2, '0')}';
   }
 
+  String? _persistentTieBreakNotice(CreatedTournament tournament) {
+    for (final entry in tournament.activityLog.reversed) {
+      if (entry.type == 'tie_break_scheduled') return entry.message;
+    }
+    return null;
+  }
+
+  Widget _buildTieBreakNoticeCard(
+    BuildContext context,
+    CreatedTournament tournament,
+  ) {
+    final notice = _persistentTieBreakNotice(tournament);
+    if (notice == null) return const SizedBox.shrink();
+    return Card(
+      key: const ValueKey('persistent-tie-break-notice'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.sports_martial_arts_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                notice,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPriorityHintsPanel(
     BuildContext context,
     TournamentRunStage? stage,
@@ -6977,6 +7018,7 @@ class _TournamentSecondScreenViewState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildTieBreakNoticeCard(context, widget.tournament),
           for (final notice in priority.notices)
             Card(
               child: Padding(

@@ -5805,7 +5805,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     widget.tournament.addActivity(
       'tie_break_scheduled',
       'Stechen angesetzt: ${first.standing.player.name} vs. '
-          '${second.standing.player.name} (Beste-N-Entscheidungsspiel).',
+          '${second.standing.player.name} '
+          '(Beste-N-Entscheidungsspiel, ${stage.tieBreakGameFormat.x01Score} '
+          '${stage.tieBreakGameFormat.checkoutType == 'double_out' ? 'Double Out' : 'Out'}, '
+          'Best of ${stage.tieBreakGameFormat.bestOfLegs}).',
     );
   }
 
@@ -6158,7 +6161,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
       for (var first = 0; first < tied.length; first++) {
         for (var second = first + 1; second < tied.length; second++) {
-          _addDeciderIfMissing(group, tied[first].player, tied[second].player);
+          _addDeciderIfMissing(
+            group,
+            tied[first].player,
+            tied[second].player,
+            format:
+                '${stage.tieBreakGameFormat.x01Score} ${stage.tieBreakGameFormat.checkoutType == 'double_out' ? 'Double Out' : 'Out'}, '
+                'Best of ${stage.tieBreakGameFormat.bestOfLegs}',
+          );
         }
       }
     }
@@ -6209,8 +6219,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   void _addDeciderIfMissing(
     TournamentGroup group,
     TournamentPlayer first,
-    TournamentPlayer second,
-  ) {
+    TournamentPlayer second, {
+    String format = 'Entscheidungsspiel',
+  }) {
     final alreadyExists = group.matches.any((match) {
       if (!match.isDecider) {
         return false;
@@ -6236,7 +6247,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     widget.tournament.addActivity(
       'tie_break_scheduled',
       'Stechen angesetzt: ${first.name} vs. ${second.name} '
-          '(Entscheidungsspiel, ${group.name}).',
+          '(Entscheidungsspiel, $format, ${group.name}).',
     );
   }
 

@@ -4786,6 +4786,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('persistent tie-break notice is shown on the second screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tournament = _tournament()
+      ..addActivity(
+        'tie_break_scheduled',
+        'Stechen angesetzt: Anna vs. Ben '
+            '(Entscheidungsspiel, 501 Double Out, Best of 3, Gruppe A).',
+      );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('persistent-tie-break-notice')),
+      findsWidgets,
+    );
+    expect(
+      find.textContaining('Stechen angesetzt: Anna vs. Ben'),
+      findsWidgets,
+    );
+  });
+
   testWidgets('standalone close control invokes its close handler', (
     tester,
   ) async {
