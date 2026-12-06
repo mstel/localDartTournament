@@ -1203,37 +1203,55 @@ class LocalAppDatabase {
         ''');
         database.execute('DROP TABLE calendar_events_v19');
       } else if (currentVersion == 20) {
-        database.execute(
-          'ALTER TABLE calendar_events RENAME TO calendar_events_v20',
+        final calendarTable = database.select(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'calendar_events'",
         );
-        database.execute(
-          'DROP INDEX IF EXISTS idx_calendar_events_date',
-        );
-        _createCalendarEventsTable(database);
-        database.execute('''
-          INSERT INTO calendar_events(
-            id, title, event_date, recurrence, description, kind,
-            show_home_reminder, reminder_start, reminder_end
-          )
-          SELECT id, title, event_date, recurrence, description, kind,
-            show_home_reminder, reminder_start, reminder_end
-          FROM calendar_events_v20
-        ''');
-        database.execute('DROP TABLE calendar_events_v20');
+        if (calendarTable.isNotEmpty) {
+          database.execute(
+            'ALTER TABLE calendar_events RENAME TO calendar_events_v20',
+          );
+          database.execute(
+            'DROP INDEX IF EXISTS idx_calendar_events_date',
+          );
+          _createCalendarEventsTable(database);
+          database.execute('''
+            INSERT INTO calendar_events(
+              id, title, event_date, recurrence, description, kind,
+              show_home_reminder, reminder_start, reminder_end
+            )
+            SELECT id, title, event_date, recurrence, description, kind,
+              show_home_reminder, reminder_start, reminder_end
+            FROM calendar_events_v20
+          ''');
+          database.execute('DROP TABLE calendar_events_v20');
+        } else {
+          _createCalendarEventsTable(database);
+        }
       } else if (currentVersion == 21) {
-        database.execute('ALTER TABLE calendar_events RENAME TO calendar_events_v21');
-        database.execute('DROP INDEX IF EXISTS idx_calendar_events_date');
-        _createCalendarEventsTable(database);
-        database.execute('''
-          INSERT INTO calendar_events(
-            id, title, event_date, recurrence, description, kind,
-            show_home_reminder, reminder_start, reminder_end
-          )
-          SELECT id, title, event_date, recurrence, description, kind,
-            show_home_reminder, reminder_start, reminder_end
-          FROM calendar_events_v21
-        ''');
-        database.execute('DROP TABLE calendar_events_v21');
+        final calendarTable = database.select(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'calendar_events'",
+        );
+        if (calendarTable.isNotEmpty) {
+          database.execute(
+            'ALTER TABLE calendar_events RENAME TO calendar_events_v21',
+          );
+          database.execute(
+            'DROP INDEX IF EXISTS idx_calendar_events_date',
+          );
+          _createCalendarEventsTable(database);
+          database.execute('''
+            INSERT INTO calendar_events(
+              id, title, event_date, recurrence, description, kind,
+              show_home_reminder, reminder_start, reminder_end
+            )
+            SELECT id, title, event_date, recurrence, description, kind,
+              show_home_reminder, reminder_start, reminder_end
+            FROM calendar_events_v21
+          ''');
+          database.execute('DROP TABLE calendar_events_v21');
+        } else {
+          _createCalendarEventsTable(database);
+        }
       } else if (currentVersion == 18) {
         // Calendar events are an additive table created below.
       } else if (currentVersion == 17) {
