@@ -198,7 +198,9 @@ class _ConfigurationDurationBarState extends State<ConfigurationDurationBar> {
             Text(
               'Zusätzliche Pausen- und Leerstandszeit: '
               'ca. ${_estimate!.waitMinutes.ceil()} min '
-              '(Leerstand ${_parameters!.boardIdleMinutes} min je Boardwechsel).',
+              '(Leerstand '
+              '${formatPlanningMinutes(_parameters!.boardIdleMinutes)} '
+              'min je Boardwechsel).',
             ),
             const Text(
               'Begegnungen, nicht einzelne Legs. Freilose zählen nicht als Begegnung. Spätere Phasen zählen zur Mindestzahl nur, wenn alle Teilnehmer sie erreichen. Zusätzliche Entscheidungsspiele sind nicht enthalten.',

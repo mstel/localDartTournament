@@ -108,4 +108,39 @@ void main() {
       });
     }
   }
+
+  testWidgets('duration preview formats fractional board idle with comma', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfigurationDurationBar(
+            stages: const [
+              TournamentStage(
+                name: 'Liga',
+                type: 'groups',
+                groupCount: 1,
+                groupSizes: [4],
+                gameFormat: TournamentGameFormat(bestOfLegs: 3),
+              ),
+            ],
+            boards: 2,
+            parameters: TournamentPlanningParameters.fromValues({
+              PlanningParameter.minutes501DoubleOut: 3.5,
+              PlanningParameter.boardIdleMinutes: 3.5,
+            }),
+            onBoardsChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.textContaining('(Leerstand 3,5 min je Boardwechsel).'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
