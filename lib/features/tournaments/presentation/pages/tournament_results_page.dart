@@ -241,14 +241,6 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
                                           ),
                                         ),
                                       ),
-                                    if (_planningParameterSummary()
-                                        case final parameterSummary?)
-                                      Text(
-                                        parameterSummary,
-                                        key: const ValueKey(
-                                          'duration-parameter-summary',
-                                        ),
-                                      ),
                                     if (timing == null && expectedRange == null)
                                       const Text('Dauer: nicht erfasst'),
                                   ],
@@ -284,6 +276,29 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
               allowManualStart: false,
               allowStartTimeEdit: true,
             ),
+            if (_planningParameterSummary() case final parameterSummary?) ...[
+              const SizedBox(height: 8),
+              Card(
+                key: const ValueKey('tournament-planning-assumptions'),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Zeitannahmen (nur lokal)',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        parameterSummary,
+                        key: const ValueKey('duration-parameter-summary'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (tournament.tournamentNotes.trim().isNotEmpty) ...[
               Card(
@@ -630,10 +645,13 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
           : '${format.x01Score} '
                 '${format.doubleIn ? 'Double In / ' : ''}'
                 '${format.checkoutLabel}';
-      return '$label: ${planner.estimatedMinutesPerLeg(format)} min/Leg';
+      return '$label: '
+          '${formatPlanningMinutes(planner.estimatedMinutesPerLeg(format))} '
+          'min/Leg';
     });
     return 'Zeitannahmen: ${formatSummaries.join(' · ')} · '
-        'Board-Leerstand: ${parameters.boardIdleMinutes} min je Wechsel';
+        'Board-Leerstand: '
+        '${formatPlanningMinutes(parameters.boardIdleMinutes)} min je Wechsel';
   }
 
   void _openPlayer(BuildContext context, TournamentPlayer player) {

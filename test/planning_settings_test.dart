@@ -119,6 +119,44 @@ void main() {
   });
 
   test(
+    'fractional minute estimates persist and use one decimal place',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'planning_fractional_settings_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/settings.json');
+      final storage = PlanningSettingsStorage(file: file);
+      final parameters = TournamentPlanningParameters.fromValues({
+        PlanningParameter.minutes501DoubleOut: 3.5,
+        PlanningParameter.boardIdleMinutes: 3.5,
+      });
+
+      await storage.save(parameters);
+      final restored = await PlanningSettingsStorage(file: file).load();
+      expect(restored.minutes501DoubleOut, 3.5);
+      expect(restored.boardIdleMinutes, 3.5);
+      expect(formatPlanningMinutes(restored.minutes501DoubleOut), '3,5');
+      expect(
+        TournamentPlanningParameters.fromJson(
+          restored.toJson(),
+        ).minutes501DoubleOut,
+        3.5,
+      );
+      expect(
+        () => TournamentPlanningParameters.fromValues({
+          PlanningParameter.minutes501DoubleOut: 3.55,
+        }),
+        throwsArgumentError,
+      );
+
+      final planner = TournamentFormatPlanner(parameters: restored);
+      expect(planner.estimatedMinutesPerLeg(const TournamentGameFormat()), 3.5);
+      expect(planner.estimatedMatchMinutes(const TournamentGameFormat()), 8.75);
+    },
+  );
+
+  test(
     'invalid values are rejected and missing stored fields use defaults',
     () {
       expect(

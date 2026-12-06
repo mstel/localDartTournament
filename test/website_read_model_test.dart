@@ -119,6 +119,10 @@ void main() {
         ],
         rankingIds: [ranking.id],
         finishedAt: DateTime.utc(2026, 10, 20),
+        planningParameterSnapshot: const {
+          'minutes501DoubleOut': 3.5,
+          'boardIdleMinutes': 3.5,
+        },
       );
       final unfinished = CreatedTournament(
         id: 'unfinished',
@@ -260,6 +264,10 @@ void main() {
       ]);
       expect(model['completedTournaments'], hasLength(1));
       expect((model['completedTournaments'] as List).single['id'], 'finished');
+      expect(
+        (model['completedTournaments'] as List).single,
+        isNot(contains('planningParameterSnapshot')),
+      );
       expect(WebsiteReadModelService.createTournamentIndex(model), {
         'schemaVersion': 1,
         'generatedAt': model['generatedAt'],

@@ -137,7 +137,7 @@ void main() {
 
     expect(
       running.startedAt!.difference(finished.finishedAt!),
-      Duration(minutes: parameters.boardIdleMinutes),
+      Duration(seconds: (parameters.boardIdleMinutes * 60).round()),
     );
     expect(source.runStages.single, isA<GroupTournamentRunStage>());
     expect(

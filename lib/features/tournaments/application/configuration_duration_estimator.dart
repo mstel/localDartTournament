@@ -22,7 +22,7 @@ class ConfigurationEstimate {
   final List<int> matchEndSeconds;
   final double waitMinutes;
   final int minimumMinutes;
-  final Map<String, int>? planningParameterSnapshot;
+  final Map<String, num>? planningParameterSnapshot;
 }
 
 /// Uses an isolated production runtime; never mutates or saves the draft.

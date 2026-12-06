@@ -120,8 +120,8 @@ void main() {
         CreatedTournament.fromJson({
             ...resultsFixture().toJson(),
             'planningParameterSnapshot': const {
-              'minutes501DoubleOut': 4,
-              'boardIdleMinutes': 5,
+              'minutes501DoubleOut': 3.5,
+              'boardIdleMinutes': 3.5,
             },
           })
           ..plannedMinimumMinutes = 184
@@ -155,8 +155,15 @@ void main() {
     );
     expect(
       find.text(
-        'Zeitannahmen: 501 Double Out: 4 min/Leg · '
-        'Board-Leerstand: 5 min je Wechsel',
+        'Zeitannahmen: 501 Double Out: 3,5 min/Leg · '
+        'Board-Leerstand: 3,5 min je Wechsel',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('duration-parameter-summary')),
+        matching: find.byKey(const ValueKey('tournament-planning-assumptions')),
       ),
       findsOneWidget,
     );

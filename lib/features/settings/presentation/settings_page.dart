@@ -115,10 +115,7 @@ class _DefaultsPanel extends StatelessWidget {
   Widget build(BuildContext context) => AdaptiveContentList(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
     children: [
-      Text(
-        'Standardwerte',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
+      Text('Standardwerte', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       const GeneralDefaultsPanel(),
       const AppPresentationSettings(),
@@ -137,7 +134,9 @@ class _DefaultsPanel extends StatelessWidget {
         child: ListTile(
           leading: const Icon(Icons.auto_awesome_outlined),
           title: const Text('Passende Turnierform finden'),
-          subtitle: const Text('Zeitberechnung und Strafpunkte für die Turniersuche.'),
+          subtitle: const Text(
+            'Zeitberechnung und Strafpunkte für die Turniersuche.',
+          ),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const PlanningParametersPage(),
@@ -178,9 +177,9 @@ class _ToolsPanel extends StatelessWidget {
           subtitle: const Text(
             'Casual Mannschaftsmodus mit Wechsel-Anzeige auf dem Zweitmonitor.',
           ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const TeamGamePage()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const TeamGamePage())),
         ),
       ),
       const SizedBox(height: 12),
@@ -292,7 +291,10 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
       final parameters = await _storage.load();
       if (!mounted) return;
       for (final entry in _controllers.entries) {
-        entry.value.text = '${parameters.value(entry.key)}';
+        final value = parameters.value(entry.key);
+        entry.value.text = entry.key.allowsFractionalMinutes
+            ? formatPlanningMinutes(value)
+            : value.toInt().toString();
       }
     } catch (_) {
       if (!mounted) return;
@@ -313,7 +315,9 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
       await _storage.save(
         TournamentPlanningParameters.fromValues({
           for (final entry in _controllers.entries)
-            entry.key: int.parse(entry.value.text.trim()),
+            entry.key: entry.key.allowsFractionalMinutes
+                ? double.parse(entry.value.text.trim().replaceAll(',', '.'))
+                : int.parse(entry.value.text.trim()),
         }),
       );
       if (!mounted) return;
@@ -360,7 +364,9 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
     );
     if (confirmed != true || !mounted) return;
     for (final entry in _controllers.entries) {
-      entry.value.text = '${entry.key.defaultValue}';
+      entry.value.text = entry.key.allowsFractionalMinutes
+          ? formatPlanningMinutes(entry.key.defaultValue)
+          : entry.key.defaultValue.toInt().toString();
     }
     _form.currentState?.validate();
     setState(() {});
@@ -439,7 +445,9 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
                               key: ValueKey(parameter.name),
                               controller: _controllers[parameter],
                               enabled: !_saving,
-                              keyboardType: TextInputType.number,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: parameter.allowsFractionalMinutes,
+                              ),
                               decoration: InputDecoration(
                                 border: const OutlineInputBorder(),
                                 helperText:
@@ -447,9 +455,16 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
                                 errorMaxLines: 3,
                               ),
                               validator: (text) {
-                                final value = int.tryParse(text?.trim() ?? '');
+                                final normalized = (text ?? '')
+                                    .trim()
+                                    .replaceAll(',', '.');
+                                final value = parameter.allowsFractionalMinutes
+                                    ? double.tryParse(normalized)
+                                    : int.tryParse(normalized);
                                 return value != null && parameter.accepts(value)
                                     ? null
+                                    : parameter.allowsFractionalMinutes
+                                    ? 'Wert von ${parameter.minimum} bis ${parameter.maximum} eingeben (maximal eine Nachkommastelle).'
                                     : 'Ganze Zahl von ${parameter.minimum} bis ${parameter.maximum} eingeben.';
                               },
                             ),

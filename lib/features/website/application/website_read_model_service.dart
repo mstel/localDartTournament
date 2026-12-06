@@ -367,8 +367,10 @@ class WebsiteReadModelService {
     CreatedTournament tournament,
   ) {
     final phaseViews = const TournamentPhaseViews().derive(tournament);
+    final tournamentJson = tournament.toJson()
+      ..remove('planningParameterSnapshot');
     return {
-      ...tournament.toJson(),
+      ...tournamentJson,
       // Ensure finishedAt is always present for the website; fall back
       // to startedAt or createdAt for legacy Challonge imports where the
       // public page scrape did not provide a completion timestamp.

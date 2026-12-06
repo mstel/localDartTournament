@@ -79,6 +79,37 @@ void main() {
     expect(find.text('Normales Turnier'), findsOneWidget);
   });
 
+  testWidgets('does not show private timing assumptions on overview cards', (
+    tester,
+  ) async {
+    final tournament = CreatedTournament(
+      name: 'Abgeschlossen',
+      players: const [],
+      stages: const [],
+      runStages: const [],
+      completedStageIndexes: {0},
+      planningParameterSnapshot: const {
+        'minutes501DoubleOut': 3.5,
+        'boardIdleMinutes': 3.5,
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSummaryCard(
+            tournament: tournament,
+            onOpen: () {},
+            onDelete: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('Zeitannahmen'), findsNothing);
+    expect(find.textContaining('min/Leg'), findsNothing);
+  });
+
   testWidgets('offers quick edit from the tournament actions menu', (
     tester,
   ) async {

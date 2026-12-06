@@ -57,7 +57,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
-    Map<String, int>? planningParameterSnapshot,
+    Map<String, num>? planningParameterSnapshot,
   }) async {
     final tournament = defaults.applyToTournament(
       _buildTournament(
@@ -125,7 +125,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
-    Map<String, int>? planningParameterSnapshot,
+    Map<String, num>? planningParameterSnapshot,
   }) async {
     final cleanDraft = CreatedTournament.fromJson({
       'name': name,
@@ -173,7 +173,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
-    Map<String, int>? planningParameterSnapshot,
+    Map<String, num>? planningParameterSnapshot,
   }) async {
     if (hasRecordedResults(existing)) {
       throw StateError(
@@ -315,7 +315,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
-    Map<String, int>? planningParameterSnapshot,
+    Map<String, num>? planningParameterSnapshot,
   }) {
     return CreatedTournament(
       boardCount: boardCount.clamp(1, 64),

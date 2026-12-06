@@ -181,6 +181,14 @@ Map<String, int> _stringIntMapFromJson(Object? value) {
   };
 }
 
+Map<String, num> _stringNumMapFromJson(Object? value) {
+  if (value is! Map) return const {};
+  return {
+    for (final entry in value.entries)
+      if (entry.value is num) entry.key.toString(): entry.value as num,
+  };
+}
+
 Map<String, String> _stringStringMapFromJson(Object? value) {
   if (value is! Map) return const {};
   return {
@@ -1094,7 +1102,7 @@ class CreatedTournament {
     this.plannedMinimumMinutes,
     this.plannedMinutes,
     this.plannedMatches,
-    Map<String, int>? planningParameterSnapshot,
+    Map<String, num>? planningParameterSnapshot,
     this.plannedMatchEndSeconds = const [],
     Set<int>? completedStageIndexes,
     Set<String>? acknowledgedGroupEndReviews,
@@ -1301,7 +1309,7 @@ class CreatedTournament {
       plannedMinutes: json['plannedMinutes'] as int?,
       plannedMatches: json['plannedMatches'] as int?,
       planningParameterSnapshot: json['planningParameterSnapshot'] is Map
-          ? _stringIntMapFromJson(json['planningParameterSnapshot'])
+          ? _stringNumMapFromJson(json['planningParameterSnapshot'])
           : null,
       plannedMatchEndSeconds: _intListFromJson(json['plannedMatchEndSeconds']),
       completedStageIndexes: _intListFromJson(
@@ -1379,7 +1387,7 @@ class CreatedTournament {
 
   int? plannedMinimumMinutes;
   int? plannedMinutes, plannedMatches;
-  final Map<String, int>? planningParameterSnapshot;
+  final Map<String, num>? planningParameterSnapshot;
   List<int> plannedMatchEndSeconds;
   final Set<int> completedStageIndexes;
   final Set<String> acknowledgedGroupEndReviews;

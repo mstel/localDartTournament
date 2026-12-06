@@ -381,7 +381,7 @@ class TournamentFormatPlanner {
   double _matchMinutes(TournamentGameFormat format) =>
       _legMinutes(format) * PlanningDuration.estimatedMatchLegs(format);
 
-  int estimatedMinutesPerLeg(TournamentGameFormat format) =>
+  double estimatedMinutesPerLeg(TournamentGameFormat format) =>
       _legMinutes(format);
 
   double estimatedMatchMinutes(TournamentGameFormat format) =>
@@ -466,7 +466,7 @@ class TournamentFormatPlanner {
         : format501;
   }
 
-  int _legMinutes(TournamentGameFormat format) {
+  double _legMinutes(TournamentGameFormat format) {
     if (format.x01Score == 301 && format.checkoutType == 'double_out') {
       return parameters.minutes301DoubleOut;
     }

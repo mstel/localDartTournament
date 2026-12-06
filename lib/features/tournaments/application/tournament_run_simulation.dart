@@ -208,7 +208,8 @@ class TournamentRunSimulation {
         final board = entry.match.boardNumber;
         if (board != null) {
           _boardAvailableAt[board] =
-              _elapsedSeconds + _planningParameters.boardIdleMinutes * 60;
+              _elapsedSeconds +
+              (_planningParameters.boardIdleMinutes * 60).round();
         }
       }
       _prepareCurrentStage();

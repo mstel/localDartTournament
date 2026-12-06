@@ -1,3 +1,10 @@
+# 4.3.6+159
+
+- **Zeitannahmen**: Zeitparameter lassen sich mit einer Nachkommastelle
+  einstellen. Dezimale Board-Leerstandszeiten werden sekundengenau berechnet.
+- **Abgeschlossene Turniere**: Interne Zeitannahmen stehen nur noch im Bereich
+  „Uhr & Zeiteinstellungen“, nicht in der Übersicht oder im Homepage-Datenmodell.
+
 # 4.3.5+158
 
 - **Turniererstellung**: Neu erstellte Turniere können direkt bearbeitet werden.

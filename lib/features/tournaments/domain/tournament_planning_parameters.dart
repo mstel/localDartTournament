@@ -9,16 +9,45 @@ enum PlanningParameter {
   maximumGroups('Turnieraufbau', 'Maximale Gruppenzahl', 4, 1, 64),
   qualifiersPerGroup('Turnieraufbau', 'Weiterkommen je Gruppe', 2, 1, 64),
   maximumSuggestions('Turnieraufbau', 'Anzahl Vorschläge', 3, 1, 64),
-  minutes301DoubleOut('Minuten pro Leg', '301 · Double Out', 3, 1, 120),
-  minutes501DoubleOut('Minuten pro Leg', '501 · Double Out', 5, 1, 120),
-  minutes301SingleOut('Minuten pro Leg', '301 · Single Out', 2, 1, 120),
-  minutes501SingleOut('Minuten pro Leg', '501 · Single Out', 4, 1, 120),
+  minutes301DoubleOut(
+    'Minuten pro Leg',
+    '301 · Double Out',
+    3,
+    1,
+    120,
+    allowsFractionalMinutes: true,
+  ),
+  minutes501DoubleOut(
+    'Minuten pro Leg',
+    '501 · Double Out',
+    5,
+    1,
+    120,
+    allowsFractionalMinutes: true,
+  ),
+  minutes301SingleOut(
+    'Minuten pro Leg',
+    '301 · Single Out',
+    2,
+    1,
+    120,
+    allowsFractionalMinutes: true,
+  ),
+  minutes501SingleOut(
+    'Minuten pro Leg',
+    '501 · Single Out',
+    4,
+    1,
+    120,
+    allowsFractionalMinutes: true,
+  ),
   boardIdleMinutes(
     'Pausen / Boardwechsel',
     'Leerstand Minuten/Board',
     4,
     0,
     120,
+    allowsFractionalMinutes: true,
   ),
   fallbackSingleOutMinutes(
     'Minuten pro Leg',
@@ -26,6 +55,7 @@ enum PlanningParameter {
     7,
     1,
     120,
+    allowsFractionalMinutes: true,
   ),
   fallbackOtherMinutes(
     'Minuten pro Leg',
@@ -33,6 +63,7 @@ enum PlanningParameter {
     10,
     1,
     120,
+    allowsFractionalMinutes: true,
   ),
   missingMatchPenalty(
     'Bewertung (Strafpunkte)',
@@ -61,22 +92,28 @@ enum PlanningParameter {
     this.label,
     this.defaultValue,
     this.minimum,
-    this.maximum,
-  );
+    this.maximum, {
+    this.allowsFractionalMinutes = false,
+  });
   final String category;
   final String label;
-  final int defaultValue;
-  final int minimum;
-  final int maximum;
+  final num defaultValue;
+  final num minimum;
+  final num maximum;
+  final bool allowsFractionalMinutes;
 
-  bool accepts(int value) => value >= minimum && value <= maximum;
+  bool accepts(num value) {
+    if (!value.isFinite || value < minimum || value > maximum) return false;
+    if (!allowsFractionalMinutes) return value == value.roundToDouble();
+    return (value * 10 - (value * 10).round()).abs() < 1e-8;
+  }
 }
 
 /// Immutable, validated values shared by settings and the planning engine.
 class TournamentPlanningParameters {
   const TournamentPlanningParameters() : _values = const {};
 
-  TournamentPlanningParameters.fromValues(Map<PlanningParameter, int> values)
+  TournamentPlanningParameters.fromValues(Map<PlanningParameter, num> values)
     : _values = Map.unmodifiable(values) {
     for (final entry in values.entries) {
       if (!entry.key.accepts(entry.value)) {
@@ -89,32 +126,50 @@ class TournamentPlanningParameters {
     return TournamentPlanningParameters.fromValues({
       for (final parameter in PlanningParameter.values)
         parameter: switch (json[parameter.name]) {
-          final int value when parameter.accepts(value) => value,
+          final num value when parameter.accepts(value) => value,
           _ => parameter.defaultValue,
         },
     });
   }
 
-  final Map<PlanningParameter, int> _values;
-  int value(PlanningParameter parameter) =>
+  final Map<PlanningParameter, num> _values;
+  num value(PlanningParameter parameter) =>
       _values[parameter] ?? parameter.defaultValue;
-  Map<String, int> toJson() => {
+  Map<String, num> toJson() => {
     for (final parameter in PlanningParameter.values)
       parameter.name: value(parameter),
   };
-  int get maximumGroups => value(PlanningParameter.maximumGroups);
-  int get qualifiersPerGroup => value(PlanningParameter.qualifiersPerGroup);
-  int get maximumSuggestions => value(PlanningParameter.maximumSuggestions);
-  int get minutes301DoubleOut => value(PlanningParameter.minutes301DoubleOut);
-  int get minutes501DoubleOut => value(PlanningParameter.minutes501DoubleOut);
-  int get minutes301SingleOut => value(PlanningParameter.minutes301SingleOut);
-  int get minutes501SingleOut => value(PlanningParameter.minutes501SingleOut);
-  int get boardIdleMinutes => value(PlanningParameter.boardIdleMinutes);
-  int get fallbackSingleOutMinutes =>
-      value(PlanningParameter.fallbackSingleOutMinutes);
-  int get fallbackOtherMinutes => value(PlanningParameter.fallbackOtherMinutes);
-  int get missingMatchPenalty => value(PlanningParameter.missingMatchPenalty);
-  int get timeWindowPenalty => value(PlanningParameter.timeWindowPenalty);
+  int get maximumGroups => value(PlanningParameter.maximumGroups).toInt();
+  int get qualifiersPerGroup =>
+      value(PlanningParameter.qualifiersPerGroup).toInt();
+  int get maximumSuggestions =>
+      value(PlanningParameter.maximumSuggestions).toInt();
+  double get minutes301DoubleOut =>
+      value(PlanningParameter.minutes301DoubleOut).toDouble();
+  double get minutes501DoubleOut =>
+      value(PlanningParameter.minutes501DoubleOut).toDouble();
+  double get minutes301SingleOut =>
+      value(PlanningParameter.minutes301SingleOut).toDouble();
+  double get minutes501SingleOut =>
+      value(PlanningParameter.minutes501SingleOut).toDouble();
+  double get boardIdleMinutes =>
+      value(PlanningParameter.boardIdleMinutes).toDouble();
+  double get fallbackSingleOutMinutes =>
+      value(PlanningParameter.fallbackSingleOutMinutes).toDouble();
+  double get fallbackOtherMinutes =>
+      value(PlanningParameter.fallbackOtherMinutes).toDouble();
+  int get missingMatchPenalty =>
+      value(PlanningParameter.missingMatchPenalty).toInt();
+  int get timeWindowPenalty =>
+      value(PlanningParameter.timeWindowPenalty).toInt();
   int get targetDurationPenalty =>
-      value(PlanningParameter.targetDurationPenalty);
+      value(PlanningParameter.targetDurationPenalty).toInt();
+}
+
+String formatPlanningMinutes(num value) {
+  final formatted = value.toStringAsFixed(1);
+  return (formatted.endsWith('.0')
+          ? formatted.substring(0, formatted.length - 2)
+          : formatted)
+      .replaceAll('.', ',');
 }
