@@ -11,16 +11,18 @@ class ConfigurationEstimate {
     this.minutes,
     this.totalMatches,
     this.minimumMatches,
-    this.variableMatches, [
+    this.variableMatches, {
     this.matchEndSeconds = const [],
     this.waitMinutes = 0,
     this.minimumMinutes = 0,
-  ]);
+    this.planningParameterSnapshot,
+  });
   final int minutes, totalMatches, minimumMatches;
   final bool variableMatches;
   final List<int> matchEndSeconds;
   final double waitMinutes;
   final int minimumMinutes;
+  final Map<String, int>? planningParameterSnapshot;
 }
 
 /// Uses an isolated production runtime; never mutates or saves the draft.
@@ -257,9 +259,10 @@ class ConfigurationDurationEstimator {
       totalMatches,
       minimumMatches,
       variableMatches,
-      matchEndSeconds..sort(),
-      waitMinutes,
-      minimumEstimate,
+      matchEndSeconds: matchEndSeconds..sort(),
+      waitMinutes: waitMinutes,
+      minimumMinutes: minimumEstimate,
+      planningParameterSnapshot: parameters.toJson(),
     );
   }
 

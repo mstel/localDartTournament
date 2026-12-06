@@ -14,6 +14,9 @@ class QualificationCertainty {
   }) {
     if (fixedPlaces < 1 || place > fixedPlaces) return false;
     if (matches.every((match) => match.isResolved)) return true;
+    if (matches.any((match) => match.isDecider && !match.isResolved)) {
+      return false;
+    }
     // Swiss opponents in future rounds are not assigned yet. Their absence
     // must never be interpreted as zero remaining games for a player.
     if (matches.any((match) => !match.isResolved && !match.hasPlayers)) {
@@ -55,6 +58,9 @@ class QualificationCertainty {
   }) {
     if (fixedPlaces < 1 || place <= fixedPlaces) return false;
     if (matches.every((match) => match.isResolved)) return true;
+    if (matches.any((match) => match.isDecider && !match.isResolved)) {
+      return false;
+    }
     if (matches.any((match) => !match.isResolved && !match.hasPlayers)) {
       return false;
     }

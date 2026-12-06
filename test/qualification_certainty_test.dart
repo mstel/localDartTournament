@@ -143,6 +143,45 @@ void main() {
     );
   });
 
+  test('unresolved decider prevents definite advancement and elimination', () {
+    final players = [
+      for (final index in [20, 21, 22]) TournamentPlayer.generated(index),
+    ];
+    final tied = PlayerStanding(players[0])..points = 12;
+    final rival = PlayerStanding(players[1])..points = 12;
+    final other = PlayerStanding(players[2])..points = 3;
+    final decider = GroupMatch(
+      homePlayer: players[0],
+      awayPlayer: players[1],
+      round: 7,
+      isDecider: true,
+    );
+    const certainty = QualificationCertainty();
+
+    expect(
+      certainty.isCertain(
+        standing: tied,
+        place: 1,
+        fixedPlaces: 1,
+        standings: [tied, rival, other],
+        matches: [decider],
+        tieBreakers: const ['points', 'legDifference'],
+      ),
+      isFalse,
+    );
+    expect(
+      certainty.isEliminatedCertain(
+        standing: other,
+        place: 3,
+        fixedPlaces: 2,
+        standings: [tied, rival, other],
+        matches: [decider],
+        tieBreakers: const ['points', 'legDifference'],
+      ),
+      isFalse,
+    );
+  });
+
   test(
     'continues through legs-for and completed head-to-head tie-breakers',
     () {

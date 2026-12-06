@@ -93,7 +93,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   int? _manualExtraCount;
   Map<String, QualificationPlaceStatus> _qualificationPlaceStatuses = const {};
   bool _autoAdjustQualification = true;
-  String _qualificationAdvancementPolicy = 'larger_group';
+  String _qualificationAdvancementPolicy = 'automatic';
   bool _allowGroupTieBreakDeciders = false;
   TournamentGameFormat _tieBreakGameFormat = const TournamentGameFormat(
     bestOfLegs: 1,
@@ -1560,6 +1560,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   void _syncParticipantCountToPlayers() {
     if (_players.isNotEmpty) {
       _playerCountController.text = '${_players.length}';
+      _syncQualificationAfterChange();
     }
   }
 
@@ -1576,6 +1577,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       participantCount,
     );
     _groupQualifierCountController.text = '$defaultCount';
+    _syncQualificationAfterChange();
   }
 
   void _generatePlayers() {
@@ -2075,7 +2077,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _manualExtraCount = null;
     _qualificationPlaceStatuses = const {};
     _autoAdjustQualification = true;
-    _qualificationAdvancementPolicy = 'larger_group';
+    _qualificationAdvancementPolicy = 'automatic';
     _allowGroupTieBreakDeciders = false;
     _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
     _selectedExtraGroups.clear();
@@ -2153,7 +2155,19 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         );
 
         _autoAdjustQualification = stage.qualificationAutoAdjust;
-        _qualificationAdvancementPolicy = stage.qualificationAdvancementPolicy;
+        _qualificationAdvancementPolicy =
+            stage.qualificationAutoAdjust &&
+                (stage.qualificationAdvancementPolicy == 'best_rank' &&
+                        !QualificationPlanEngine.canUseBestRankPolicy(
+                          groupSizes: stage.groupSizes,
+                          totalQualifiers: stage.qualifiedParticipantCount ?? 0,
+                        ) ||
+                    stage.qualificationAdvancementPolicy == 'larger_group' &&
+                        !QualificationPlanEngine.canUseLargerGroupPolicy(
+                          stage.groupSizes,
+                        ))
+            ? 'automatic'
+            : stage.qualificationAdvancementPolicy;
         _groupDrawOnStart = false;
         if (stage.groupDrawOnStart) {
           _groupAllocationMode = GroupPlayerAllocationMode.random;
@@ -2179,7 +2193,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _manualExtraCount = null;
         _qualificationPlaceStatuses = const {};
         _autoAdjustQualification = true;
-        _qualificationAdvancementPolicy = 'larger_group';
+        _qualificationAdvancementPolicy = 'automatic';
         _allowGroupTieBreakDeciders = false;
         _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
         _groupTieBreakers
@@ -2359,18 +2373,16 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   groupAssignmentMode: 'manual',
                   groupPlayTypes: List.filled(groups, 'round_robin'),
                   groupRoundRobinRepeats: List.filled(groups, 1),
-                  qualifiedParticipantCount:
-                      groups == 1 || suggestion.stages.length == 1
+                  qualifiedParticipantCount: suggestion.stages.length == 1
                       ? null
                       : qualifierCount,
-                  fixedQualifiersByGroup:
-                      groups == 1 || suggestion.stages.length == 1
+                  fixedQualifiersByGroup: suggestion.stages.length == 1
                       ? const []
                       : qualifiersByGroup,
-                  qualificationSummary:
-                      groups == 1 || suggestion.stages.length == 1
+                  qualificationSummary: suggestion.stages.length == 1
                       ? null
                       : 'Bis zu ${suggestion.qualifiersPerGroup} Beste jeder Gruppe',
+                  qualificationAdvancementPolicy: 'automatic',
                   gameFormat: suggestion.stages.first.format,
                 ),
         );
@@ -2564,6 +2576,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           plannedMinimumMinutes: _configurationEstimate?.minimumMinutes,
           plannedMinutes: _configurationEstimate?.minutes,
           plannedMatches: _configurationEstimate?.totalMatches,
+          planningParameterSnapshot:
+              _configurationEstimate?.planningParameterSnapshot,
         );
       } else if (existing != null) {
         tournament = await controller.createTournamentCopy(
@@ -2578,6 +2592,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           plannedMinimumMinutes: _configurationEstimate?.minimumMinutes,
           plannedMinutes: _configurationEstimate?.minutes,
           plannedMatches: _configurationEstimate?.totalMatches,
+          planningParameterSnapshot:
+              _configurationEstimate?.planningParameterSnapshot,
         );
       } else {
         tournament = await controller.createTournament(
@@ -2592,6 +2608,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           plannedMinimumMinutes: _configurationEstimate?.minimumMinutes,
           plannedMinutes: _configurationEstimate?.minutes,
           plannedMatches: _configurationEstimate?.totalMatches,
+          planningParameterSnapshot:
+              _configurationEstimate?.planningParameterSnapshot,
         );
       }
       if (!mounted) return;
@@ -3356,7 +3374,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       onSubmitted: (_) => _saveTournamentNameDraft(),
                       onChanged: (_) {
                         _markDirty();
-                        setState(() {});
+                        setState(_syncQualificationAfterChange);
                       },
                     );
                     final pickNameButton = OutlinedButton.icon(

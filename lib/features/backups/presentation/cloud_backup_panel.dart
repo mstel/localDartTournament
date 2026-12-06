@@ -151,8 +151,168 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     });
   }
 
-  Future<void> _synchronize() =>
-      _run(SupabaseWorkspaceSyncService.instance.synchronize);
+  Future<void> _synchronize() => _run(() async {
+    final backups = await BackupService.create();
+    final local = await backups.inspect(await backups.exportBytes());
+    final repository = SupabaseBackupRepository();
+    final cloudUpdatedAt = await repository.backupUpdatedAt();
+    final cloud = cloudUpdatedAt == null
+        ? null
+        : await repository.download(backups);
+    final localUpdatedAt = await _localWorkspaceUpdatedAt(backups);
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Datenstände vor dem Abgleich'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Lokal zuletzt geändert: ${_formatDate(localUpdatedAt)}\n'
+                'Cloud zuletzt geändert: ${_formatDate(cloudUpdatedAt)}\n'
+                '${_versionRelation(local, cloud, localUpdatedAt, cloudUpdatedAt)}',
+              ),
+              const SizedBox(height: 12),
+              _inventoryLine(
+                'Spielerkatalog',
+                local.inventory.players,
+                cloud?.inventory.players,
+                noun: 'Spieler',
+              ),
+              _inventoryLine(
+                'Performance Stats',
+                local.inventory.performanceStatRecords,
+                cloud?.inventory.performanceStatRecords,
+                noun: 'Datensätze',
+              ),
+              _inventoryLine(
+                'Ranglisten',
+                local.inventory.rankings,
+                cloud?.inventory.rankings,
+                noun: 'Ranglisten',
+              ),
+              if (local.inventory.rankingSettings.isNotEmpty ||
+                  (cloud?.inventory.rankingSettings.isNotEmpty ?? false)) ...[
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('Ranglisten-Einstellungen:'),
+                ),
+                Text(
+                  'Lokal: ${local.inventory.rankingSettings.isEmpty ? 'keine' : local.inventory.rankingSettings.join('\n')}',
+                ),
+                Text(
+                  'Cloud: ${cloud == null || cloud.inventory.rankingSettings.isEmpty ? 'keine' : cloud.inventory.rankingSettings.join('\n')}',
+                ),
+                const Text(
+                  'Individuelle Ranglisten-Zeitstempel werden ab Version 4.3.3 erfasst. Bei älteren Ranglisten ist die frühere Änderungshistorie nicht gespeichert; sie erhalten einen Zeitstempel, sobald sie erneut geändert werden.',
+                ),
+              ],
+              _inventoryLine(
+                'Kalender',
+                local.inventory.calendarEntries,
+                cloud?.inventory.calendarEntries,
+                noun: 'Einträge',
+              ),
+              _inventoryLine(
+                'Liga- & Freundschaftsspiele',
+                local.inventory.completedLeagueMatches,
+                cloud?.inventory.completedLeagueMatches,
+                noun: 'abgeschlossene Turniere',
+              ),
+              _inventoryLine(
+                'Turniere',
+                local.inventory.completedTournaments,
+                cloud?.inventory.completedTournaments,
+                noun: 'abgeschlossene Turniere',
+              ),
+              if (cloud == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Im Cloud-Konto liegt noch kein Datenstand.'),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Abgleich fortsetzen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await SupabaseWorkspaceSyncService.instance.synchronize();
+  });
+
+  Future<DateTime?> _localWorkspaceUpdatedAt(BackupService backups) async {
+    DateTime? latest;
+    for (final entry in backups.files.entries) {
+      if (entry.key == 'tournaments.json.v22.bak' ||
+          !await entry.value.exists()) {
+        continue;
+      }
+      final modified = await entry.value.lastModified();
+      if (latest == null || modified.isAfter(latest)) latest = modified;
+    }
+    return latest;
+  }
+
+  String _formatDate(DateTime? date) => date == null
+      ? 'kein Datenstand'
+      : MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
+
+  String _versionRelation(
+    BackupPreview localPreview,
+    BackupPreview? cloudPreview,
+    DateTime? local,
+    DateTime? cloud,
+  ) {
+    if (cloudPreview != null &&
+        localPreview.storeHashes.length == cloudPreview.storeHashes.length &&
+        localPreview.storeHashes.keys.every(
+          (key) =>
+              localPreview.storeHashes[key] == cloudPreview.storeHashes[key],
+        )) {
+      return 'Die Datenstände sind inhaltlich unverändert.';
+    }
+    if (local == null && cloud == null) return 'Kein Datenstand vorhanden.';
+    if (cloud == null) return 'Der lokale Datenstand ist neuer.';
+    if (local == null) return 'Der Cloud-Datenstand ist neuer.';
+    final difference = local.difference(cloud).inSeconds;
+    if (difference.abs() <= 2) {
+      return 'Zeitstempel gleich, aber Inhalte unterscheiden sich.';
+    }
+    return difference > 0
+        ? 'Der lokale Datenstand ist neuer.'
+        : 'Der Cloud-Datenstand ist neuer.';
+  }
+
+  Widget _inventoryLine(
+    String label,
+    int local,
+    int? cloud, {
+    required String noun,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      '$label: lokal $local $noun · Cloud ${cloud ?? '—'} $noun'
+      '${cloud == null
+          ? ''
+          : local == cloud
+          ? ' · Anzahl gleich'
+          : local > cloud
+          ? ' · lokal mehr'
+          : ' · Cloud mehr'}',
+    ),
+  );
 
   Future<void> _restore() => _run(() async {
     final backups = await BackupService.create();

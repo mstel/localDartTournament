@@ -2787,8 +2787,8 @@ void main() {
 
     final tournament = _tournament()
       ..activeStageIndex = 1
-      ..secondScreenActiveLayout = 'KO-Layout'
-      ..secondScreenLayouts['KO-Layout'] = const [
+      ..secondScreenActiveLayout = 'knockout::KO-Layout'
+      ..secondScreenLayouts['knockout::KO-Layout'] = const [
         SecondScreenWidgetPlacement(widgetId: 'boards'),
       ];
     await tester.pumpWidget(
@@ -4795,9 +4795,18 @@ void main() {
     final tournament = _tournament()
       ..addActivity(
         'tie_break_scheduled',
-        'Stechen angesetzt: Anna vs. Ben '
+        'Stechen angesetzt: A vs. B '
             '(Entscheidungsspiel, 501 Double Out, Best of 3, Gruppe A).',
       );
+    (tournament.runStages.first as GroupTournamentRunStage).groups.first.matches
+        .add(
+          GroupMatch(
+            homePlayer: tournament.players[0],
+            awayPlayer: tournament.players[1],
+            round: 7,
+            isDecider: true,
+          ),
+        );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -4815,9 +4824,23 @@ void main() {
       find.byKey(const ValueKey('persistent-tie-break-notice')),
       findsWidgets,
     );
+    expect(find.text('Stechen erforderlich'), findsWidgets);
+    expect(find.text('A vs. B'), findsWidgets);
+    tournament.activeStageIndex = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(
-      find.textContaining('Stechen angesetzt: Anna vs. Ben'),
-      findsWidgets,
+      find.byKey(const ValueKey('persistent-tie-break-notice')),
+      findsNothing,
     );
   });
 
@@ -5444,9 +5467,13 @@ class _MemoryTournamentStorage extends TournamentStorage {
     required String name,
     required List<SecondScreenWidgetPlacement>? placements,
     required bool activate,
+    String? defaultForType,
   }) async {
     if (placements == null) {
       tournament.secondScreenLayouts.remove(name);
+      tournament.secondScreenDefaultLayouts.removeWhere(
+        (_, layoutName) => layoutName == name,
+      );
       if (tournament.secondScreenActiveLayout == name) {
         tournament.secondScreenActiveLayout = null;
       }
@@ -5455,6 +5482,9 @@ class _MemoryTournamentStorage extends TournamentStorage {
     tournament.secondScreenLayouts[name] =
         List<SecondScreenWidgetPlacement>.from(placements);
     if (activate) tournament.secondScreenActiveLayout = name;
+    if (defaultForType != null) {
+      tournament.secondScreenDefaultLayouts[defaultForType] = name;
+    }
   }
 }
 

@@ -6,6 +6,8 @@ import '../../../../shared/theme/tournament_display_palette.dart';
 import '../../domain/engines/placement_engine.dart';
 import '../../domain/engines/group_standings_engine.dart';
 import '../../domain/knockout_round_names.dart';
+import '../../domain/tournament_format_planner.dart';
+import '../../domain/tournament_planning_parameters.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/tournament_models.dart';
@@ -237,6 +239,14 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
                                           key: const ValueKey(
                                             'expected-duration-range',
                                           ),
+                                        ),
+                                      ),
+                                    if (_planningParameterSummary()
+                                        case final parameterSummary?)
+                                      Text(
+                                        parameterSummary,
+                                        key: const ValueKey(
+                                          'duration-parameter-summary',
                                         ),
                                       ),
                                     if (timing == null && expectedRange == null)
@@ -597,6 +607,33 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
       minimumMinutes: range.minimumMinutes,
       maximumMinutes: range.maximumMinutes,
     );
+  }
+
+  String? _planningParameterSummary() {
+    final saved = tournament.planningParameterSnapshot;
+    if (saved == null || saved.isEmpty) return null;
+
+    final parameters = TournamentPlanningParameters.fromJson(saved);
+    final planner = TournamentFormatPlanner(parameters: parameters);
+    final formats = <String, TournamentGameFormat>{};
+    for (final stage in tournament.stages) {
+      final format = stage.gameFormat;
+      final key =
+          '${format.gameType}:${format.x01Score}:${format.checkoutType}:${format.doubleIn}';
+      formats.putIfAbsent(key, () => format);
+    }
+    if (formats.isEmpty) return null;
+
+    final formatSummaries = formats.values.map((format) {
+      final label = format.gameType == 'cricket'
+          ? 'Cricket'
+          : '${format.x01Score} '
+                '${format.doubleIn ? 'Double In / ' : ''}'
+                '${format.checkoutLabel}';
+      return '$label: ${planner.estimatedMinutesPerLeg(format)} min/Leg';
+    });
+    return 'Zeitannahmen: ${formatSummaries.join(' · ')} · '
+        'Board-Leerstand: ${parameters.boardIdleMinutes} min je Wechsel';
   }
 
   void _openPlayer(BuildContext context, TournamentPlayer player) {

@@ -72,12 +72,20 @@ void main() {
           plannedMinimumMinutes: 90,
           plannedMinutes: 150,
           plannedMatches: 42,
+          planningParameterSnapshot: const {
+            'minutes501DoubleOut': 4,
+            'boardIdleMinutes': 5,
+          },
         );
 
     final restored = CreatedTournament.fromJson(tournament.toJson());
     expect(restored.plannedMinimumMinutes, 90);
     expect(restored.plannedMinutes, 150);
     expect(restored.plannedMatches, 42);
+    expect(restored.planningParameterSnapshot, {
+      'minutes501DoubleOut': 4,
+      'boardIdleMinutes': 5,
+    });
   });
 
   test(
@@ -124,14 +132,14 @@ void main() {
       expect(request, isNotNull);
       expect(request!.modeLabel, 'Zufällig');
       expect(request.consumed, isFalse);
-      expect(
-        request.groups.map((group) => group.name).toList(),
-        ['Gruppe A', 'Gruppe B'],
-      );
-      expect(
-        request.groups.map((group) => group.members.single).toList(),
-        [firstPlayer.name, secondPlayer.name],
-      );
+      expect(request.groups.map((group) => group.name).toList(), [
+        'Gruppe A',
+        'Gruppe B',
+      ]);
+      expect(request.groups.map((group) => group.members.single).toList(), [
+        firstPlayer.name,
+        secondPlayer.name,
+      ]);
     },
   );
 
@@ -207,6 +215,10 @@ void main() {
         completedStageIndexes: {0},
         blockedBoards: {1},
         totalPausedSeconds: 30,
+        planningParameterSnapshot: const {
+          'minutes501DoubleOut': 4,
+          'boardIdleMinutes': 5,
+        },
       );
 
       final updated = await TournamentCreationController(storage: storage)
@@ -232,6 +244,10 @@ void main() {
       expect(updated.pausedAt, isNull);
       expect(updated.blockedBoards, isEmpty);
       expect(updated.totalPausedSeconds, 0);
+      expect(updated.planningParameterSnapshot, {
+        'minutes501DoubleOut': 4,
+        'boardIdleMinutes': 5,
+      });
       expect(storage.savedTournament, same(updated));
     },
   );

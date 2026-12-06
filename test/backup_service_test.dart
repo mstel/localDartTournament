@@ -5,7 +5,9 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/app/app_bootstrap.dart';
 import 'package:dart_tournament_manager/features/backups/data/backup_service.dart';
+import 'package:dart_tournament_manager/features/calendar/domain/calendar_event.dart';
 import 'package:dart_tournament_manager/features/league/domain/league_match.dart';
+import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
 import 'package:dart_tournament_manager/features/settings/data/planning_settings_storage.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/monthly_player_performance.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
@@ -186,6 +188,42 @@ void main() {
               )['files']['tournaments.json']['data']
               as String;
       expect(utf8.decode(base64Decode(original)), before);
+    },
+  );
+
+  test(
+    'backup preview summarizes the data that will be synchronized',
+    () async {
+      await seed();
+      await database.saveLocalRanking(
+        const LocalRanking(id: 'elo', name: 'Vereinsrangliste'),
+      );
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'club-night',
+          title: 'Vereinsabend',
+          date: DateTime(2026, 9, 10),
+        ),
+      );
+      final tournament = (await tournaments.loadTournaments()).single
+        ..finishedAt = DateTime.utc(2026, 9, 10);
+      await tournaments.saveTournament(tournament);
+
+      final preview = await service.inspect(await service.exportBytes());
+
+      expect(preview.inventory.players, 1);
+      expect(preview.inventory.performanceStatRecords, greaterThan(0));
+      expect(preview.inventory.calendarEntries, 1);
+      expect(preview.inventory.completedTournaments, 1);
+      expect(preview.inventory.rankingSettings, hasLength(1));
+      expect(
+        preview.inventory.rankingSettings.single,
+        contains('zuletzt geändert'),
+      );
+      expect(
+        preview.inventory.rankingSettings.single,
+        contains('"startRating":1000'),
+      );
     },
   );
 

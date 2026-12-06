@@ -35,13 +35,15 @@ Future<void> _pumpUntilVisible(WidgetTester tester, Finder finder) async {
 
 class _CalendarDatabase extends LocalAppDatabase {
   final List<CalendarEvent> events = [];
+  final List<PlayerProfile> profiles = [];
 
   @override
   Future<List<CalendarEvent>> loadCalendarEvents() async =>
       List<CalendarEvent>.of(events);
 
   @override
-  Future<List<PlayerProfile>> loadPlayerProfiles() async => const [];
+  Future<List<PlayerProfile>> loadPlayerProfiles() async =>
+      List<PlayerProfile>.of(profiles);
 
   @override
   Future<void> saveCalendarEvent(CalendarEvent event) async {
@@ -246,7 +248,11 @@ void main() {
     await _pumpDialogTransition(tester);
 
     await _pumpUntilVisible(tester, find.text('Jahresfeier'));
-    expect(find.textContaining('jedes Jahr'), findsOneWidget);
+    expect(database.events.single.title, 'Jahresfeier');
+    expect(
+      database.events.single.recurrence,
+      CalendarEventRecurrence.yearly,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -284,4 +290,85 @@ void main() {
       );
     },
   );
+
+  testWidgets('calendar month navigation refreshes the event list', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final currentMonthEvent = CalendarEvent(
+      id: 'current-month',
+      title: 'Aktueller Monat',
+      date: DateTime(now.year, now.month, 10),
+      recurrence: CalendarEventRecurrence.none,
+    );
+    final nextMonth = DateTime(now.year, now.month + 1, 1);
+    final nextMonthEvent = CalendarEvent(
+      id: 'next-month',
+      title: 'Folge-Monat',
+      date: DateTime(nextMonth.year, nextMonth.month, 10),
+      recurrence: CalendarEventRecurrence.none,
+    );
+    final database = _CalendarDatabase()
+      ..events.addAll([currentMonthEvent, nextMonthEvent]);
+
+    await tester.pumpWidget(
+      MaterialApp(home: CalendarPage(database: database)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Aktueller Monat'), findsWidgets);
+    expect(find.text('Folge-Monat'), findsNothing);
+
+    await tester.tap(find.byTooltip('Nächster Monat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aktueller Monat'), findsNothing);
+    expect(find.text('Folge-Monat'), findsWidgets);
+  });
+
+  testWidgets('catalog birthdays can edit home reminder and notes', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final database = _CalendarDatabase()
+      ..profiles.add(
+        PlayerProfile(
+          id: 'player-1',
+          firstName: 'Ada',
+          country: '',
+          city: '',
+          dartsSetupJson: PlayerProfile.encodeMetadata(
+            birthdate: '${now.day}.${now.month}.1990',
+          ),
+          createdAt: DateTime.utc(2020),
+          isActive: true,
+        ),
+      );
+
+    await tester.pumpWidget(
+      MaterialApp(home: CalendarPage(database: database)),
+    );
+    await tester.pumpAndSettle();
+    final birthdayEvent = find.byKey(
+      const ValueKey('calendar-day-event-birthday:player-1'),
+    );
+    await _pumpUntilVisible(tester, birthdayEvent);
+    await tester.tap(birthdayEvent);
+    await _pumpDialogTransition(tester);
+
+    final textFields = tester.widgetList<TextField>(find.byType(TextField));
+    expect(textFields.first.enabled, isFalse);
+    expect(textFields.last.enabled ?? true, isTrue);
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Erinnerung für die Feier',
+    );
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.tap(find.text('Speichern'));
+    await _pumpDialogTransition(tester);
+
+    final savedBirthday = database.events.single;
+    expect(savedBirthday.id, 'birthday:player-1');
+    expect(savedBirthday.description, 'Erinnerung für die Feier');
+    expect(savedBirthday.showHomeReminder, isFalse);
+  });
 }

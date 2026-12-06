@@ -267,8 +267,55 @@ void main() {
     expect(snapshot.birthdayGreetings, [
       'Andre hat heute Geburtstag!',
       'Rita hat heute Geburtstag!',
+      'Später hat in 1 Tag Geburtstag.',
     ]);
   });
+
+  test(
+    'shows birthday reminders within fourteen days around the date',
+    () async {
+      PlayerProfile profile({
+        required String id,
+        required String firstName,
+        required String birthdate,
+      }) => PlayerProfile(
+        id: id,
+        firstName: firstName,
+        country: '',
+        city: '',
+        dartsSetupJson: PlayerProfile.encodeMetadata(birthdate: birthdate),
+        createdAt: DateTime.utc(2020),
+        isActive: true,
+      );
+
+      final snapshot = await HomeOverviewService(
+        _FakeHomeOverviewSource(
+          tournaments: const [],
+          playerProfiles: [
+            profile(id: 'soon', firstName: 'Max', birthdate: '21.01.'),
+            profile(id: 'past', firstName: 'Mia', birthdate: '09.01.'),
+            profile(id: 'muted', firstName: 'Tom', birthdate: '18.01.'),
+          ],
+          calendarEvents: [
+            CalendarEvent(
+              id: 'birthday:muted',
+              title: 'Geburtstag: Tom',
+              date: DateTime(2000, 1, 18),
+              recurrence: CalendarEventRecurrence.yearly,
+              type: CalendarEventType.birthday,
+              showHomeReminder: false,
+            ),
+          ],
+        ),
+        clock: () => DateTime(2026, 1, 16, 12),
+      ).load();
+
+      expect(snapshot.birthdayGreetings, [
+        'Max hat in 5 Tagen Geburtstag.',
+        'Mia hatte vor 7 Tagen Geburtstag.',
+      ]);
+    },
+  );
 
   test('home overview selects the next recurring calendar event', () async {
     final snapshot = await HomeOverviewService(

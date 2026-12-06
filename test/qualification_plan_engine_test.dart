@@ -6,6 +6,39 @@ const _engine = QualificationPlanEngine();
 
 void main() {
   group('QualificationPlanEngine', () {
+    test(
+      'single group uses automatic distribution for top eight of eleven',
+      () {
+        expect(
+          QualificationPlanEngine.recommendedAutomaticPolicy(
+            groupSizes: const [11],
+            totalQualifiers: 8,
+          ),
+          'automatic',
+        );
+        expect(
+          QualificationPlanEngine.canUseBestRankPolicy(
+            groupSizes: const [11],
+            totalQualifiers: 8,
+          ),
+          isFalse,
+        );
+        expect(
+          QualificationPlanEngine.canUseLargerGroupPolicy(const [11]),
+          isFalse,
+        );
+
+        final plan = _engine.build(
+          groupSizes: const [11],
+          totalQualifiers: 8,
+          autoAdjust: true,
+          advancementPolicy: 'automatic',
+        );
+        expect(plan.fixedByGroup, [8]);
+        expect(plan.extraCount, 0);
+      },
+    );
+
     test('larger group priority keeps one remaining place as comparison', () {
       final plan = _engine.build(
         groupSizes: const [6, 5, 5],
@@ -41,27 +74,33 @@ void main() {
       expect(plan.statusFor(3, 3), QualificationPlaceStatus.comparison);
     });
 
-    test('equal groups disable larger-group advantage and auto-adjust cleanly', () {
-      expect(QualificationPlanEngine.canUseLargerGroupPolicy(const [8, 8]), isFalse);
-      expect(
-        QualificationPlanEngine.automaticPolicyFor(
+    test(
+      'equal groups disable larger-group advantage and auto-adjust cleanly',
+      () {
+        expect(
+          QualificationPlanEngine.canUseLargerGroupPolicy(const [8, 8]),
+          isFalse,
+        );
+        expect(
+          QualificationPlanEngine.automaticPolicyFor(
+            groupSizes: const [8, 8],
+            totalQualifiers: 6,
+          ),
+          'best_rank',
+        );
+
+        final plan = _engine.build(
           groupSizes: const [8, 8],
           totalQualifiers: 6,
-        ),
-        'best_rank',
-      );
+          autoAdjust: true,
+          advancementPolicy: 'larger_group',
+        );
 
-      final plan = _engine.build(
-        groupSizes: const [8, 8],
-        totalQualifiers: 6,
-        autoAdjust: true,
-        advancementPolicy: 'larger_group',
-      );
-
-      expect(plan.fixedByGroup, [3, 3]);
-      expect(plan.extraCount, 0);
-      expect(QualificationPlanEngine.isDistributionClear(plan), isTrue);
-    });
+        expect(plan.fixedByGroup, [3, 3]);
+        expect(plan.extraCount, 0);
+        expect(QualificationPlanEngine.isDistributionClear(plan), isTrue);
+      },
+    );
 
     test('7 qualifiers in two equal groups keeps comparison automatic', () {
       final plan = _engine.build(
@@ -174,34 +213,40 @@ void main() {
         advancementPolicy: 'automatic',
       );
       expect(plan.totalQualifiers, 8);
-      expect(plan.fixedByGroup.fold<int>(0, (s, v) => s + v) + plan.extraCount, 8);
-    });
-
-    test('manual fixed third place consumes one comparison slot, not an extra slot', () {
-      final plan = _engine.build(
-        groupSizes: const [6, 5, 5],
-        totalQualifiers: 8,
-        autoAdjust: false,
-        advancementPolicy: 'larger_group',
-        fixedByGroup: const [2, 2, 2],
-        manualExtraRank: 3,
-        manualExtraCount: 2,
-        selectedExtraGroups: const [1, 2, 3],
-        placeStatuses: const {
-          '1:3': QualificationPlaceStatus.fixed,
-          '2:3': QualificationPlaceStatus.comparison,
-          '3:3': QualificationPlaceStatus.comparison,
-        },
+      expect(
+        plan.fixedByGroup.fold<int>(0, (s, v) => s + v) + plan.extraCount,
+        8,
       );
-
-      expect(plan.extraGroups, [1, 2, 3]);
-      expect(plan.extraCount, 2);
-      expect(plan.lockedComparisonSlots, 1);
-      expect(plan.statusFor(1, 3), QualificationPlaceStatus.fixed);
-      expect(plan.statusFor(2, 3), QualificationPlaceStatus.comparison);
-      expect(plan.statusFor(3, 3), QualificationPlaceStatus.comparison);
-      expect(_engine.validationMessages(plan), isEmpty);
     });
+
+    test(
+      'manual fixed third place consumes one comparison slot, not an extra slot',
+      () {
+        final plan = _engine.build(
+          groupSizes: const [6, 5, 5],
+          totalQualifiers: 8,
+          autoAdjust: false,
+          advancementPolicy: 'larger_group',
+          fixedByGroup: const [2, 2, 2],
+          manualExtraRank: 3,
+          manualExtraCount: 2,
+          selectedExtraGroups: const [1, 2, 3],
+          placeStatuses: const {
+            '1:3': QualificationPlaceStatus.fixed,
+            '2:3': QualificationPlaceStatus.comparison,
+            '3:3': QualificationPlaceStatus.comparison,
+          },
+        );
+
+        expect(plan.extraGroups, [1, 2, 3]);
+        expect(plan.extraCount, 2);
+        expect(plan.lockedComparisonSlots, 1);
+        expect(plan.statusFor(1, 3), QualificationPlaceStatus.fixed);
+        expect(plan.statusFor(2, 3), QualificationPlaceStatus.comparison);
+        expect(plan.statusFor(3, 3), QualificationPlaceStatus.comparison);
+        expect(_engine.validationMessages(plan), isEmpty);
+      },
+    );
 
     test('validation still rejects genuinely too many advancing players', () {
       final plan = _engine.build(
@@ -241,7 +286,10 @@ void main() {
       );
 
       final restored = TournamentStage.fromJson(stage.toJson());
-      expect(restored.qualificationPlaceStatuses, stage.qualificationPlaceStatuses);
+      expect(
+        restored.qualificationPlaceStatuses,
+        stage.qualificationPlaceStatuses,
+      );
 
       final plan = _engine.build(
         groupSizes: restored.groupSizes,
@@ -261,22 +309,25 @@ void main() {
       expect(plan.statusFor(2, 3), QualificationPlaceStatus.comparison);
     });
 
-    test('legacy stages without place statuses are derived from old fields', () {
-      final json = <String, dynamic>{
-        'name': 'Gruppenphase',
-        'type': 'groups',
-        'groupSizes': [6, 5, 5],
-        'qualifiedParticipantCount': 8,
-        'qualifiersByGroup': [2, 3],
-        'fixedQualifiersByGroup': [3, 2, 2],
-        'extraQualifierRank': 3,
-        'extraQualifierCount': 1,
-      };
+    test(
+      'legacy stages without place statuses are derived from old fields',
+      () {
+        final json = <String, dynamic>{
+          'name': 'Gruppenphase',
+          'type': 'groups',
+          'groupSizes': [6, 5, 5],
+          'qualifiedParticipantCount': 8,
+          'qualifiersByGroup': [2, 3],
+          'fixedQualifiersByGroup': [3, 2, 2],
+          'extraQualifierRank': 3,
+          'extraQualifierCount': 1,
+        };
 
-      final stage = TournamentStage.fromJson(json);
-      expect(stage.qualificationPlaceStatuses['1:3'], 'fixed');
-      expect(stage.qualificationPlaceStatuses['2:3'], 'comparison');
-      expect(stage.qualificationPlaceStatuses['3:3'], 'comparison');
-    });
+        final stage = TournamentStage.fromJson(json);
+        expect(stage.qualificationPlaceStatuses['1:3'], 'fixed');
+        expect(stage.qualificationPlaceStatuses['2:3'], 'comparison');
+        expect(stage.qualificationPlaceStatuses['3:3'], 'comparison');
+      },
+    );
   });
 }

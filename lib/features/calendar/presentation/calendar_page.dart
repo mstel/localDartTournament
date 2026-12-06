@@ -23,12 +23,17 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<List<CalendarEvent>> _loadEvents() async {
     final events = await _database.loadCalendarEvents();
+    final savedBirthdays = {
+      for (final event in events)
+        if (event.id.startsWith('birthday:')) event.id: event,
+    };
     final profiles = await _database.loadPlayerProfiles();
     final birthdays = <CalendarEvent>[];
     for (final profile in profiles) {
       final date = _birthMonthDay(profile.birthdate);
       if (date == null) continue;
       final birthday = DateTime(2000, date.$1, date.$2);
+      final saved = savedBirthdays['birthday:${profile.id}'];
       birthdays.add(
         CalendarEvent(
           id: 'birthday:${profile.id}',
@@ -36,14 +41,20 @@ class _CalendarPageState extends State<CalendarPage> {
           date: birthday,
           recurrence: CalendarEventRecurrence.yearly,
           type: CalendarEventType.birthday,
-          showHomeReminder: true,
-          reminderStart: DateTime(2000, date.$1, date.$2 - 7),
-          reminderEnd: DateTime(2000, date.$1, date.$2 + 7),
+          description: saved?.description ?? '',
+          showHomeReminder: saved?.showHomeReminder ?? true,
+          reminderStart:
+              saved?.reminderStart ?? DateTime(2000, date.$1, date.$2 - 14),
+          reminderEnd:
+              saved?.reminderEnd ?? DateTime(2000, date.$1, date.$2 + 14),
           playerId: profile.id,
         ),
       );
     }
-    return [...events, ...birthdays];
+    return [
+      ...events.where((event) => !event.id.startsWith('birthday:')),
+      ...birthdays,
+    ];
   }
 
   (int, int)? _birthMonthDay(String value) {
@@ -97,7 +108,6 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _editEvent(CalendarEvent event) async {
-    if (event.playerId != null) return;
     final updated = await showDialog<CalendarEvent>(
       context: context,
       builder: (context) => _CalendarEventDialog(event: event),
@@ -204,6 +214,9 @@ class _CalendarPageState extends State<CalendarPage> {
         marked.putIfAbsent(date.day, () => <CalendarEvent>[]).add(event);
       }
     }
+    for (final dayEvents in marked.values) {
+      dayEvents.sort((a, b) => a.title.compareTo(b.title));
+    }
 
     return Column(
       children: [
@@ -273,9 +286,9 @@ class _CalendarPageState extends State<CalendarPage> {
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 7,
-                  mainAxisSpacing: 4,
-                  crossAxisSpacing: 4,
-                  childAspectRatio: 1,
+                  mainAxisSpacing: 3,
+                  crossAxisSpacing: 3,
+                  mainAxisExtent: 76,
                 ),
                 itemCount: mondayFirstOffset + daysInMonth,
                 itemBuilder: (context, index) {
@@ -287,43 +300,81 @@ class _CalendarPageState extends State<CalendarPage> {
                       DateUtils.dateOnly(date) ==
                       DateUtils.dateOnly(_selectedDate);
                   final today = DateUtils.isSameDay(date, DateTime.now());
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      setState(() => _selectedDate = date);
-                      if (dayEvents.isNotEmpty) {
-                        _editEvent(dayEvents.first);
-                      }
-                    },
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: dayEvents.isEmpty
-                            ? (selected
-                                  ? theme.colorScheme.primaryContainer
-                                  : null)
-                            : theme.colorScheme.secondaryContainer,
-                        border: Border.all(
-                          color: today
-                              ? theme.colorScheme.primary
-                              : dayEvents.isNotEmpty
-                              ? theme.colorScheme.secondary
-                              : theme.colorScheme.outlineVariant,
-                          width: today ? 2 : 1,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? theme.colorScheme.primaryContainer
+                          : null,
+                      border: Border.all(
+                        color: today
+                            ? theme.colorScheme.primary
+                            : dayEvents.isNotEmpty
+                            ? theme.colorScheme.secondary
+                            : theme.colorScheme.outlineVariant,
+                        width: today ? 2 : 1,
                       ),
-                      child: Text(
-                        '$dayIndex',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: dayEvents.isNotEmpty || selected || today
-                              ? FontWeight.w800
-                              : FontWeight.w500,
-                          color: dayEvents.isNotEmpty
-                              ? theme.colorScheme.onSecondaryContainer
-                              : null,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => setState(() => _selectedDate = date),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Text(
+                              '$dayIndex',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight:
+                                    dayEvents.isNotEmpty || selected || today
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        for (final event in dayEvents.take(2))
+                          Expanded(
+                            child: Tooltip(
+                              message: event.title,
+                              child: InkWell(
+                                key: ValueKey('calendar-day-event-${event.id}'),
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: () => _editEvent(event),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: Text(
+                                    event.type == CalendarEventType.birthday
+                                        ? event.title.replaceFirst(
+                                            'Geburtstag: ',
+                                            '',
+                                          )
+                                        : event.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: theme
+                                          .colorScheme
+                                          .onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (dayEvents.length > 2)
+                          Text(
+                            '+${dayEvents.length - 2}',
+                            maxLines: 1,
+                            style: theme.textTheme.labelSmall,
+                          ),
+                      ],
                     ),
                   );
                 },
@@ -394,13 +445,17 @@ class _CalendarPageState extends State<CalendarPage> {
                       '${item.event.description.isEmpty ? '' : '\n${item.event.description}'}',
                     ),
                     isThreeLine: item.event.description.isNotEmpty,
-                    onTap: item.event.playerId != null || _saving
-                        ? null
-                        : () => _editEvent(item.event),
+                    onTap: _saving ? null : () => _editEvent(item.event),
                     trailing: item.event.playerId != null
-                        ? const Tooltip(
-                            message: 'Geburtstag aus dem Spielerkatalog',
-                            child: Icon(Icons.lock_outline),
+                        ? Tooltip(
+                            message: 'Geburtstagseinstellungen bearbeiten',
+                            child: IconButton(
+                              tooltip: 'Geburtstagseinstellungen bearbeiten',
+                              onPressed: _saving
+                                  ? null
+                                  : () => _editEvent(item.event),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
                           )
                         : IconButton(
                             tooltip: 'Termin löschen',
@@ -449,6 +504,8 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
       widget.event?.reminderStart ?? DateUtils.dateOnly(DateTime.now());
   late DateTime _reminderEnd =
       widget.event?.reminderEnd ?? DateUtils.dateOnly(DateTime.now());
+
+  bool get _isCatalogBirthday => widget.event?.playerId != null;
 
   @override
   void dispose() {
@@ -522,6 +579,7 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
           TextField(
             controller: _title,
             autofocus: true,
+            enabled: !_isCatalogBirthday,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
@@ -562,9 +620,11 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
                 child: Text('Sonstige'),
               ),
             ],
-            onChanged: (value) {
-              if (value != null) setState(() => _type = value);
-            },
+            onChanged: _isCatalogBirthday
+                ? null
+                : (value) {
+                    if (value != null) setState(() => _type = value);
+                  },
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<CalendarEventRecurrence>(
@@ -584,15 +644,19 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
                 child: Text('Jedes Jahr am selben Tag'),
               ),
             ],
-            onChanged: (value) {
-              if (value != null) setState(() => _recurrence = value);
-            },
+            onChanged: _isCatalogBirthday
+                ? null
+                : (value) {
+                    if (value != null) setState(() => _recurrence = value);
+                  },
           ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => _pickDate(reminder: false, start: false),
+              onPressed: _isCatalogBirthday
+                  ? null
+                  : () => _pickDate(reminder: false, start: false),
               icon: const Icon(Icons.calendar_today_outlined),
               label: Text(_dateLabel(_date)),
             ),
@@ -603,7 +667,14 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
             value: _showHomeReminder,
             onChanged: (value) => setState(() => _showHomeReminder = value),
           ),
-          if (_showHomeReminder) ...[
+          if (_showHomeReminder && _isCatalogBirthday)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Anzeige auf der Startseite: 14 Tage davor und danach',
+              ),
+            ),
+          if (_showHomeReminder && !_isCatalogBirthday) ...[
             Align(
               alignment: Alignment.centerLeft,
               child: Text(

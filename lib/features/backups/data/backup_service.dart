@@ -12,12 +12,41 @@ import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
 
 class BackupPreview {
-  BackupPreview(this.createdAt, this.tournaments, this.files, List<int> bytes)
-    : _bytes = Uint8List.fromList(bytes);
+  BackupPreview({
+    required this.createdAt,
+    required this.tournaments,
+    required this.files,
+    required this.inventory,
+    required this.storeHashes,
+    required List<int> bytes,
+  }) : _bytes = Uint8List.fromList(bytes);
+
   final DateTime createdAt;
   final int tournaments;
   final List<String> files;
+  final BackupInventory inventory;
+  final Map<String, String> storeHashes;
   final Uint8List _bytes;
+}
+
+class BackupInventory {
+  const BackupInventory({
+    this.players = 0,
+    this.performanceStatRecords = 0,
+    this.rankings = 0,
+    this.calendarEntries = 0,
+    this.completedLeagueMatches = 0,
+    this.completedTournaments = 0,
+    this.rankingSettings = const [],
+  });
+
+  final int players;
+  final int performanceStatRecords;
+  final int rankings;
+  final int calendarEntries;
+  final int completedLeagueMatches;
+  final int completedTournaments;
+  final List<String> rankingSettings;
 }
 
 /// Fixed file allowlist: archive entries can never specify destination paths.
@@ -227,6 +256,7 @@ class BackupService {
       'dart_backup_check_',
     );
     var count = 0;
+    var inventory = const BackupInventory();
     try {
       for (final entry in snapshot.entries) {
         if (entry.value == null) continue;
@@ -238,9 +268,27 @@ class BackupService {
         final file = File(path.join(temporary.path, entry.key));
         switch (entry.key) {
           case 'tournaments.json':
-            count = (await TournamentStorage(
+            final tournaments = await TournamentStorage(
               file: file,
-            ).loadTournaments()).length;
+            ).loadTournaments();
+            count = tournaments.length;
+            inventory = BackupInventory(
+              players: inventory.players,
+              performanceStatRecords: inventory.performanceStatRecords,
+              rankings: inventory.rankings,
+              calendarEntries: inventory.calendarEntries,
+              completedLeagueMatches: tournaments
+                  .where(
+                    (tournament) =>
+                        tournament.finishedAt != null &&
+                        tournament.leagueMatch != null,
+                  )
+                  .length,
+              completedTournaments: tournaments
+                  .where((tournament) => tournament.finishedAt != null)
+                  .length,
+              rankingSettings: inventory.rankingSettings,
+            );
           case 'tournaments.json.v22.bak':
             break;
           case 'planning_settings.json':
@@ -265,14 +313,70 @@ class BackupService {
             // Exercise actual migrations and queries on an isolated copy only.
             final store = LocalAppDatabase(baseDirectory: temporary);
             await store.loadPlayerProfiles();
+            final migratedDatabase = sqlite3.open(
+              file.path,
+              mode: OpenMode.readOnly,
+            );
+            try {
+              int tableCount(String table) {
+                final exists = migratedDatabase.select(
+                  "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                  [table],
+                );
+                if (exists.isEmpty) return 0;
+                return migratedDatabase
+                        .select('SELECT COUNT(*) AS count FROM "$table"')
+                        .single['count']
+                    as int;
+              }
+
+              final rankingRows = migratedDatabase.select(
+                'SELECT name, ranking_type, config_json, updated_at '
+                'FROM local_rankings '
+                'ORDER BY custom_order, name COLLATE NOCASE',
+              );
+              inventory = BackupInventory(
+                players: tableCount('player_profiles'),
+                performanceStatRecords:
+                    tableCount('monthly_player_statistics') +
+                    tableCount('player_monthly_performance') +
+                    tableCount('player_performance_snapshot'),
+                rankings: tableCount('local_rankings'),
+                calendarEntries: tableCount('calendar_events'),
+                completedLeagueMatches: inventory.completedLeagueMatches,
+                completedTournaments: inventory.completedTournaments,
+                rankingSettings: List.unmodifiable(
+                  rankingRows.map((row) {
+                    final changedAt = DateTime.tryParse(
+                      row['updated_at'] as String? ?? '',
+                    );
+                    final changedLabel = changedAt == null
+                        ? 'Änderungszeit unbekannt'
+                        : 'zuletzt geändert ${changedAt.toLocal()}';
+                    return '${row['name']} (${row['ranking_type']}, '
+                        '$changedLabel): ${row['config_json']}';
+                  }),
+                ),
+              );
+            } finally {
+              migratedDatabase.close();
+            }
         }
       }
       final json = jsonDecode(utf8.decode(bytes)) as Map;
       return BackupPreview(
-        DateTime.parse(json['createdAt'] as String),
-        count,
-        List.unmodifiable(snapshot.keys.where((key) => snapshot[key] != null)),
-        bytes,
+        createdAt: DateTime.parse(json['createdAt'] as String),
+        tournaments: count,
+        files: List.unmodifiable(
+          snapshot.keys.where((key) => snapshot[key] != null),
+        ),
+        inventory: inventory,
+        storeHashes: Map.unmodifiable({
+          for (final entry in snapshot.entries)
+            if (entry.value != null)
+              entry.key: sha256.convert(entry.value!).toString(),
+        }),
+        bytes: bytes,
       );
     } finally {
       await temporary.delete(recursive: true);

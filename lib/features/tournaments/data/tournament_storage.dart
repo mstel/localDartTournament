@@ -922,6 +922,7 @@ class TournamentStorage {
     required String name,
     required List<SecondScreenWidgetPlacement>? placements,
     required bool activate,
+    String? defaultForType,
   }) async {
     await _locked(() async {
       await _ensureArchiveLayout();
@@ -931,6 +932,9 @@ class TournamentStorage {
 
       if (placements == null) {
         latest.secondScreenLayouts.remove(name);
+        latest.secondScreenDefaultLayouts.removeWhere(
+          (_, layoutName) => layoutName == name,
+        );
         if (latest.secondScreenActiveLayout == name) {
           latest.secondScreenActiveLayout = null;
         }
@@ -938,6 +942,9 @@ class TournamentStorage {
         latest.secondScreenLayouts[name] =
             List<SecondScreenWidgetPlacement>.from(placements);
         if (activate) latest.secondScreenActiveLayout = name;
+        if (defaultForType != null) {
+          latest.secondScreenDefaultLayouts[defaultForType] = name;
+        }
       }
       latest.updatedAt = DateTime.now();
       if (index < 0) {
@@ -959,6 +966,9 @@ class TournamentStorage {
             (key, value) => MapEntry(key, List.of(value)),
           ),
         );
+      tournament.secondScreenDefaultLayouts
+        ..clear()
+        ..addAll(latest.secondScreenDefaultLayouts);
       tournament
         ..secondScreenActiveLayout = latest.secondScreenActiveLayout
         ..updatedAt = latest.updatedAt;

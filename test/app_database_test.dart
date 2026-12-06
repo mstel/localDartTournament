@@ -583,6 +583,90 @@ void main() {
     expect(rankings.map((ranking) => ranking.customOrder), [0, 1]);
   });
 
+  test(
+    'schema 20 adds ranking timestamps without losing ranking data',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'dart_ranking_timestamp_migration_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+
+      final ranking = const LocalRanking(
+        id: 'legacy',
+        name: 'Alte Rangliste',
+        startRating: 1250,
+      );
+      final file = File('${directory.path}/app_database.sqlite');
+      final oldDatabase = sqlite3.open(file.path);
+      oldDatabase.execute('''
+      CREATE TABLE player_profiles (
+        id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        country TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        darts_setup_json TEXT NOT NULL DEFAULT '',
+        last_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE local_rankings (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        ranking_type TEXT NOT NULL,
+        config_json TEXT NOT NULL,
+        custom_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE player_monthly_performance (
+        source TEXT NOT NULL DEFAULT 'manual'
+      );
+    ''');
+      oldDatabase.execute(
+        'INSERT INTO local_rankings(id, name, ranking_type, config_json) '
+        'VALUES (?, ?, ?, ?)',
+        [
+          ranking.id,
+          ranking.name,
+          ranking.type.name,
+          jsonEncode(ranking.toJson()),
+        ],
+      );
+      oldDatabase.execute('PRAGMA user_version = 20');
+      oldDatabase.close();
+
+      final migratedStore = LocalAppDatabase(baseDirectory: directory);
+      expect(
+        (await migratedStore.loadLocalRankings()).single.startRating,
+        1250,
+      );
+      final beforeSave = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      expect(
+        beforeSave.select(
+          'SELECT updated_at FROM local_rankings WHERE id = ?',
+          [ranking.id],
+        ).single['updated_at'],
+        '',
+      );
+      beforeSave.close();
+      await migratedStore.saveLocalRanking(ranking.copyWith(startRating: 1300));
+
+      final migrated = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      expect(
+        migrated.select('PRAGMA user_version').single.values.single,
+        LocalAppDatabase.schemaVersion,
+      );
+      final row = migrated.select(
+        'SELECT updated_at FROM local_rankings WHERE id = ?',
+        [ranking.id],
+      ).single;
+      expect(DateTime.tryParse(row['updated_at'] as String), isNotNull);
+      migrated.close();
+      expect(
+        (await migratedStore.loadLocalRankings()).single.startRating,
+        1300,
+      );
+    },
+  );
+
   test('adds surname column to schema 10 without changing player data', () async {
     final directory = await Directory.systemTemp.createTemp(
       'dart_player_surname_migration_test_',

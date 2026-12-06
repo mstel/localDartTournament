@@ -282,11 +282,16 @@ class _TournamentSecondScreenViewState
     _lastGroupAssignmentPending = _groupAssignmentPending(widget.tournament);
     _displayedStageIndex = widget.tournament.activeStageIndex;
     final activeLayout = widget.tournament.secondScreenActiveLayout;
+    final layoutType = _layoutTypeFor(widget.tournament);
+    final defaultLayoutName =
+        widget.tournament.secondScreenDefaultLayouts[layoutType];
     _loadedLayoutName = activeLayout == null
-        ? null
+        ? defaultLayoutName
         : _isStandardMonitorLayout(activeLayout)
-        ? _standardMonitorLayoutNameFor(widget.tournament)
-        : activeLayout;
+        ? defaultLayoutName ?? _standardMonitorLayoutNameFor(widget.tournament)
+        : _isLayoutForCurrentType(activeLayout)
+        ? activeLayout
+        : defaultLayoutName ?? _standardMonitorLayoutNameFor(widget.tournament);
     _useCustomLayout =
         _loadedLayoutName != null ||
         _requiresModeSpecificDefaultLayout(widget.tournament);
@@ -313,12 +318,22 @@ class _TournamentSecondScreenViewState
     final activeName = widget.tournament.secondScreenActiveLayout;
     final isStandard =
         activeName == null || _isStandardMonitorLayout(activeName);
+    final layoutType = _layoutTypeFor(widget.tournament);
+    final defaultLayoutName =
+        widget.tournament.secondScreenDefaultLayouts[layoutType];
+    final activeLayoutMatchesType =
+        activeName != null &&
+        (activeName.startsWith('$layoutType::') ||
+            (!activeName.contains('::') && layoutType == 'groups'));
     final layoutName = isStandard
-        ? activeName == null
-              ? null
-              : _standardMonitorLayoutNameFor(widget.tournament)
-        : activeName;
-    final saved = activeName == null
+        ? defaultLayoutName ??
+              (activeName == null
+                  ? null
+                  : _standardMonitorLayoutNameFor(widget.tournament))
+        : activeLayoutMatchesType
+        ? activeName
+        : defaultLayoutName;
+    final saved = layoutName == null
         ? null
         : widget.tournament.secondScreenLayouts[layoutName];
     final placements = saved == null
@@ -395,12 +410,55 @@ class _TournamentSecondScreenViewState
     return _standardMonitorLayoutName;
   }
 
+  String _layoutTypeFor(CreatedTournament tournament) {
+    if (tournament.leagueMatch != null) return 'league';
+    final stage = _activeRunStage(tournament);
+    if (stage is KnockoutTournamentRunStage) {
+      return stage.isKratzer ? 'kratzer' : 'knockout';
+    }
+    if (stage is GroupTournamentRunStage &&
+        stage.groupPlayType.toLowerCase() == 'swiss') {
+      return 'swiss';
+    }
+    return 'groups';
+  }
+
+  String _layoutStorageKey(String name, {CreatedTournament? tournament}) {
+    if (name.contains('::')) return name;
+    final type = _layoutTypeFor(tournament ?? widget.tournament);
+    return type == 'groups' ? name : '$type::$name';
+  }
+
+  String _layoutDisplayName(String storageName) {
+    final separator = storageName.indexOf('::');
+    return separator < 0 ? storageName : storageName.substring(separator + 2);
+  }
+
+  bool _isLayoutForCurrentType(
+    String storageName, {
+    CreatedTournament? tournament,
+  }) {
+    final source = tournament ?? widget.tournament;
+    final type = _layoutTypeFor(source);
+    return storageName.startsWith('$type::') ||
+        (!storageName.contains('::') && type == 'groups');
+  }
+
   bool _requiresModeSpecificDefaultLayout(CreatedTournament tournament) =>
       _activeRunStage(tournament) is KnockoutTournamentRunStage;
 
   List<SecondScreenWidgetPlacement> _defaultMonitorLayoutFor(
     CreatedTournament tournament,
   ) {
+    final customDefault =
+        tournament.secondScreenDefaultLayouts[_layoutTypeFor(tournament)];
+    final savedCustomDefault = customDefault == null
+        ? null
+        : tournament.secondScreenLayouts[customDefault];
+    if (savedCustomDefault != null) return savedCustomDefault;
+    final savedBuiltInDefault = tournament
+        .secondScreenLayouts[_standardMonitorLayoutNameFor(tournament)];
+    if (savedBuiltInDefault != null) return savedBuiltInDefault;
     final stage = _activeRunStage(tournament);
     if (stage is! KnockoutTournamentRunStage) return _defaultMonitorLayout;
     return stage.isKratzer
@@ -472,16 +530,15 @@ class _TournamentSecondScreenViewState
     final currentStageIndex = widget.tournament.activeStageIndex;
     if (currentStageIndex != _displayedStageIndex) {
       _displayedStageIndex = currentStageIndex;
-      if (!_isEditingLayout &&
-          (_loadedLayoutName == null ||
-              _isStandardMonitorLayout(_loadedLayoutName!))) {
-        _loadedLayoutName = widget.tournament.secondScreenActiveLayout == null
-            ? null
-            : _standardMonitorLayoutNameFor(widget.tournament);
-        _monitorPlacements = _savedLayoutOrDefault();
-        _useCustomLayout =
-            _loadedLayoutName != null ||
-            _requiresModeSpecificDefaultLayout(widget.tournament);
+      if (!_isEditingLayout) {
+        final layoutType = _layoutTypeFor(widget.tournament);
+        _loadedLayoutName =
+            widget.tournament.secondScreenDefaultLayouts[layoutType] ??
+            _standardMonitorLayoutNameFor(widget.tournament);
+        _monitorPlacements = List.of(
+          _defaultMonitorLayoutFor(widget.tournament),
+        );
+        _useCustomLayout = true;
       }
     }
     _updateGroupAssignmentNotice();
@@ -3499,7 +3556,7 @@ class _TournamentSecondScreenViewState
           _loadedLayoutName == null ||
               _isStandardMonitorLayout(_loadedLayoutName!)
           ? _nextMonitorLayoutName()
-          : _loadedLayoutName!,
+          : _layoutDisplayName(_loadedLayoutName!),
     );
     final name = await showDialog<String>(
       context: context,
@@ -3605,7 +3662,7 @@ class _TournamentSecondScreenViewState
       );
       return false;
     }
-    final resolvedName = name;
+    final resolvedName = _layoutStorageKey(name);
     try {
       await _storage.saveSecondScreenLayout(
         tournament: widget.tournament,
@@ -3634,10 +3691,15 @@ class _TournamentSecondScreenViewState
 
   Future<void> _loadMonitorLayout() async {
     final standardName = _standardMonitorLayoutNameFor(widget.tournament);
+    final layoutType = _layoutTypeFor(widget.tournament);
     final names = <String>[
       standardName,
       ...widget.tournament.secondScreenLayouts.keys
-          .where((name) => !_isStandardMonitorLayout(name))
+          .where(
+            (name) =>
+                !_isStandardMonitorLayout(name) &&
+                _isLayoutForCurrentType(name),
+          )
           .toList()
         ..sort(),
     ];
@@ -3653,13 +3715,52 @@ class _TournamentSecondScreenViewState
                   Expanded(
                     child: SimpleDialogOption(
                       onPressed: () => Navigator.pop(context, name),
-                      child: Text(name),
+                      child: Text(
+                        name == standardName
+                            ? 'Standardlayout'
+                            : _layoutDisplayName(name),
+                      ),
                     ),
                   ),
+                  if (!_isStandardMonitorLayout(name))
+                    IconButton(
+                      tooltip:
+                          widget
+                                  .tournament
+                                  .secondScreenDefaultLayouts[layoutType] ==
+                              name
+                          ? 'Standardlayout für diese Phasenform'
+                          : 'Als Standardlayout für diese Phasenform setzen',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () async {
+                        final layout =
+                            widget.tournament.secondScreenLayouts[name];
+                        if (layout == null) return;
+                        await _storage.saveSecondScreenLayout(
+                          tournament: widget.tournament,
+                          name: name,
+                          placements: layout,
+                          activate: false,
+                          defaultForType: layoutType,
+                        );
+                        updateDialog(() {});
+                      },
+                      icon: Icon(
+                        widget
+                                    .tournament
+                                    .secondScreenDefaultLayouts[layoutType] ==
+                                name
+                            ? Icons.star
+                            : Icons.star_border,
+                      ),
+                    ),
                   if (!_isStandardMonitorLayout(name) &&
                       widget.tournament.secondScreenActiveLayout != name)
                     IconButton(
-                      tooltip: 'Layout "$name" löschen',
+                      tooltip: 'Layout "${_layoutDisplayName(name)}" löschen',
                       constraints: const BoxConstraints(
                         minWidth: 48,
                         minHeight: 48,
@@ -3669,7 +3770,9 @@ class _TournamentSecondScreenViewState
                           context: context,
                           builder: (context) => AlertDialog(
                             title: const Text('Layout löschen?'),
-                            content: Text('„$name“ wird dauerhaft gelöscht.'),
+                            content: Text(
+                              '„${_layoutDisplayName(name)}“ wird dauerhaft gelöscht.',
+                            ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(context, false),
@@ -3788,15 +3891,24 @@ class _TournamentSecondScreenViewState
   }.contains(name.trim().toLowerCase());
 
   String _nextMonitorLayoutName() {
+    final type = _layoutTypeFor(widget.tournament);
+    String layoutKey(int index) =>
+        type == 'groups' ? 'Layout$index' : '$type::Layout$index';
     var index = 1;
-    while (widget.tournament.secondScreenLayouts.containsKey('Layout$index')) {
+    while (widget.tournament.secondScreenLayouts.containsKey(
+      layoutKey(index),
+    )) {
       index++;
     }
     return 'Layout$index';
   }
 
   void _resetMonitorLayout() {
-    final standardName = _standardMonitorLayoutNameFor(widget.tournament);
+    final standardName =
+        widget.tournament.secondScreenDefaultLayouts[_layoutTypeFor(
+          widget.tournament,
+        )] ??
+        _standardMonitorLayoutNameFor(widget.tournament);
     final defaultLayout = _defaultMonitorLayoutFor(widget.tournament);
     setState(() {
       _monitorPlacements = List.of(defaultLayout);
@@ -6963,11 +7075,52 @@ class _TournamentSecondScreenViewState
         '${local.minute.toString().padLeft(2, '0')}';
   }
 
-  String? _persistentTieBreakNotice(CreatedTournament tournament) {
-    for (final entry in tournament.activityLog.reversed) {
-      if (entry.type == 'tie_break_scheduled') return entry.message;
+  ({String title, String message, bool pending})? _persistentTieBreakNotice(
+    CreatedTournament tournament,
+  ) {
+    final stageIndex = tournament.activeStageIndex;
+    if (stageIndex < 0 || stageIndex >= tournament.runStages.length) {
+      return null;
     }
-    return null;
+    final stage = tournament.runStages[stageIndex];
+    if (stage is! GroupTournamentRunStage) return null;
+    final deciders = [
+      for (final group in stage.groups)
+        ...group.matches.where((match) => match.isDecider),
+    ];
+    if (deciders.isEmpty) return null;
+    final pending = deciders.where((match) => !match.isResolved).toList();
+    if (pending.isNotEmpty) {
+      final matches = pending
+          .map((match) {
+            final participants = [
+              match.homePlayer?.name,
+              match.awayPlayer?.name,
+            ].whereType<String>().toList();
+            return participants.join(' vs. ');
+          })
+          .join(' · ');
+      return (
+        title: 'Stechen erforderlich',
+        message: matches.isEmpty
+            ? 'Entscheidungsspiele müssen noch ausgetragen werden.'
+            : matches,
+        pending: true,
+      );
+    }
+    if (!tournament.completedStageIndexes.contains(stageIndex)) return null;
+    final winners = deciders
+        .map((match) => match.winner?.name)
+        .whereType<String>()
+        .toSet()
+        .join(', ');
+    return (
+      title: 'Stechen entschieden',
+      message: winners.isEmpty
+          ? 'Die Entscheidungsspiele sind abgeschlossen.'
+          : 'Weitergekommen: $winners',
+      pending: false,
+    );
   }
 
   Widget _buildTieBreakNoticeCard(
@@ -6976,24 +7129,49 @@ class _TournamentSecondScreenViewState
   ) {
     final notice = _persistentTieBreakNotice(tournament);
     if (notice == null) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
     return Card(
       key: const ValueKey('persistent-tie-break-notice'),
+      color: notice.pending ? colors.errorContainer : colors.secondaryContainer,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              Icons.sports_martial_arts_outlined,
-              color: Theme.of(context).colorScheme.primary,
+              notice.pending
+                  ? Icons.priority_high_rounded
+                  : Icons.check_circle_outline,
+              color: notice.pending
+                  ? colors.onErrorContainer
+                  : colors.onSecondaryContainer,
+              size: 28,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                notice,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    notice.title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: notice.pending
+                          ? colors.onErrorContainer
+                          : colors.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    notice.message,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: notice.pending
+                          ? colors.onErrorContainer
+                          : colors.onSecondaryContainer,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

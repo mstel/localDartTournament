@@ -98,7 +98,7 @@ class TournamentPlanningParameters {
   final Map<PlanningParameter, int> _values;
   int value(PlanningParameter parameter) =>
       _values[parameter] ?? parameter.defaultValue;
-  Map<String, dynamic> toJson() => {
+  Map<String, int> toJson() => {
     for (final parameter in PlanningParameter.values)
       parameter.name: value(parameter),
   };

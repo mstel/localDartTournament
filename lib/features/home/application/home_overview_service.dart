@@ -185,12 +185,11 @@ class HomeOverviewService {
         activeTournament: activeTournament,
         latestTournament: cards[1],
         cards: cards,
-        birthdayGreetings: [
-          for (final profile in profiles)
-            if (_birthMonthDay(profile.birthdate) case final birthday?
-                when birthday.$1 == today.month && birthday.$2 == today.day)
-              '${profile.displayName} hat heute Geburtstag!',
-        ],
+        birthdayGreetings: _birthdayGreetings(
+          profiles: profiles,
+          calendarEvents: calendarEvents,
+          today: today,
+        ),
         upcomingEvent: _upcomingEvent(
           calendarEvents: calendarEvents,
           tournaments: tournaments,
@@ -272,6 +271,66 @@ class HomeOverviewService {
       return null;
     }
     return (resolvedMonth, resolvedDay);
+  }
+
+  List<String> _birthdayGreetings({
+    required List<PlayerProfile> profiles,
+    required List<CalendarEvent> calendarEvents,
+    required DateTime today,
+  }) {
+    final savedByPlayerId = {
+      for (final event in calendarEvents)
+        if (event.id.startsWith('birthday:'))
+          event.id.substring('birthday:'.length): event,
+    };
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final greetings = <String>[];
+    for (final profile in profiles) {
+      final monthDay = _birthMonthDay(profile.birthdate);
+      if (monthDay == null) continue;
+      final month = monthDay.$1;
+      final day = monthDay.$2;
+      final saved = savedByPlayerId[profile.id];
+      final event = CalendarEvent(
+        id: 'birthday:${profile.id}',
+        title: 'Geburtstag: ${profile.displayName}',
+        date: DateTime(2000, month, day),
+        recurrence: CalendarEventRecurrence.yearly,
+        type: CalendarEventType.birthday,
+        showHomeReminder: saved?.showHomeReminder ?? true,
+        reminderStart: saved?.reminderStart ?? DateTime(2000, month, day - 14),
+        reminderEnd: saved?.reminderEnd ?? DateTime(2000, month, day + 14),
+        playerId: profile.id,
+      );
+      if (!event.shouldShowReminder(todayDate)) continue;
+
+      DateTime? closestOccurrence;
+      var closestDistance = 15;
+      for (final year in [
+        todayDate.year - 1,
+        todayDate.year,
+        todayDate.year + 1,
+      ]) {
+        final occurrence = event.occurrenceIn(year);
+        if (occurrence == null) continue;
+        final distance = todayDate.difference(occurrence).inDays;
+        if (distance.abs() < closestDistance) {
+          closestDistance = distance.abs();
+          closestOccurrence = occurrence;
+        }
+      }
+      final occurrence = closestOccurrence;
+      if (occurrence == null) continue;
+      final days = todayDate.difference(occurrence).inDays;
+      greetings.add(switch (days) {
+        0 => '${profile.displayName} hat heute Geburtstag!',
+        > 0 =>
+          '${profile.displayName} hatte vor $days ${days == 1 ? 'Tag' : 'Tagen'} Geburtstag.',
+        _ =>
+          '${profile.displayName} hat in ${-days} ${days == -1 ? 'Tag' : 'Tagen'} Geburtstag.',
+      });
+    }
+    return greetings;
   }
 
   String? _upcomingEvent({

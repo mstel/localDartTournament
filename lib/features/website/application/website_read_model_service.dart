@@ -625,6 +625,7 @@ class WebsiteReadModelService {
 
     final events = <Map<String, dynamic>>[
       for (final event in calendarEntries)
+        if (!event.id.startsWith('birthday:'))
         event.toJson()
           ..['id'] = 'event:${event.id}'
           ..['kind'] = 'event'

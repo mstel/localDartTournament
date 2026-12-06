@@ -21,7 +21,7 @@ import '../../calendar/domain/calendar_event.dart';
 class LocalAppDatabase {
   LocalAppDatabase({Directory? baseDirectory}) : _baseDirectory = baseDirectory;
 
-  static const schemaVersion = 20;
+  static const schemaVersion = 21;
 
   final Directory? _baseDirectory;
 
@@ -687,6 +687,7 @@ class LocalAppDatabase {
                     )
                     .first['next_order']
                 as int;
+      final updatedAt = DateTime.now().toUtc().toIso8601String();
       database.execute('BEGIN');
       try {
         if (ranking.isDefaultForStatistics) {
@@ -701,11 +702,13 @@ class LocalAppDatabase {
             );
             if (config.isDefaultForStatistics) {
               database.execute(
-                'UPDATE local_rankings SET config_json = ? WHERE id = ?',
+                'UPDATE local_rankings SET config_json = ?, updated_at = ? '
+                'WHERE id = ?',
                 [
                   jsonEncode(
                     config.copyWith(isDefaultForStatistics: false).toJson(),
                   ),
+                  updatedAt,
                   row['id'],
                 ],
               );
@@ -714,17 +717,19 @@ class LocalAppDatabase {
         }
         database.execute(
           '''INSERT INTO local_rankings(
-               id, name, ranking_type, config_json, custom_order
+               id, name, ranking_type, config_json, custom_order, updated_at
              )
-             VALUES (?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET name=excluded.name,
-               ranking_type=excluded.ranking_type, config_json=excluded.config_json''',
+               ranking_type=excluded.ranking_type, config_json=excluded.config_json,
+               updated_at=excluded.updated_at''',
           [
             ranking.id,
             ranking.name.trim(),
             ranking.type.name,
             jsonEncode(ranking.toJson()),
             customOrder,
+            updatedAt,
           ],
         );
         database.execute('COMMIT');
@@ -863,8 +868,13 @@ class LocalAppDatabase {
       try {
         for (var index = 0; index < rankingIds.length; index++) {
           database.execute(
-            'UPDATE local_rankings SET custom_order = ? WHERE id = ?',
-            [index, rankingIds[index]],
+            'UPDATE local_rankings SET custom_order = ?, updated_at = ? '
+            'WHERE id = ?',
+            [
+              index,
+              DateTime.now().toUtc().toIso8601String(),
+              rankingIds[index],
+            ],
           );
         }
         database.execute('COMMIT');
@@ -936,6 +946,10 @@ class LocalAppDatabase {
             [rankingId, playerId],
           );
         }
+        database.execute(
+          'UPDATE local_rankings SET updated_at = ? WHERE id = ?',
+          [DateTime.now().toUtc().toIso8601String(), rankingId],
+        );
         database.execute('COMMIT');
         StorageAccess.markLocalDataChanged();
       } catch (_) {
@@ -1171,6 +1185,8 @@ class LocalAppDatabase {
         database.execute(
           'ALTER TABLE calendar_events ADD COLUMN reminder_end TEXT',
         );
+      } else if (currentVersion == 20) {
+        // Ranking timestamps are added below.
       } else if (currentVersion == 18) {
         // Calendar events are an additive table created below.
       } else if (currentVersion == 17) {
@@ -1286,6 +1302,20 @@ class LocalAppDatabase {
       _createPerformanceSnapshotTable(database);
       _createActiveTournamentCopiesTable(database);
       _createCalendarEventsTable(database);
+      final rankingsTable = database.select(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_rankings'",
+      );
+      if (rankingsTable.isNotEmpty) {
+        final rankingColumns = database
+            .select('PRAGMA table_info(local_rankings)')
+            .map((row) => row['name'] as String)
+            .toSet();
+        if (!rankingColumns.contains('updated_at')) {
+          database.execute(
+            "ALTER TABLE local_rankings ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''",
+          );
+        }
+      }
       database.execute('PRAGMA user_version = $schemaVersion');
       database.execute('COMMIT');
     } catch (_) {
@@ -1322,7 +1352,8 @@ class LocalAppDatabase {
         name TEXT NOT NULL UNIQUE COLLATE NOCASE,
         ranking_type TEXT NOT NULL CHECK (ranking_type IN ('elo', 'series')),
         config_json TEXT NOT NULL,
-        custom_order INTEGER NOT NULL DEFAULT 0
+        custom_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
       );
 
       CREATE TABLE local_ranking_players (

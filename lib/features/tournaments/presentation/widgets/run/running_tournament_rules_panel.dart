@@ -16,7 +16,8 @@ class RunningRulesDraft {
     TournamentStage? knockoutStage,
     this.knockoutStageIndex = -1,
   }) : _qualifiedParticipantCount = TextEditingController(
-         text: '${stage.qualifiedParticipantCount ?? 0}',
+         text:
+             '${stage.qualifiedParticipantCount ?? stage.groupSizes.fold<int>(0, (sum, size) => sum + size)}',
        ),
        _knockoutAdvancingCount = TextEditingController(
          text:
@@ -28,7 +29,7 @@ class RunningRulesDraft {
                (knockoutStage ?? stage).knockoutAdvancingCount! >=
                    (knockoutStage ?? stage).knockoutParticipantCount!),
        autoAdjust = stage.qualificationAutoAdjust,
-       advancementPolicy = stage.qualificationAdvancementPolicy,
+       advancementPolicy = _initialAdvancementPolicy(stage),
        qualifiersByGroup = List<int>.from(stage.qualifiersByGroup),
        fixedQualifiersByGroup = List<int>.from(stage.fixedQualifiersByGroup),
        extraQualifierRank = stage.extraQualifierRank,
@@ -40,6 +41,24 @@ class RunningRulesDraft {
        placementPlaces = List<int>.from(
          (knockoutStage ?? stage).placementPlaces,
        );
+
+  static String _initialAdvancementPolicy(TournamentStage stage) {
+    if (!stage.qualificationAutoAdjust) {
+      return stage.qualificationAdvancementPolicy;
+    }
+    if (stage.qualificationAdvancementPolicy == 'best_rank' &&
+            !QualificationPlanEngine.canUseBestRankPolicy(
+              groupSizes: stage.groupSizes,
+              totalQualifiers: stage.qualifiedParticipantCount ?? 0,
+            ) ||
+        stage.qualificationAdvancementPolicy == 'larger_group' &&
+            !QualificationPlanEngine.canUseLargerGroupPolicy(
+              stage.groupSizes,
+            )) {
+      return 'automatic';
+    }
+    return stage.qualificationAdvancementPolicy;
+  }
 
   final int knockoutStageIndex;
 

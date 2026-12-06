@@ -381,6 +381,9 @@ class TournamentFormatPlanner {
   double _matchMinutes(TournamentGameFormat format) =>
       _legMinutes(format) * PlanningDuration.estimatedMatchLegs(format);
 
+  int estimatedMinutesPerLeg(TournamentGameFormat format) =>
+      _legMinutes(format);
+
   double estimatedMatchMinutes(TournamentGameFormat format) =>
       _matchMinutes(format);
 

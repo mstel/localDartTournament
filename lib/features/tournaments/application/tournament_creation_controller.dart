@@ -57,6 +57,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
+    Map<String, int>? planningParameterSnapshot,
   }) async {
     final tournament = defaults.applyToTournament(
       _buildTournament(
@@ -71,6 +72,7 @@ class TournamentCreationController {
         plannedMinimumMinutes: plannedMinimumMinutes,
         plannedMinutes: plannedMinutes,
         plannedMatches: plannedMatches,
+        planningParameterSnapshot: planningParameterSnapshot,
       ),
     );
     tournament.secondScreenGroupAssignment = _initialGroupAssignmentRequest(
@@ -123,6 +125,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
+    Map<String, int>? planningParameterSnapshot,
   }) async {
     final cleanDraft = CreatedTournament.fromJson({
       'name': name,
@@ -136,6 +139,9 @@ class TournamentCreationController {
       'plannedMinimumMinutes': ?plannedMinimumMinutes,
       'plannedMinutes': ?plannedMinutes,
       'plannedMatches': ?plannedMatches,
+      ...?planningParameterSnapshot == null
+          ? null
+          : {'planningParameterSnapshot': planningParameterSnapshot},
     });
     return createTournament(
       boardCount: boardCount,
@@ -149,6 +155,7 @@ class TournamentCreationController {
       plannedMinimumMinutes: plannedMinimumMinutes,
       plannedMinutes: plannedMinutes,
       plannedMatches: plannedMatches,
+      planningParameterSnapshot: planningParameterSnapshot,
     );
   }
 
@@ -166,6 +173,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
+    Map<String, int>? planningParameterSnapshot,
   }) async {
     if (hasRecordedResults(existing)) {
       throw StateError(
@@ -185,6 +193,9 @@ class TournamentCreationController {
       'plannedMinimumMinutes': ?plannedMinimumMinutes,
       'plannedMinutes': ?plannedMinutes,
       'plannedMatches': ?plannedMatches,
+      ...?planningParameterSnapshot == null
+          ? null
+          : {'planningParameterSnapshot': planningParameterSnapshot},
       if (settingsChanged) 'activeStageIndex': 0,
       if (settingsChanged) 'completedStageIndexes': const <int>[],
       if (settingsChanged) 'startedAt': null,
@@ -304,6 +315,7 @@ class TournamentCreationController {
     int? plannedMinimumMinutes,
     int? plannedMinutes,
     int? plannedMatches,
+    Map<String, int>? planningParameterSnapshot,
   }) {
     return CreatedTournament(
       boardCount: boardCount.clamp(1, 64),
@@ -317,6 +329,7 @@ class TournamentCreationController {
       plannedMinimumMinutes: plannedMinimumMinutes,
       plannedMinutes: plannedMinutes,
       plannedMatches: plannedMatches,
+      planningParameterSnapshot: planningParameterSnapshot,
     );
   }
 }

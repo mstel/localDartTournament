@@ -138,6 +138,16 @@ void main() {
           description: 'Vereinsabend',
         ),
       );
+      await database.saveCalendarEvent(
+        CalendarEvent(
+          id: 'birthday:ada',
+          title: 'Geburtstag: Ada Dart',
+          date: DateTime(2000, 1, 16),
+          recurrence: CalendarEventRecurrence.yearly,
+          type: CalendarEventType.birthday,
+          description: 'Erinnerungsnotiz',
+        ),
+      );
 
       final service = WebsiteReadModelService(
         database: database,

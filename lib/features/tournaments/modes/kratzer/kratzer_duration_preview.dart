@@ -69,7 +69,13 @@ class KratzerDurationPreview extends StatelessWidget {
         (total, entry) => total + entry.estimate.minutes,
       );
       onEstimateChanged?.call(
-        ConfigurationEstimate(minutes, games, games, true),
+        ConfigurationEstimate(
+          minutes,
+          games,
+          games,
+          true,
+          planningParameterSnapshot: parameters.toJson(),
+        ),
       );
       return Card(
         child: Padding(

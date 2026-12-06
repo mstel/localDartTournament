@@ -1236,6 +1236,10 @@ void main() {
       bestOfDeciders.every((match) => match.isDecider && match.hasPlayers),
       isTrue,
     );
+    expect(find.text('Stechen angesetzt'), findsOneWidget);
+    expect(find.textContaining('Beste-N-Entscheidungsspiel'), findsWidgets);
+    await tester.tap(find.text('Verstanden'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('group stages always use round robin', (tester) async {

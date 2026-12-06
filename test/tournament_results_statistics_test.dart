@@ -116,19 +116,26 @@ void main() {
   testWidgets('expected duration shows the range around the estimate', (
     tester,
   ) async {
-    final tournament = resultsFixture()
-      ..plannedMinimumMinutes = 184
-      ..plannedMinutes = 220
-      ..startedAt = DateTime(2026, 1, 1, 10)
-      ..finishedAt = DateTime(2026, 1, 1, 12, 34)
-      ..stages.add(
-        const TournamentStage(
-          name: 'Finale',
-          type: 'single_knockout',
-          gameFormat: TournamentGameFormat(bestOfLegs: 3),
-          knockoutParticipantCount: 2,
-        ),
-      );
+    final tournament =
+        CreatedTournament.fromJson({
+            ...resultsFixture().toJson(),
+            'planningParameterSnapshot': const {
+              'minutes501DoubleOut': 4,
+              'boardIdleMinutes': 5,
+            },
+          })
+          ..plannedMinimumMinutes = 184
+          ..plannedMinutes = 220
+          ..startedAt = DateTime(2026, 1, 1, 10)
+          ..finishedAt = DateTime(2026, 1, 1, 12, 34)
+          ..stages.add(
+            const TournamentStage(
+              name: 'Finale',
+              type: 'single_knockout',
+              gameFormat: TournamentGameFormat(bestOfLegs: 3),
+              knockoutParticipantCount: 2,
+            ),
+          );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -144,6 +151,13 @@ void main() {
     expect(find.text('Tatsächliche Turnierdauer: 2h 34m'), findsOneWidget);
     expect(
       find.text('Geschätzte Turnierdauer: 3h 40m (2h 56m–4h 24m)'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Zeitannahmen: 501 Double Out: 4 min/Leg · '
+        'Board-Leerstand: 5 min je Wechsel',
+      ),
       findsOneWidget,
     );
     final tooltipFinder = find.ancestor(

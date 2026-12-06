@@ -1664,6 +1664,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   bool _isBracketEditMode = false;
   bool _isApplyingStartDraw = false;
+  bool _tieBreakNoticeScheduled = false;
+  final List<String> _pendingTieBreakNotices = [];
   final Set<int> _completedStageIndexes = {};
   LeagueBoardRuntime? _leagueRuntime;
   TournamentAudioAnnouncementService? _audioAnnouncementService;
@@ -4186,6 +4188,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
 
     if (!isLastStage && updatedStage.isGroupStage) {
+      if (draft.parsedQualifierCount == null ||
+          draft.parsedQualifierCount! < 1) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bitte mindestens eine weiterkommende Person angeben.',
+            ),
+          ),
+        );
+        return;
+      }
       final plan = draft.planFor(updatedStage.groupSizes);
       final validation = plan == null
           ? const <String>[]
@@ -4508,14 +4521,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     bool? bonusLifeForHighFinish,
   }) async {
     final stageIndex = _activeStageIndex;
+    final currentRunStage =
+        stageIndex < widget.tournament.runStages.length
+        ? widget.tournament.runStages[stageIndex]
+        : null;
     if (_savingKratzerHandicapSettings ||
-        stageIndex >= widget.tournament.runStages.length ||
-        !identical(widget.tournament.runStages[stageIndex], runStage) ||
-        !runStage.isKratzer) {
+        currentRunStage is! KnockoutTournamentRunStage ||
+        !currentRunStage.isKratzer ||
+        currentRunStage.name != runStage.name) {
       return;
     }
 
-    final previousRunStage = runStage;
+    final previousRunStage = currentRunStage;
     final previousStage = stageIndex < widget.tournament.stages.length
         ? widget.tournament.stages[stageIndex]
         : null;
@@ -4532,23 +4549,26 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           entry.key: entry.value.trim(),
     });
     final updatedRunStage = KnockoutTournamentRunStage(
-      name: runStage.name,
-      rounds: runStage.rounds,
-      placementMatches: runStage.placementMatches,
-      eliminationLossLimit: runStage.eliminationLossLimit,
-      finalEndsTournament: runStage.finalEndsTournament,
-      isKratzer: runStage.isKratzer,
-      kratzerPlayersPerBoard: runStage.kratzerPlayersPerBoard,
-      kratzerPreferSameScratchCount: runStage.kratzerPreferSameScratchCount,
-      kratzerPlayUntilElimination: runStage.kratzerPlayUntilElimination,
+      name: currentRunStage.name,
+      rounds: currentRunStage.rounds,
+      placementMatches: currentRunStage.placementMatches,
+      eliminationLossLimit: currentRunStage.eliminationLossLimit,
+      finalEndsTournament: currentRunStage.finalEndsTournament,
+      isKratzer: currentRunStage.isKratzer,
+      kratzerPlayersPerBoard: currentRunStage.kratzerPlayersPerBoard,
+      kratzerPreferSameScratchCount:
+          currentRunStage.kratzerPreferSameScratchCount,
+      kratzerPlayUntilElimination:
+          currentRunStage.kratzerPlayUntilElimination,
       kratzerBonusLifeFor180:
-          bonusLifeFor180 ?? runStage.kratzerBonusLifeFor180,
+          bonusLifeFor180 ?? currentRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
-          bonusLifeForHighFinish ?? runStage.kratzerBonusLifeForHighFinish,
+          bonusLifeForHighFinish ??
+          currentRunStage.kratzerBonusLifeForHighFinish,
       kratzerHandicapsEnabled: enabled,
       kratzerHandicaps: updatedHandicaps,
       kratzerHandicapAssignments: updatedAssignments,
-      participants: runStage.participants,
+      participants: currentRunStage.participants,
     );
     final updatedStage = previousStage?.copyWith(
       kratzerBonusLifeFor180: updatedRunStage.kratzerBonusLifeFor180,
@@ -4566,7 +4586,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
       widget.tournament.addActivity(
         'kratzer_handicaps_changed',
-        'Handicap-Einstellungen in Phase „${runStage.name}“ geändert',
+        'Handicap-Einstellungen in Phase „${currentRunStage.name}“ geändert',
       );
     });
     try {
@@ -5041,8 +5061,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         (!confirmed && !isStartDraw && !isManualAssignment)) {
       return;
     }
+    void markConfirmedWithoutDrawOrder() {
+      if (confirmed && !stage.groupDrawCompleted) {
+        widget.tournament.stages[stageIndex] = stage.copyWith(
+          groupDrawCompleted: true,
+        );
+      }
+    }
+
     final incomingPlayers = _incomingPlayersForStage(stageIndex);
-    if (stage.groupSizes.length != runStage.groups.length) return;
+    if (stage.groupSizes.length != runStage.groups.length) {
+      markConfirmedWithoutDrawOrder();
+      return;
+    }
     final slotOrder = <int?>[];
     for (
       var groupIndex = 0;
@@ -5051,10 +5082,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     ) {
       final group = runStage.groups[groupIndex];
       final groupSize = stage.groupSizes[groupIndex];
-      if (group.players.length > groupSize) return;
+      if (group.players.length > groupSize) {
+        markConfirmedWithoutDrawOrder();
+        return;
+      }
       for (final player in group.players) {
         final playerIndex = incomingPlayers.indexOf(player);
-        if (playerIndex < 0) return;
+        if (playerIndex < 0) {
+          markConfirmedWithoutDrawOrder();
+          return;
+        }
         slotOrder.add(playerIndex + 1);
       }
       slotOrder.addAll(
@@ -5810,6 +5847,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           '${stage.tieBreakGameFormat.checkoutType == 'double_out' ? 'Double Out' : 'Out'}, '
           'Best of ${stage.tieBreakGameFormat.bestOfLegs}).',
     );
+    _queueTieBreakNotice(
+      '${first.standing.player.name} vs. ${second.standing.player.name} · '
+      'Beste-N-Entscheidungsspiel · ${stage.tieBreakGameFormat.x01Score} '
+      '${stage.tieBreakGameFormat.checkoutType == 'double_out' ? 'Double Out' : 'Out'} · '
+      'Best of ${stage.tieBreakGameFormat.bestOfLegs}',
+    );
   }
 
   void _advanceDoubleEliminationRounds(
@@ -6249,6 +6292,61 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       'Stechen angesetzt: ${first.name} vs. ${second.name} '
           '(Entscheidungsspiel, $format, ${group.name}).',
     );
+    _queueTieBreakNotice(
+      '${first.name} vs. ${second.name} · ${group.name} · $format',
+    );
+  }
+
+  void _queueTieBreakNotice(String details) {
+    _pendingTieBreakNotices.add(details);
+    if (_tieBreakNoticeScheduled) return;
+    _scheduleTieBreakNoticeDialog();
+  }
+
+  void _scheduleTieBreakNoticeDialog() {
+    _tieBreakNoticeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _pendingTieBreakNotices.clear();
+        _tieBreakNoticeScheduled = false;
+        return;
+      }
+      final notices = List<String>.of(_pendingTieBreakNotices);
+      _pendingTieBreakNotices.clear();
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Stechen angesetzt'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Diese Entscheidungsspiele müssen vor dem Weiterkommen gespielt werden:',
+                ),
+                const SizedBox(height: 12),
+                for (final notice in notices)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(notice),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Verstanden'),
+            ),
+          ],
+        ),
+      );
+      _tieBreakNoticeScheduled = false;
+      if (_pendingTieBreakNotices.isNotEmpty && mounted) {
+        _scheduleTieBreakNoticeDialog();
+      }
+    });
   }
 
   int _nextDeciderRound(TournamentGroup group) {

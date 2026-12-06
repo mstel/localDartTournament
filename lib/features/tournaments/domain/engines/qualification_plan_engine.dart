@@ -92,8 +92,8 @@ class QualificationPlanEngine {
       final eligibleGroupSize = extraGroups.isEmpty
           ? null
           : extraGroups
-              .map((groupNumber) => groupSizes[groupNumber - 1])
-              .reduce(max);
+                .map((groupNumber) => groupSizes[groupNumber - 1])
+                .reduce(max);
 
       return QualificationPlan(
         totalQualifiers: cappedTotal,
@@ -107,7 +107,8 @@ class QualificationPlanEngine {
       );
     }
 
-    final manualFixed = fixedByGroup == null || fixedByGroup.length != groupCount
+    final manualFixed =
+        fixedByGroup == null || fixedByGroup.length != groupCount
         ? List<int>.from(baseFixed)
         : [
             for (var index = 0; index < groupCount; index++)
@@ -116,16 +117,14 @@ class QualificationPlanEngine {
     final extraRank = manualExtraRank ?? (baseFixedPerGroup + 1);
     final remaining =
         cappedTotal - manualFixed.fold<int>(0, (sum, value) => sum + value);
-    final extraCount = min(
-      max(0, manualExtraCount ?? remaining),
-      groupCount,
-    );
+    final extraCount = min(max(0, manualExtraCount ?? remaining), groupCount);
     final selected = selectedExtraGroups?.toSet() ?? <int>{};
     final extraGroups = <int>[];
     for (var groupNumber = 1; groupNumber <= groupCount; groupNumber++) {
       final explicit =
           placeStatuses?[qualificationPlaceKey(groupNumber, extraRank)];
-      final isCandidate = explicit == QualificationPlaceStatus.fixed ||
+      final isCandidate =
+          explicit == QualificationPlaceStatus.fixed ||
           explicit == QualificationPlaceStatus.comparison ||
           (explicit == null && selected.contains(groupNumber));
       if (isCandidate &&
@@ -144,8 +143,8 @@ class QualificationPlanEngine {
     final eligibleGroupSize = extraGroups.isEmpty
         ? null
         : extraGroups
-            .map((groupNumber) => groupSizes[groupNumber - 1])
-            .reduce(max);
+              .map((groupNumber) => groupSizes[groupNumber - 1])
+              .reduce(max);
 
     return QualificationPlan(
       totalQualifiers: cappedTotal,
@@ -203,7 +202,10 @@ class QualificationPlanEngine {
     if (advancementPolicy == 'automatic') {
       return automaticPolicyFor(
         groupSizes: groupSizes,
-        totalQualifiers: groupSizes.fold<int>(0, (sum, size) => sum + max(0, size)),
+        totalQualifiers: groupSizes.fold<int>(
+          0,
+          (sum, size) => sum + max(0, size),
+        ),
       );
     }
     if (hasEqualGroupSizes(groupSizes)) return 'best_rank';
@@ -258,6 +260,7 @@ class QualificationPlanEngine {
   }) {
     if (groupSizes.isEmpty) return 'automatic';
     final groupCount = groupSizes.length;
+    if (groupCount == 1) return 'automatic';
     final cappedTotal = min(
       max(0, totalQualifiers),
       groupSizes.fold<int>(0, (sum, size) => sum + max(0, size)),
@@ -431,9 +434,11 @@ class QualificationPlanEngine {
     required int baseFixedPerGroup,
   }) {
     var result = remaining;
-    for (var iteration = 0;
-        iteration < groupSizes.length * groupSizes.length + 8 && result > 0;
-        iteration++) {
+    for (
+      var iteration = 0;
+      iteration < groupSizes.length * groupSizes.length + 8 && result > 0;
+      iteration++
+    ) {
       final rank = _effectiveExtraRank(
         groupSizes: groupSizes,
         fixed: fixed,
@@ -468,12 +473,12 @@ class QualificationPlanEngine {
     required int baseFixedPerGroup,
     required int neededSlots,
   }) {
-    final maximumRank = groupSizes.isEmpty
-        ? 1
-        : groupSizes.reduce(max) + 1;
-    for (var rank = max(1, baseFixedPerGroup + 1);
-        rank <= maximumRank;
-        rank++) {
+    final maximumRank = groupSizes.isEmpty ? 1 : groupSizes.reduce(max) + 1;
+    for (
+      var rank = max(1, baseFixedPerGroup + 1);
+      rank <= maximumRank;
+      rank++
+    ) {
       if (_eligibleGroups(
             groupSizes: groupSizes,
             fixed: fixed,
@@ -498,8 +503,6 @@ class QualificationPlanEngine {
     ];
   }
 
-
-
   Map<String, QualificationPlaceStatus> _statusesFor({
     required List<int> groupSizes,
     required List<int> fixed,
@@ -516,9 +519,9 @@ class QualificationPlanEngine {
         final status = place <= fixedForGroup
             ? QualificationPlaceStatus.fixed
             : explicit?[key] ??
-                (place == extraRank && extraGroups.contains(groupNumber)
-                    ? QualificationPlaceStatus.comparison
-                    : QualificationPlaceStatus.eliminated);
+                  (place == extraRank && extraGroups.contains(groupNumber)
+                      ? QualificationPlaceStatus.comparison
+                      : QualificationPlaceStatus.eliminated);
         result[key] = status;
       }
     }

@@ -1075,6 +1075,7 @@ class CreatedTournament {
     Map<String, List<int>> directorGroupBoardAssignments = const {},
     Map<String, List<SecondScreenWidgetPlacement>> secondScreenLayouts =
         const {},
+    Map<String, String> secondScreenDefaultLayouts = const {},
     this.secondScreenActiveLayout,
     this.secondScreenGroupAssignment,
     this.secondScreenGroupEndReview,
@@ -1093,6 +1094,7 @@ class CreatedTournament {
     this.plannedMinimumMinutes,
     this.plannedMinutes,
     this.plannedMatches,
+    Map<String, int>? planningParameterSnapshot,
     this.plannedMatchEndSeconds = const [],
     Set<int>? completedStageIndexes,
     Set<String>? acknowledgedGroupEndReviews,
@@ -1105,6 +1107,9 @@ class CreatedTournament {
            ? tournamentSettings
            : tournamentSettings.copyWith(soundModeEnabled: soundModeEnabled),
        _countsForRanking = countsForRanking,
+       planningParameterSnapshot = planningParameterSnapshot == null
+           ? null
+           : Map.unmodifiable(planningParameterSnapshot),
        id = id ?? _newTournamentId(),
        createdAt = createdAt ?? DateTime.now(),
        tournamentDate = tournamentDate == null
@@ -1128,6 +1133,9 @@ class CreatedTournament {
          for (final entry in secondScreenLayouts.entries)
            entry.key: List<SecondScreenWidgetPlacement>.from(entry.value),
        },
+       secondScreenDefaultLayouts = Map<String, String>.from(
+         secondScreenDefaultLayouts,
+       ),
        directorGroupBoardAssignments = {
          for (final entry in directorGroupBoardAssignments.entries)
            entry.key: List<int>.from(entry.value),
@@ -1240,6 +1248,12 @@ class CreatedTournament {
                   SecondScreenWidgetPlacement.fromJson(item),
             ],
       },
+      secondScreenDefaultLayouts: {
+        for (final entry
+            in (json['secondScreenDefaultLayouts'] as Map? ?? {}).entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      },
       secondScreenActiveLayout: json['secondScreenActiveLayout'] as String?,
       secondScreenGroupAssignment: SecondScreenGroupAssignmentRequest.fromJson(
         json['secondScreenGroupAssignment'],
@@ -1281,6 +1295,9 @@ class CreatedTournament {
       plannedMinimumMinutes: json['plannedMinimumMinutes'] as int?,
       plannedMinutes: json['plannedMinutes'] as int?,
       plannedMatches: json['plannedMatches'] as int?,
+      planningParameterSnapshot: json['planningParameterSnapshot'] is Map
+          ? _stringIntMapFromJson(json['planningParameterSnapshot'])
+          : null,
       plannedMatchEndSeconds: _intListFromJson(json['plannedMatchEndSeconds']),
       completedStageIndexes: _intListFromJson(
         json['completedStageIndexes'],
@@ -1329,6 +1346,7 @@ class CreatedTournament {
 
   final Map<String, List<int>> directorGroupBoardAssignments;
   final Map<String, List<SecondScreenWidgetPlacement>> secondScreenLayouts;
+  final Map<String, String> secondScreenDefaultLayouts;
   String? secondScreenActiveLayout;
   SecondScreenGroupAssignmentRequest? secondScreenGroupAssignment;
   SecondScreenGroupEndReviewRequest? secondScreenGroupEndReview;
@@ -1356,6 +1374,7 @@ class CreatedTournament {
 
   int? plannedMinimumMinutes;
   int? plannedMinutes, plannedMatches;
+  final Map<String, int>? planningParameterSnapshot;
   List<int> plannedMatchEndSeconds;
   final Set<int> completedStageIndexes;
   final Set<String> acknowledgedGroupEndReviews;
@@ -1429,6 +1448,8 @@ class CreatedTournament {
                 .map((placement) => placement.toJson())
                 .toList(),
         },
+      if (secondScreenDefaultLayouts.isNotEmpty)
+        'secondScreenDefaultLayouts': secondScreenDefaultLayouts,
       if (secondScreenActiveLayout != null)
         'secondScreenActiveLayout': secondScreenActiveLayout,
       if (secondScreenGroupAssignment != null)
@@ -1454,6 +1475,8 @@ class CreatedTournament {
         'plannedMinimumMinutes': plannedMinimumMinutes,
       'plannedMinutes': plannedMinutes,
       'plannedMatches': plannedMatches,
+      if (planningParameterSnapshot != null)
+        'planningParameterSnapshot': planningParameterSnapshot,
       'plannedMatchEndSeconds': plannedMatchEndSeconds,
       'completedStageIndexes': completedStageIndexes.toList()..sort(),
       'acknowledgedGroupEndReviews': acknowledgedGroupEndReviews.toList()

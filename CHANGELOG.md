@@ -1,3 +1,25 @@
+# 4.3.3+156
+
+- **Kalender und Startseite**: Kalenderereignisse werden beim Monatswechsel
+  sofort aktualisiert, in kompakten Tageskacheln angezeigt und können direkt
+  geöffnet werden. Geburtstage aus dem Spielerkatalog erlauben Notizen und
+  Startseiten-Erinnerungen; Geburtstagsmeldungen decken 14 Tage davor und
+  danach ab.
+- **Weiterkommen und Gruppenzuweisung**: Für einzelne Gruppen wird
+  „Automatisch“ als passende Weiterkommensregel verwendet. Bestätigte
+  manuelle Gruppeneinteilungen schließen die Zuweisung zuverlässig ab.
+- **Zweitmonitor und Stechen**: Phasenspezifische Standardlayouts wechseln
+  automatisch mit der Phase. Lange Vorschauen bleiben scrollbar; offene
+  Entscheidungsspiele werden in der Turnierleitung und auf dem Zweitmonitor
+  deutlich hervorgehoben.
+- **Kratzer**: Sonderregeln und Handicap-Änderungen werden gegen die aktuelle
+  Phase gespeichert. Die Turnierübersicht zeigt gespeicherte Zeitparameter.
+- **Cloud-Abgleich**: Vor dem Abgleich zeigt eine Inventarübersicht lokale und
+  Cloud-Zahlen für Spieler, Performance-Datensätze, Ranglisten, Kalender und
+  abgeschlossene Turniere sowie den jeweiligen Änderungszeitpunkt. Ranglisten
+  zeigen zusätzlich ihre individuellen Änderungszeitpunkte; bei bestehenden
+  Ranglisten wird die Änderungszeit erst ab der nächsten Änderung erfasst.
+
 # 4.3.2+155
 
 - **Kalender und Gruppenzuweisung**: Monatswechsel aktualisiert Termine und
