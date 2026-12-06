@@ -188,7 +188,7 @@ void main() {
       expect(find.text('Direkte Begegnungen'), findsOneWidget);
       expect(
         find.text('Im ausgewählten Zeitraum keine direkten Begegnungen.'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.textContaining('Elo-Verlauf'), findsNothing);
       final comparisonTable = tester.widget<DataTable>(find.byType(DataTable));

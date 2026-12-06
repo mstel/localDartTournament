@@ -175,6 +175,166 @@ class _CalendarPageState extends State<CalendarPage> {
     CalendarEventType.other => 'Sonstige',
   };
 
+  static const _monthNames = <String>[
+    'Januar',
+    'Februar',
+    'März',
+    'April',
+    'Mai',
+    'Juni',
+    'Juli',
+    'August',
+    'September',
+    'Oktober',
+    'November',
+    'Dezember',
+  ];
+
+  Widget _buildMonthCalendar(List<CalendarEvent> events) {
+    final theme = Theme.of(context);
+    final year = _selectedDate.year;
+    final month = _selectedDate.month;
+    final first = DateTime(year, month, 1);
+    final daysInMonth = DateUtils.getDaysInMonth(year, month);
+    final mondayFirstOffset = (first.weekday - 1) % 7;
+    final marked = <int, List<CalendarEvent>>{};
+    for (final event in events) {
+      final date = _dateInYear(event, year);
+      if (date != null && date.month == month) {
+        marked.putIfAbsent(date.day, () => <CalendarEvent>[]).add(event);
+      }
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Vorheriger Monat',
+                onPressed: () {
+                  setState(() {
+                    _selectedDate = DateTime(
+                      month == 1 ? year - 1 : year,
+                      month == 1 ? 12 : month - 1,
+                      1,
+                    );
+                  });
+                },
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  '${_monthNames[month - 1]} $year',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Nächster Monat',
+                onPressed: () {
+                  setState(() {
+                    _selectedDate = DateTime(
+                      month == 12 ? year + 1 : year,
+                      month == 12 ? 1 : month + 1,
+                      1,
+                    );
+                  });
+                },
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  for (final label in [
+                    'Mo',
+                    'Di',
+                    'Mi',
+                    'Do',
+                    'Fr',
+                    'Sa',
+                    'So',
+                  ])
+                    Expanded(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                  childAspectRatio: 1,
+                ),
+                itemCount: mondayFirstOffset + daysInMonth,
+                itemBuilder: (context, index) {
+                  final dayIndex = index - mondayFirstOffset + 1;
+                  if (dayIndex < 1) return const SizedBox.shrink();
+                  final date = DateTime(year, month, dayIndex);
+                  final dayEvents = marked[dayIndex] ?? const <CalendarEvent>[];
+                  final selected =
+                      DateUtils.dateOnly(date) ==
+                      DateUtils.dateOnly(_selectedDate);
+                  final today = DateUtils.isSameDay(date, DateTime.now());
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      setState(() => _selectedDate = date);
+                      if (dayEvents.isNotEmpty) {
+                        _editEvent(dayEvents.first);
+                      }
+                    },
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: dayEvents.isEmpty
+                            ? (selected
+                                  ? theme.colorScheme.primaryContainer
+                                  : null)
+                            : theme.colorScheme.secondaryContainer,
+                        border: Border.all(
+                          color: today
+                              ? theme.colorScheme.primary
+                              : dayEvents.isNotEmpty
+                              ? theme.colorScheme.secondary
+                              : theme.colorScheme.outlineVariant,
+                          width: today ? 2 : 1,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$dayIndex',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: dayEvents.isNotEmpty || selected || today
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                          color: dayEvents.isNotEmpty
+                              ? theme.colorScheme.onSecondaryContainer
+                              : null,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Kalender')),
@@ -205,16 +365,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 const LinearProgressIndicator(),
               if (snapshot.hasError)
                 Text('Kalender konnte nicht geladen werden: ${snapshot.error}'),
-              Card(
-                child: CalendarDatePicker(
-                  initialDate: _selectedDate,
-                  currentDate: DateUtils.dateOnly(DateTime.now()),
-                  firstDate: DateTime(1900),
-                  lastDate: DateTime(2200),
-                  onDateChanged: (date) =>
-                      setState(() => _selectedDate = DateUtils.dateOnly(date)),
-                ),
-              ),
+              Card(child: _buildMonthCalendar(events)),
               Text(
                 'Termine im ${_selectedDate.month.toString().padLeft(2, '0')}.${_selectedDate.year}',
                 style: Theme.of(context).textTheme.titleLarge,

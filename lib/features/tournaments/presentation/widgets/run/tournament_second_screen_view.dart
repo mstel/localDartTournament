@@ -3633,16 +3633,21 @@ class _TournamentSecondScreenViewState
   }
 
   Future<void> _loadMonitorLayout() async {
-    final names = widget.tournament.secondScreenLayouts.keys.toList()..sort();
+    final standardName = _standardMonitorLayoutNameFor(widget.tournament);
+    final names = <String>[
+      standardName,
+      ...widget.tournament.secondScreenLayouts.keys
+          .where((name) => !_isStandardMonitorLayout(name))
+          .toList()
+        ..sort(),
+    ];
     final selected = await showDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, updateDialog) => SimpleDialog(
           title: const Text('Layout laden'),
           children: [
-            for (final name in names.where(
-              widget.tournament.secondScreenLayouts.containsKey,
-            ))
+            for (final name in names)
               Row(
                 children: [
                   Expanded(
@@ -3651,7 +3656,8 @@ class _TournamentSecondScreenViewState
                       child: Text(name),
                     ),
                   ),
-                  if (!_isStandardMonitorLayout(name))
+                  if (!_isStandardMonitorLayout(name) &&
+                      widget.tournament.secondScreenActiveLayout != name)
                     IconButton(
                       tooltip: 'Layout "$name" löschen',
                       constraints: const BoxConstraints(
@@ -3739,6 +3745,7 @@ class _TournamentSecondScreenViewState
 
   Future<bool> _deleteMonitorLayout(String name) async {
     if (_isStandardMonitorLayout(name) ||
+        widget.tournament.secondScreenActiveLayout == name ||
         !widget.tournament.secondScreenLayouts.containsKey(name)) {
       return false;
     }

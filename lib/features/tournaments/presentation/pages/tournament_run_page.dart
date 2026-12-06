@@ -4176,6 +4176,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
     final previousStage = widget.tournament.stages[index];
     final previousRunStage = widget.tournament.runStages[index];
+    final isLastStage = index == widget.tournament.stages.length - 1;
     final updatedStage = draft.applyTo(previousStage);
     var players = _playersForRunStage(previousRunStage);
     if (players.isEmpty && index > 0) {
@@ -4184,7 +4185,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       );
     }
 
-    if (updatedStage.isGroupStage) {
+    if (!isLastStage && updatedStage.isGroupStage) {
       final plan = draft.planFor(updatedStage.groupSizes);
       final validation = plan == null
           ? const <String>[]
@@ -4197,7 +4198,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         );
         return;
       }
-    } else if (_isKnockoutStageType(updatedStage.type) &&
+    } else if (!isLastStage &&
+        _isKnockoutStageType(updatedStage.type) &&
         !draft.playsKnockoutFully) {
       final advancing = draft.parsedKnockoutAdvancingCount;
       final participants =
@@ -4937,6 +4939,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             .tournament
             .stages[_activeStageIndex]
             .copyWith(groupAssignmentMode: result.mode.name);
+      }
+      final acknowledgementKey =
+          'group_assignment_acknowledged:$_activeStageIndex';
+      if (!widget.tournament.activityLog.any(
+        (entry) => entry.type == acknowledgementKey,
+      )) {
+        widget.tournament.addActivity(
+          acknowledgementKey,
+          'Gruppenzuweisung für Phase ${_activeStageIndex + 1} bestätigt.',
+        );
       }
       if (changed) {
         _replaceTournamentPlayerReferences(result.playerReplacements);
@@ -5790,6 +5802,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         isDecider: true,
       ),
     );
+    widget.tournament.addActivity(
+      'tie_break_scheduled',
+      'Stechen angesetzt: ${first.standing.player.name} vs. '
+          '${second.standing.player.name} (Beste-N-Entscheidungsspiel).',
+    );
   }
 
   void _advanceDoubleEliminationRounds(
@@ -6215,6 +6232,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         label: 'Decider',
         isDecider: true,
       ),
+    );
+    widget.tournament.addActivity(
+      'tie_break_scheduled',
+      'Stechen angesetzt: ${first.name} vs. ${second.name} '
+          '(Entscheidungsspiel, ${group.name}).',
     );
   }
 
@@ -8925,6 +8947,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                 enabled: _canEditRunningRulesForStage(
                                   _activeStageIndex,
                                 ),
+                                isLastStage:
+                                    _activeStageIndex ==
+                                    widget.tournament.stages.length - 1,
                                 disabledReason:
                                     _runningRulesDisabledReasonForStage(
                                       _activeStageIndex,

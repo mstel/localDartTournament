@@ -6,6 +6,21 @@ import 'package:dart_tournament_manager/features/tournaments/data/app_database.d
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+String _calendarMonthName(int month) => const [
+  'Januar',
+  'Februar',
+  'März',
+  'April',
+  'Mai',
+  'Juni',
+  'Juli',
+  'August',
+  'September',
+  'Oktober',
+  'November',
+  'Dezember',
+][month - 1];
+
 Future<void> _pumpDialogTransition(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
@@ -234,4 +249,39 @@ void main() {
     expect(find.textContaining('jedes Jahr'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'calendar month navigation updates the visible month immediately',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final database = _CalendarDatabase();
+
+      await tester.pumpWidget(
+        MaterialApp(home: CalendarPage(database: database)),
+      );
+      await tester.pumpAndSettle();
+
+      final now = DateTime.now();
+      final monthName = _calendarMonthName(now.month);
+      expect(find.text('$monthName ${now.year}'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Nächster Monat'));
+      await tester.pumpAndSettle();
+
+      final next = DateTime(now.year, now.month + 1, 1);
+      expect(
+        find.text('${_calendarMonthName(next.month)} ${next.year}'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Termine im ${next.month.toString().padLeft(2, '0')}.${next.year}',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

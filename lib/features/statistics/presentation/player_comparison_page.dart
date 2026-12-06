@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/theme_controller.dart';
 import '../../../shared/widgets/adaptive_content.dart';
 import '../../achievements/application/ranking_achievement_service.dart';
 import '../../achievements/domain/achievement_engine.dart';
@@ -521,78 +522,88 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          border: TableBorder(
-                            verticalInside: BorderSide(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
-                            ),
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant,
                           ),
-                          columns: [
-                            DataColumn(
-                              label: Text(
-                                left.displayName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            border: TableBorder(
+                              verticalInside: BorderSide(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.outlineVariant,
                               ),
                             ),
-                            const DataColumn(
-                              label: SizedBox(
-                                width: 210,
-                                child: Text(
-                                  'Kategorie',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontWeight: FontWeight.bold),
+                            columns: [
+                              DataColumn(
+                                label: Text(
+                                  left.displayName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                            ),
-                            DataColumn(
-                              label: Text(
-                                right.displayName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                              const DataColumn(
+                                label: SizedBox(
+                                  width: 210,
+                                  child: Text(
+                                    'Kategorie',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                          rows: [
-                            for (final row in rows)
-                              DataRow(
-                                cells: [
-                                  DataCell(
-                                    Text(
-                                      row.left,
-                                      key: ValueKey(
-                                        'player-comparison-left-${row.category}',
-                                      ),
-                                    ),
+                              DataColumn(
+                                label: Text(
+                                  right.displayName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                  DataCell(
-                                    SizedBox(
-                                      width: 210,
-                                      child: Text(
-                                        row.category,
-                                        textAlign: TextAlign.center,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(
-                                      row.right,
-                                      key: ValueKey(
-                                        'player-comparison-right-${row.category}',
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
-                          ],
+                            ],
+                            rows: [
+                              for (final row in rows)
+                                DataRow(
+                                  cells: [
+                                    DataCell(
+                                      Text(
+                                        row.left,
+                                        key: ValueKey(
+                                          'player-comparison-left-${row.category}',
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 210,
+                                        child: Text(
+                                          row.category,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        row.right,
+                                        key: ValueKey(
+                                          'player-comparison-right-${row.category}',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -619,9 +630,9 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                               children: [
                                 statistics,
                                 const SizedBox(height: 20),
-                                encounters,
-                                const SizedBox(height: 20),
                                 spiderCharts,
+                                const SizedBox(height: 20),
+                                encounters,
                               ],
                             );
                           }
@@ -637,9 +648,9 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    encounters,
-                                    const SizedBox(height: 20),
                                     spiderCharts,
+                                    const SizedBox(height: 20),
+                                    encounters,
                                   ],
                                 ),
                               ),
@@ -709,40 +720,39 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
     required PlayerProfile right,
     required DirectEncounterSummary summary,
   }) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Direkte Begegnungen',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Gesamtbilanz: ${left.displayName} ${summary.leftWins} : '
-            '${summary.rightWins} ${right.displayName}'
-            '${summary.draws == 0 ? '' : ' · ${summary.draws} Unentschieden'}',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          if (summary.encounters.isEmpty)
-            const Text('Im ausgewählten Zeitraum keine direkten Begegnungen.')
-          else
-            for (final encounter in summary.encounters)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  '${left.displayName} ${encounter.leftScore} : '
-                  '${encounter.rightScore} ${right.displayName}',
-                ),
-                subtitle: Text(
-                  '${encounter.tournamentName} · '
-                  '${encounter.date.day}.${encounter.date.month}.${encounter.date.year}',
-                ),
-              ),
-        ],
+    child: ExpansionTile(
+      initiallyExpanded: false,
+      leading: const Icon(Icons.sports_kabaddi_outlined),
+      title: Text(
+        'Direkte Begegnungen',
+        style: Theme.of(context).textTheme.titleLarge,
       ),
+      subtitle: Text(
+        'Gesamtbilanz: ${left.displayName} ${summary.leftWins} : '
+        '${summary.rightWins} ${right.displayName}'
+        '${summary.draws == 0 ? '' : ' · ${summary.draws} Unentschieden'}',
+      ),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        if (summary.encounters.isEmpty)
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Im ausgewählten Zeitraum keine direkten Begegnungen.'),
+          )
+        else
+          for (final encounter in summary.encounters)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${left.displayName} ${encounter.leftScore} : '
+                '${encounter.rightScore} ${right.displayName}',
+              ),
+              subtitle: Text(
+                '${encounter.tournamentName} · '
+                '${encounter.date.day}.${encounter.date.month}.${encounter.date.year}',
+              ),
+            ),
+      ],
     ),
   );
 
@@ -852,7 +862,11 @@ class _PlayerComparisonPageState extends State<PlayerComparisonPage> {
                   metrics: directComparisonMetrics,
                   playerColor: Theme.of(context).colorScheme.primary,
                   playerLabel: left.displayName,
-                  secondaryPlayerColor: Theme.of(context).colorScheme.tertiary,
+                  secondaryPlayerColor:
+                      AppThemeController.instance.themeStyleNotifier.value ==
+                          AppThemeStyle.christmas
+                      ? const Color(0xFFE4C64A)
+                      : Theme.of(context).colorScheme.secondary,
                   secondaryPlayerLabel: right.displayName,
                   size: 300,
                 );

@@ -378,6 +378,7 @@ class RunningTournamentRulesPanel extends StatefulWidget {
     required this.onChanged,
     this.followUpKnockoutStage,
     this.followUpKnockoutStageIndex = -1,
+    this.isLastStage = false,
     this.disabledReason,
   });
 
@@ -385,6 +386,7 @@ class RunningTournamentRulesPanel extends StatefulWidget {
   final RunningRulesDraft draft;
   final TournamentStage? followUpKnockoutStage;
   final int followUpKnockoutStageIndex;
+  final bool isLastStage;
   final bool enabled;
   final bool saving;
   final VoidCallback onSave;
@@ -763,7 +765,7 @@ class _RunningTournamentRulesPanelState
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           if (isGroup) ...[
-            _groupSection(),
+            if (!widget.isLastStage) _groupSection(),
             if (followUp != null) ...[
               const SizedBox(height: 16),
               const Divider(),
@@ -781,7 +783,11 @@ class _RunningTournamentRulesPanelState
               ),
             ],
           ] else
-            _knockoutSection(stage: widget.stage, allowPlayFully: false),
+            _knockoutSection(
+              stage: widget.stage,
+              allowPlayFully: false,
+              hideAdvancingControls: widget.isLastStage,
+            ),
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,

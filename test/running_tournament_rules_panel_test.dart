@@ -298,6 +298,9 @@ Future<void> _pumpIsolatedPanel(
               child: RunningTournamentRulesPanel(
                 stage: tournament.stages.single,
                 draft: draft,
+                isLastStage:
+                    tournament.stages.length == 1 &&
+                    tournament.stages.single.type != 'groups',
                 enabled: true,
                 saving: false,
                 onSave: () {},
@@ -501,72 +504,30 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'group rules edit qualifier count and qualification details and persist',
-    (tester) async {
-      final tournament = _groupTournament();
-      final storage = _MemoryTournamentStorage();
-      await _pumpRunPage(
-        tester,
-        tournament: tournament,
-        storage: storage,
-        size: const Size(1440, 1400),
-      );
-      await _openSettings(tester);
-      await _expandRulesPanel(tester);
+  testWidgets('last group phase hides qualifier count controls', (
+    tester,
+  ) async {
+    final tournament = _groupTournament();
+    await _pumpRunPage(
+      tester,
+      tournament: tournament,
+      storage: _MemoryTournamentStorage(),
+      size: const Size(1440, 1400),
+    );
+    await _openSettings(tester);
+    await _expandRulesPanel(tester);
 
-      final panel = find.byKey(_panelKey);
-      expect(
-        find.byKey(const ValueKey('group-qualifier-count-field')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.text('Weiterkommen im Detail'),
-        ),
-        findsOneWidget,
-      );
-      final details = find.byKey(
-        const ValueKey('running-rules-qualification-details'),
-      );
-      await tester.ensureVisible(details);
-      await tester.tap(details);
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: panel, matching: find.text('Weiterkommensregel')),
-        findsWidgets,
-      );
-
-      final qualifierField = find.byKey(
-        const ValueKey('group-qualifier-count-field'),
-      );
-      await tester.ensureVisible(qualifierField);
-      await tester.enterText(qualifierField, '6');
-      await tester.pumpAndSettle();
-
-      final save = find.byKey(_saveKey);
-      await tester.ensureVisible(save);
-      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-
-      expect(tournament.stages.single.qualifiedParticipantCount, 6);
-      final runStage = tournament.runStages.single as GroupTournamentRunStage;
-      expect(runStage.qualificationPlan?.totalQualifiers, 6);
-      expect(runStage.qualificationPlan?.fixedByGroup, [3, 3]);
-
-      final persisted = await storage.loadTournaments();
-      expect(persisted, hasLength(1));
-      expect(persisted.single.stages.single.qualifiedParticipantCount, 6);
-      final persistedRun =
-          persisted.single.runStages.single as GroupTournamentRunStage;
-      expect(persistedRun.qualificationPlan?.totalQualifiers, 6);
-      expect(persistedRun.qualificationPlan?.fixedByGroup, [3, 3]);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+    final panel = find.byKey(_panelKey);
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('group-qualifier-count-field')),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('knockout rules edit draw mode and placement games and persist', (
     tester,
@@ -598,10 +559,10 @@ void main() {
       find.byKey(const ValueKey('running-knockout-play-fully')),
       findsNothing,
     );
-    // Advancing count remains editable in running settings (no play-fully toggle).
+    // The final KO phase does not expose an advancing-count control.
     expect(
       find.byKey(const ValueKey('knockout-advancing-count-field')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('running-placement-place-3')),
@@ -733,8 +694,7 @@ void main() {
     final qualifierField = find.byKey(
       const ValueKey('group-qualifier-count-field'),
     );
-    await tester.ensureVisible(qualifierField);
-    expect(tester.widget<TextField>(qualifierField).enabled, isFalse);
+    expect(qualifierField, findsNothing);
     final save = find.byKey(_saveKey);
     await tester.ensureVisible(save);
     expect(tester.widget<FilledButton>(save).onPressed, isNull);

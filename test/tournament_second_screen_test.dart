@@ -4587,12 +4587,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.byTooltip('Layout "Standard" löschen'), findsNothing);
-    expect(find.byTooltip('Layout "Vereins-TV" löschen'), findsOneWidget);
-    expect(tournament.secondScreenLayouts, contains('Standard'));
+    expect(find.byTooltip('Layout "Vereins-TV" löschen'), findsNothing);
+    expect(find.textContaining('Standard'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('layout loading offers confirmed deletion', (tester) async {
+  testWidgets('active layout cannot be deleted from layout loading', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -4618,14 +4620,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Layout laden'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Layout "Vereins-TV" löschen'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Löschen'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(tournament.secondScreenLayouts, isEmpty);
-    expect(tournament.secondScreenActiveLayout, isNull);
     expect(find.byTooltip('Layout "Vereins-TV" löschen'), findsNothing);
+    expect(tournament.secondScreenLayouts, contains('Vereins-TV'));
+    expect(tournament.secondScreenActiveLayout, 'Vereins-TV');
     expect(tester.takeException(), isNull);
   });
 
