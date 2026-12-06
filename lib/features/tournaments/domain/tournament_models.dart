@@ -1051,9 +1051,9 @@ class CreatedTournament {
     DateTime? updatedAt,
     required this.name,
     this.tournamentNotes = '',
-    required this.players,
-    required this.stages,
-    required this.runStages,
+    required List<TournamentPlayer> players,
+    required List<TournamentStage> stages,
+    required List<TournamentRunStage> runStages,
     this.leagueMatch,
     this.importedArchive,
     bool countsForRanking = true,
@@ -1106,6 +1106,9 @@ class CreatedTournament {
            : soundModeEnabled == null
            ? tournamentSettings
            : tournamentSettings.copyWith(soundModeEnabled: soundModeEnabled),
+       players = List<TournamentPlayer>.of(players),
+       stages = List<TournamentStage>.of(stages),
+       runStages = List<TournamentRunStage>.of(runStages),
        _countsForRanking = countsForRanking,
        planningParameterSnapshot = planningParameterSnapshot == null
            ? null
@@ -1120,9 +1123,11 @@ class CreatedTournament {
                tournamentDate.day,
              ),
        updatedAt = updatedAt ?? DateTime.now(),
-       completedStageIndexes = completedStageIndexes ?? <int>{},
-       acknowledgedGroupEndReviews = acknowledgedGroupEndReviews ?? <String>{},
-       blockedBoards = blockedBoards ?? <int>{},
+       completedStageIndexes = Set<int>.of(completedStageIndexes ?? const {}),
+       acknowledgedGroupEndReviews = Set<String>.of(
+         acknowledgedGroupEndReviews ?? const {},
+       ),
+       blockedBoards = Set<int>.of(blockedBoards ?? const {}),
        groupBoardAssignments = {
          for (final entry in (groupBoardAssignments ?? const {}).entries)
            entry.key: List<int>.unmodifiable(entry.value),
@@ -1142,8 +1147,8 @@ class CreatedTournament {
        },
        directorGlobalWaitlist = directorGlobalWaitlist ?? GlobalWaitlistState(),
        rankingIds = List<String>.from(rankingIds.take(1)),
-       withdrawals = withdrawals ?? [],
-       activityLog = activityLog ?? [];
+       withdrawals = List<PlayerWithdrawal>.of(withdrawals ?? const []),
+       activityLog = List<TournamentActivityEntry>.of(activityLog ?? const []);
 
   CreatedTournament copy({String? name}) {
     final data = Map<String, dynamic>.from(toJson());

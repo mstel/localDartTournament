@@ -1,3 +1,13 @@
+# 4.3.5+158
+
+- **Turniererstellung**: Neu erstellte Turniere können direkt bearbeitet werden.
+  Teilnehmer, Phasen und Laufzeitdaten werden beim Erzeugen als veränderliche
+  Kopien übernommen; ein erneutes Öffnen ist nicht mehr als Workaround nötig.
+- **Kratzer und Gruppeneinstellungen**: Sonderregeln, Tie-Breaker und weitere
+  Phaseneinstellungen lassen sich unmittelbar nach der Erstellung speichern.
+- **Stechen**: „Stechen erlauben“ erzeugt keine zusätzlichen Partien, solange
+  an einer relevanten Qualifikationsgrenze kein tatsächlicher Gleichstand besteht.
+
 # 4.3.3+156
 
 - **Kalender und Startseite**: Kalenderereignisse werden beim Monatswechsel

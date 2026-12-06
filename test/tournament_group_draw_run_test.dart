@@ -1,17 +1,207 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dart_tournament_manager/features/tournaments/application/tournament_creation_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_run_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_draw_assignment.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_trash.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/creation/stage_setup_widgets.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
     show TournamentRunPage;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'a just-created tournament can apply settings without reopening',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final storage = _MemoryTournamentStorage();
+      final source = _tournament();
+      final created = await TournamentCreationController(storage: storage)
+          .createTournament(
+            name: source.name,
+            players: source.players,
+            stages: [source.stages.single.copyWith(groupDrawOnStart: false)],
+            runStages: source.runStages,
+          );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentRunPage(
+            tournament: created,
+            runController: _RecordingRunController(storage),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+      await _scrollToText(tester, 'Tie Breaker Einstellungen');
+      await tester.tap(find.text('Tie Breaker Einstellungen'));
+      await tester.pumpAndSettle();
+
+      final setup = tester.widget<GroupTieBreakerSetup>(
+        find.byType(GroupTieBreakerSetup),
+      );
+      final expected = List<String>.from(setup.tieBreakers);
+      final moved = expected.removeAt(1);
+      expected.insert(0, moved);
+      await setup.onMoveTieBreaker(1, -1);
+      await tester.pump();
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Übernehmen'),
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Übernehmen'));
+      await tester.pumpAndSettle();
+
+      expect(created.stages.single.groupTieBreakers, expected);
+      expect(
+        (created.runStages.single as GroupTournamentRunStage).tieBreakers,
+        expected,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('allowed deciders add no match when standings are not tied', (
+    tester,
+  ) async {
+    final players = [
+      for (var index = 1; index <= 3; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final matches = [
+      GroupMatch(
+        homePlayer: players[0],
+        awayPlayer: players[1],
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+      ),
+      GroupMatch(
+        homePlayer: players[0],
+        awayPlayer: players[2],
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+      ),
+      GroupMatch(
+        homePlayer: players[1],
+        awayPlayer: players[2],
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+      ),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: matches,
+    );
+    final tournament = CreatedTournament(
+      name: 'Kein Stechen nötig',
+      players: players,
+      stages: const [
+        TournamentStage(name: 'Gruppen', type: 'groups', groupSizes: [3]),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppen',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: const QualificationPlan(
+            totalQualifiers: 1,
+            fixedPerGroup: 1,
+            extraCount: 0,
+            extraRank: 0,
+            eligibleGroupSize: null,
+            extraGroups: [],
+            fixedByGroup: [1],
+          ),
+          tieBreakers: defaultGroupTieBreakers,
+          allowTieBreakDeciders: true,
+        ),
+      ],
+    );
+    final storage = _MemoryTournamentStorage();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          runController: _RecordingRunController(storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(group.matches, hasLength(3));
+    expect(group.matches.any((match) => match.isDecider), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a just-created kratzer tournament accepts special settings', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+    final source = _knockoutTournament(type: 'kratzer');
+    final sourceRunStage =
+        source.runStages.single as KnockoutTournamentRunStage;
+    final created = await TournamentCreationController(storage: storage)
+        .createTournament(
+          name: source.name,
+          players: source.players,
+          stages: source.stages,
+          runStages: [
+            KnockoutTournamentRunStage(
+              name: sourceRunStage.name,
+              rounds: sourceRunStage.rounds,
+              participants: sourceRunStage.participants,
+              isKratzer: true,
+            ),
+          ],
+        );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: created,
+          runController: _RecordingRunController(storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Einstellungen'));
+    await tester.pumpAndSettle();
+    await _scrollToText(tester, 'Sonderregel Einstellungen');
+    await tester.tap(find.text('Sonderregel Einstellungen'));
+    await tester.pumpAndSettle();
+
+    final enabledSwitch = find.byKey(
+      const ValueKey('kratzer-handicaps-enabled'),
+    );
+    await tester.ensureVisible(enabledSwitch);
+    await tester.tap(enabledSwitch);
+    await tester.pumpAndSettle();
+
+    expect(
+      (created.runStages.single as KnockoutTournamentRunStage)
+          .kratzerHandicapsEnabled,
+      isTrue,
+    );
+    expect(created.stages.single.kratzerHandicapsEnabled, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'reopening and resetting a late stage stays responsive in a large copied tournament',
     (tester) async {
@@ -232,14 +422,19 @@ void main() {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final tournament = _tournament()
+      final source = _tournament()
         ..plannedMinutes = 180
         ..boardCount = 4;
-      tournament.stages[0] = TournamentStage.fromJson({
-        ...tournament.stages.single.toJson(),
-        'groupDrawOnStart': false,
-      });
       final storage = _MemoryTournamentStorage();
+      final tournament = await TournamentCreationController(storage: storage)
+          .createTournament(
+            name: source.name,
+            boardCount: 4,
+            plannedMinutes: 180,
+            players: source.players,
+            stages: [source.stages.single.copyWith(groupDrawOnStart: false)],
+            runStages: source.runStages,
+          );
 
       await tester.pumpWidget(
         MaterialApp(

@@ -320,8 +320,8 @@ class TournamentCreationController {
     return CreatedTournament(
       boardCount: boardCount.clamp(1, 64),
       name: name.trim().isEmpty ? 'Neues Turnier' : name.trim(),
-      players: List.unmodifiable(players),
-      stages: List.unmodifiable(stages),
+      players: players,
+      stages: stages,
       runStages: runStages,
       countsForRanking: countsForRanking,
       rankingIds: List.unmodifiable(rankingIds),
