@@ -275,30 +275,8 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
               onEditTimes: _saveTimingEdits,
               allowManualStart: false,
               allowStartTimeEdit: true,
+              belowDetails: _planningAssumptionDetails(context),
             ),
-            if (_planningParameterSummary() case final parameterSummary?) ...[
-              const SizedBox(height: 8),
-              Card(
-                key: const ValueKey('tournament-planning-assumptions'),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Zeitannahmen (nur lokal)',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        parameterSummary,
-                        key: const ValueKey('duration-parameter-summary'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 16),
             if (tournament.tournamentNotes.trim().isNotEmpty) ...[
               Card(
@@ -624,7 +602,7 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
     );
   }
 
-  String? _planningParameterSummary() {
+  Widget? _planningAssumptionDetails(BuildContext context) {
     final saved = tournament.planningParameterSnapshot;
     if (saved == null || saved.isEmpty) return null;
 
@@ -639,19 +617,29 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
     }
     if (formats.isEmpty) return null;
 
-    final formatSummaries = formats.values.map((format) {
-      final label = format.gameType == 'cricket'
-          ? 'Cricket'
-          : '${format.x01Score} '
-                '${format.doubleIn ? 'Double In / ' : ''}'
-                '${format.checkoutLabel}';
-      return '$label: '
-          '${formatPlanningMinutes(planner.estimatedMinutesPerLeg(format))} '
-          'min/Leg';
-    });
-    return 'Zeitannahmen: ${formatSummaries.join(' · ')} · '
-        'Board-Leerstand: '
-        '${formatPlanningMinutes(parameters.boardIdleMinutes)} min je Wechsel';
+    return Column(
+      key: const ValueKey('tournament-planning-assumptions'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Zeitannahmen aus den Turniereinstellungen',
+          key: const ValueKey('duration-parameter-summary'),
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        for (final format in formats.values)
+          Text(
+            '${format.gameType == 'cricket' ? 'Cricket' : '${format.x01Score} ${format.doubleIn ? 'Double In / ' : ''}${format.checkoutLabel}'}: '
+            '${formatPlanningMinutes(planner.estimatedMinutesPerLeg(format))} min/Leg',
+          ),
+        Text(
+          'Board-Leerstand: '
+          '${formatPlanningMinutes(parameters.boardIdleMinutes)} min je Wechsel',
+        ),
+      ],
+    );
   }
 
   void _openPlayer(BuildContext context, TournamentPlayer player) {

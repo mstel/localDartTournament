@@ -1,3 +1,9 @@
+# 4.3.7+160
+
+- **Zeitannahmen**: Die gespeicherten Minuten pro Leg und der
+  Board-Leerstand werden jetzt unmittelbar innerhalb von
+  „Uhr & Zeiteinstellungen“ angezeigt.
+
 # 4.3.6+159
 
 - **Zeitannahmen**: Zeitparameter lassen sich mit einer Nachkommastelle

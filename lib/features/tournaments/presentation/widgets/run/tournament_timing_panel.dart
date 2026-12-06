@@ -20,6 +20,7 @@ class TournamentTimingPanel extends StatefulWidget {
     this.allowManualStart = true,
     this.allowStartTimeEdit = false,
     this.showCollapsibleHeader = true,
+    this.belowDetails,
   });
 
   final CreatedTournament tournament;
@@ -33,6 +34,7 @@ class TournamentTimingPanel extends StatefulWidget {
   final bool allowManualStart;
   final bool allowStartTimeEdit;
   final bool showCollapsibleHeader;
+  final Widget? belowDetails;
 
   @override
   State<TournamentTimingPanel> createState() => _TournamentTimingPanelState();
@@ -368,6 +370,10 @@ class _TournamentTimingPanelState extends State<TournamentTimingPanel> {
           'Start- und Endzeit der Turnieruhr beschreiben den tatsächlichen '
           'Ablauf; das Enddatum wird beim Abschluss automatisch erfasst.',
         ),
+        if (widget.belowDetails != null) ...[
+          const SizedBox(height: 12),
+          widget.belowDetails!,
+        ],
       ],
     );
     if (tournament.startedAt != null && tournament.finishedAt == null) {
@@ -375,10 +381,7 @@ class _TournamentTimingPanelState extends State<TournamentTimingPanel> {
       return ExpansionTile(
         key: const ValueKey('running-tournament-timing-settings'),
         initiallyExpanded: false,
-        leading: Icon(
-          Icons.timer_outlined,
-          color: appAccentColor(context),
-        ),
+        leading: Icon(Icons.timer_outlined, color: appAccentColor(context)),
         title: const Text('Uhr & Zeiteinstellungen'),
         subtitle: Text(
           tournament.isClockPaused
@@ -399,10 +402,7 @@ class _TournamentTimingPanelState extends State<TournamentTimingPanel> {
           spacing: 8,
           runSpacing: 4,
           children: [
-            Icon(
-              Icons.timer_outlined,
-              color: appAccentColor(context),
-            ),
+            Icon(Icons.timer_outlined, color: appAccentColor(context)),
             Text(
               'Uhr & Zeiteinstellungen',
               style: Theme.of(

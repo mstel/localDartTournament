@@ -153,18 +153,10 @@ void main() {
       find.text('Geschätzte Turnierdauer: 3h 40m (2h 56m–4h 24m)'),
       findsOneWidget,
     );
+    expect(find.text('501 Double Out: 3,5 min/Leg'), findsOneWidget);
+    expect(find.text('Board-Leerstand: 3,5 min je Wechsel'), findsOneWidget);
     expect(
-      find.text(
-        'Zeitannahmen: 501 Double Out: 3,5 min/Leg · '
-        'Board-Leerstand: 3,5 min je Wechsel',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('duration-parameter-summary')),
-        matching: find.byKey(const ValueKey('tournament-planning-assumptions')),
-      ),
+      find.text('Zeitannahmen aus den Turniereinstellungen'),
       findsOneWidget,
     );
     final tooltipFinder = find.ancestor(
