@@ -46,7 +46,73 @@ class BackupInventory {
   final int calendarEntries;
   final int completedLeagueMatches;
   final int completedTournaments;
-  final List<String> rankingSettings;
+  final List<RankingInventoryEntry> rankingSettings;
+}
+
+class RankingInventoryEntry {
+  const RankingInventoryEntry({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.updatedAt,
+    required this.settingsFingerprint,
+  });
+
+  final String id;
+  final String name;
+  final String type;
+  final DateTime? updatedAt;
+  final String settingsFingerprint;
+}
+
+class RankingSettingsComparison {
+  const RankingSettingsComparison({
+    required this.unchanged,
+    required this.changed,
+    required this.added,
+    required this.removed,
+  });
+
+  final int unchanged;
+  final int changed;
+  final int added;
+  final int removed;
+
+  factory RankingSettingsComparison.compare(
+    List<RankingInventoryEntry> local,
+    List<RankingInventoryEntry> cloud,
+  ) {
+    final cloudById = {for (final entry in cloud) entry.id: entry};
+    final localById = {for (final entry in local) entry.id: entry};
+    var unchanged = 0;
+    var changed = 0;
+    for (final entry in local) {
+      final remote = cloudById[entry.id];
+      if (remote == null) continue;
+      if (remote.settingsFingerprint == entry.settingsFingerprint &&
+          remote.name == entry.name &&
+          remote.type == entry.type) {
+        unchanged++;
+      } else {
+        changed++;
+      }
+    }
+    return RankingSettingsComparison(
+      unchanged: unchanged,
+      changed: changed,
+      added: localById.keys.where((id) => !cloudById.containsKey(id)).length,
+      removed: cloudById.keys.where((id) => !localById.containsKey(id)).length,
+    );
+  }
+}
+
+Object? _canonicalize(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.map((key) => key.toString()).toList()..sort();
+    return {for (final key in keys) key: _canonicalize(value[key])};
+  }
+  if (value is List) return value.map(_canonicalize).toList();
+  return value;
 }
 
 /// Fixed file allowlist: archive entries can never specify destination paths.
@@ -331,7 +397,7 @@ class BackupService {
               }
 
               final rankingRows = migratedDatabase.select(
-                'SELECT name, ranking_type, config_json, updated_at '
+                'SELECT id, name, ranking_type, config_json, updated_at '
                 'FROM local_rankings '
                 'ORDER BY custom_order, name COLLATE NOCASE',
               );
@@ -345,18 +411,20 @@ class BackupService {
                 calendarEntries: tableCount('calendar_events'),
                 completedLeagueMatches: inventory.completedLeagueMatches,
                 completedTournaments: inventory.completedTournaments,
-                rankingSettings: List.unmodifiable(
-                  rankingRows.map((row) {
-                    final changedAt = DateTime.tryParse(
+                rankingSettings: List.unmodifiable(rankingRows.map((row) {
+                  final config = jsonDecode(row['config_json'] as String);
+                  return RankingInventoryEntry(
+                    id: row['id'] as String,
+                    name: row['name'] as String,
+                    type: row['ranking_type'] as String,
+                    updatedAt: DateTime.tryParse(
                       row['updated_at'] as String? ?? '',
-                    );
-                    final changedLabel = changedAt == null
-                        ? 'Änderungszeit unbekannt'
-                        : 'zuletzt geändert ${changedAt.toLocal()}';
-                    return '${row['name']} (${row['ranking_type']}, '
-                        '$changedLabel): ${row['config_json']}';
-                  }),
-                ),
+                    ),
+                    settingsFingerprint: sha256
+                        .convert(utf8.encode(jsonEncode(_canonicalize(config))))
+                        .toString(),
+                  );
+                })),
               );
             } finally {
               migratedDatabase.close();

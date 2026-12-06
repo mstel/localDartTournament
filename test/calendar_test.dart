@@ -123,6 +123,83 @@ void main() {
     expect(leapDay.nextOccurrence(DateTime(2025, 3, 1)), DateTime(2028, 2, 29));
   });
 
+  test('weekly and monthly events return all valid occurrences', () {
+    final weekly = CalendarEvent(
+      id: 'weekly',
+      title: 'Training',
+      date: DateTime(2026, 6, 3),
+      recurrence: CalendarEventRecurrence.weekly,
+    );
+    final monthly = CalendarEvent(
+      id: 'monthly',
+      title: 'Vereinsabend',
+      date: DateTime(2026, 1, 31),
+      recurrence: CalendarEventRecurrence.monthly,
+    );
+
+    final nextWeekly =
+        weekly.nextOccurrence(DateTime(2026, 6, 4));
+    expect(nextWeekly?.month, 6);
+    expect(nextWeekly?.day, 10);
+    expect(
+      weekly
+          .occurrencesInYear(2026)
+          .where((date) => date.month == 6)
+          .map((date) => date.day)
+          .toList(),
+      [3, 10, 17, 24],
+    );
+    final nextMonthly =
+        monthly.nextOccurrence(DateTime(2026, 2, 1));
+    expect(nextMonthly?.month, 3);
+    expect(nextMonthly?.day, 31);
+    expect(
+      monthly
+          .occurrencesInYear(2026)
+          .map((date) => '${date.month}-${date.day}')
+          .toList(),
+      ['1-31', '3-31', '5-31', '7-31', '8-31', '10-31', '12-31'],
+    );
+  });
+
+  test('schema 21 migration preserves calendar data and adds recurrence kinds', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'calendar_schema_21_migration_test_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final database = LocalAppDatabase(baseDirectory: directory);
+    await database.saveCalendarEvent(
+      CalendarEvent(
+        id: 'preserved',
+        title: 'Alte Veranstaltung',
+        date: DateTime(2026, 2, 4),
+        recurrence: CalendarEventRecurrence.yearly,
+      ),
+    );
+    await database.withDatabase((connection) async {
+      connection.execute('PRAGMA user_version = 21');
+    });
+
+    final original = (await database.loadCalendarEvents()).single;
+    await database.saveCalendarEvent(
+      CalendarEvent(
+        id: 'weekly',
+        title: 'Training',
+        date: DateTime(2026, 6, 3),
+        recurrence: CalendarEventRecurrence.weekly,
+      ),
+    );
+
+    expect(original.title, 'Alte Veranstaltung');
+    expect(original.recurrence, CalendarEventRecurrence.yearly);
+    expect(
+      (await database.loadCalendarEvents())
+          .singleWhere((event) => event.id == 'weekly')
+          .recurrence,
+      CalendarEventRecurrence.weekly,
+    );
+  });
+
   test('calendar reminder and type settings round-trip', () async {
     final directory = await Directory.systemTemp.createTemp(
       'calendar_reminder_test_',

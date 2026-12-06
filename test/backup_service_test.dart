@@ -218,14 +218,60 @@ void main() {
       expect(preview.inventory.rankingSettings, hasLength(1));
       expect(
         preview.inventory.rankingSettings.single,
-        contains('zuletzt geändert'),
+        isA<RankingInventoryEntry>(),
       );
       expect(
-        preview.inventory.rankingSettings.single,
-        contains('"startRating":1000'),
+        preview.inventory.rankingSettings.single.settingsFingerprint,
+        isNotEmpty,
+      );
+      expect(
+        preview.inventory.rankingSettings.single.updatedAt,
+        isNotNull,
       );
     },
   );
+
+  test('ranking settings comparison reports changes without exposing JSON', () {
+    const local = [
+      RankingInventoryEntry(
+        id: 'one',
+        name: 'Vereinsrangliste',
+        type: 'elo',
+        updatedAt: null,
+        settingsFingerprint: 'changed',
+      ),
+      RankingInventoryEntry(
+        id: 'new',
+        name: 'Neue Rangliste',
+        type: 'series',
+        updatedAt: null,
+        settingsFingerprint: 'new-settings',
+      ),
+    ];
+    const cloud = [
+      RankingInventoryEntry(
+        id: 'one',
+        name: 'Vereinsrangliste',
+        type: 'elo',
+        updatedAt: null,
+        settingsFingerprint: 'old',
+      ),
+      RankingInventoryEntry(
+        id: 'removed',
+        name: 'Alte Rangliste',
+        type: 'series',
+        updatedAt: null,
+        settingsFingerprint: 'old-settings',
+      ),
+    ];
+
+    final comparison = RankingSettingsComparison.compare(local, cloud);
+
+    expect(comparison.changed, 1);
+    expect(comparison.added, 1);
+    expect(comparison.removed, 1);
+    expect(comparison.unchanged, 0);
+  });
 
   test(
     'update backup validates current schema 25 without a cross-store proof file',

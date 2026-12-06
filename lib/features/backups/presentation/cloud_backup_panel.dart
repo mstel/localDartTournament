@@ -196,16 +196,19 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               ),
               if (local.inventory.rankingSettings.isNotEmpty ||
                   (cloud?.inventory.rankingSettings.isNotEmpty ?? false)) ...[
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text('Ranglisten-Einstellungen:'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _rankingSettingsSummary(local.inventory, cloud?.inventory),
+                  ),
                 ),
                 Text(
-                  'Lokal: ${local.inventory.rankingSettings.isEmpty ? 'keine' : local.inventory.rankingSettings.join('\n')}',
+                  'Lokal: ${_rankingInventoryLabel(local.inventory.rankingSettings)}',
                 ),
-                Text(
-                  'Cloud: ${cloud == null || cloud.inventory.rankingSettings.isEmpty ? 'keine' : cloud.inventory.rankingSettings.join('\n')}',
-                ),
+                if (cloud != null)
+                  Text(
+                    'Cloud: ${_rankingInventoryLabel(cloud.inventory.rankingSettings)}',
+                  ),
                 const Text(
                   'Individuelle Ranglisten-Zeitstempel werden ab Version 4.3.3 erfasst. Bei älteren Ranglisten ist die frühere Änderungshistorie nicht gespeichert; sie erhalten einen Zeitstempel, sobald sie erneut geändert werden.',
                 ),
@@ -268,6 +271,38 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   String _formatDate(DateTime? date) => date == null
       ? 'kein Datenstand'
       : MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
+
+  String _rankingSettingsSummary(
+    BackupInventory local,
+    BackupInventory? cloud,
+  ) {
+    if (cloud == null) {
+      return 'Ranglisten-Einstellungen: ${local.rankingSettings.length} lokal';
+    }
+    final comparison = RankingSettingsComparison.compare(
+      local.rankingSettings,
+      cloud.rankingSettings,
+    );
+    if (comparison.changed == 0 &&
+        comparison.added == 0 &&
+        comparison.removed == 0) {
+      return 'Ranglisten-Einstellungen: unverändert '
+          '(${comparison.unchanged})';
+    }
+    return 'Ranglisten-Einstellungen: ${comparison.unchanged} unverändert · '
+        '${comparison.changed} geändert · ${comparison.added} hinzugefügt · '
+        '${comparison.removed} entfernt';
+  }
+
+  String _rankingInventoryLabel(List<RankingInventoryEntry> entries) =>
+      entries.isEmpty
+      ? 'keine'
+      : entries
+            .map(
+              (entry) =>
+                  '${entry.name} (${entry.type}, ${_formatDate(entry.updatedAt)})',
+            )
+            .join(' · ');
 
   String _versionRelation(
     BackupPreview localPreview,

@@ -1476,10 +1476,32 @@ class _TournamentDirectorDashboardState
     final flowNotices = flowPriority.notices;
     _observeNotices(flowNotices);
     String? tieBreakNotice;
-    for (final entry in t.activityLog.reversed) {
-      if (entry.type == 'tie_break_scheduled') {
-        tieBreakNotice = entry.message;
-        break;
+    if (widget.activeStage >= 0 &&
+        widget.activeStage < t.runStages.length &&
+        t.runStages[widget.activeStage] is GroupTournamentRunStage) {
+      final activeStage =
+          t.runStages[widget.activeStage] as GroupTournamentRunStage;
+      final pendingDeciders = [
+        for (final group in activeStage.groups)
+          ...group.matches.where(
+            (match) => match.isDecider && !match.isResolved,
+          ),
+      ];
+      if (pendingDeciders.isNotEmpty) {
+        tieBreakNotice = pendingDeciders
+            .map((match) {
+              final names = [
+                match.homePlayer?.name,
+                match.awayPlayer?.name,
+              ].whereType<String>().join(' vs. ');
+              return names;
+            })
+            .where((message) => message.isNotEmpty)
+            .join(' · ');
+        if (tieBreakNotice.isEmpty) {
+          tieBreakNotice = 'Entscheidungsspiele sind noch ausstehend';
+        }
+        tieBreakNotice = 'Stechen angesetzt: $tieBreakNotice';
       }
     }
 

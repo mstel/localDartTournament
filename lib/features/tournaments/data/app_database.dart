@@ -21,7 +21,7 @@ import '../../calendar/domain/calendar_event.dart';
 class LocalAppDatabase {
   LocalAppDatabase({Directory? baseDirectory}) : _baseDirectory = baseDirectory;
 
-  static const schemaVersion = 21;
+  static const schemaVersion = 22;
 
   final Directory? _baseDirectory;
 
@@ -1185,8 +1185,55 @@ class LocalAppDatabase {
         database.execute(
           'ALTER TABLE calendar_events ADD COLUMN reminder_end TEXT',
         );
+        database.execute(
+          'ALTER TABLE calendar_events RENAME TO calendar_events_v19',
+        );
+        database.execute(
+          'DROP INDEX IF EXISTS idx_calendar_events_date',
+        );
+        _createCalendarEventsTable(database);
+        database.execute('''
+          INSERT INTO calendar_events(
+            id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          )
+          SELECT id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          FROM calendar_events_v19
+        ''');
+        database.execute('DROP TABLE calendar_events_v19');
       } else if (currentVersion == 20) {
-        // Ranking timestamps are added below.
+        database.execute(
+          'ALTER TABLE calendar_events RENAME TO calendar_events_v20',
+        );
+        database.execute(
+          'DROP INDEX IF EXISTS idx_calendar_events_date',
+        );
+        _createCalendarEventsTable(database);
+        database.execute('''
+          INSERT INTO calendar_events(
+            id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          )
+          SELECT id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          FROM calendar_events_v20
+        ''');
+        database.execute('DROP TABLE calendar_events_v20');
+      } else if (currentVersion == 21) {
+        database.execute('ALTER TABLE calendar_events RENAME TO calendar_events_v21');
+        database.execute('DROP INDEX IF EXISTS idx_calendar_events_date');
+        _createCalendarEventsTable(database);
+        database.execute('''
+          INSERT INTO calendar_events(
+            id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          )
+          SELECT id, title, event_date, recurrence, description, kind,
+            show_home_reminder, reminder_start, reminder_end
+          FROM calendar_events_v21
+        ''');
+        database.execute('DROP TABLE calendar_events_v21');
       } else if (currentVersion == 18) {
         // Calendar events are an additive table created below.
       } else if (currentVersion == 17) {
@@ -1392,7 +1439,8 @@ class LocalAppDatabase {
           substr(event_date, 6, 2) GLOB '[0-9][0-9]' AND
           substr(event_date, 9, 2) GLOB '[0-9][0-9]'
         ),
-        recurrence TEXT NOT NULL CHECK (recurrence IN ('none', 'yearly')),
+        recurrence TEXT NOT NULL
+          CHECK (recurrence IN ('none', 'weekly', 'monthly', 'yearly')),
         description TEXT NOT NULL DEFAULT '',
         kind TEXT NOT NULL DEFAULT 'event'
           CHECK (kind IN ('event', 'birthday', 'other')),

@@ -612,7 +612,7 @@ class WebsiteReadModelService {
     List<CalendarEvent> calendarEntries,
   ) {
     int? reminderOffset(CalendarEvent event, DateTime? reminder) {
-      if (event.recurrence != CalendarEventRecurrence.yearly ||
+      if (event.recurrence == CalendarEventRecurrence.none ||
           reminder == null) {
         return null;
       }
@@ -623,6 +623,10 @@ class WebsiteReadModelService {
           .inDays;
     }
 
+    final savedBirthdaySettings = {
+      for (final event in calendarEntries)
+        if (event.id.startsWith('birthday:')) event.id: event,
+    };
     final events = <Map<String, dynamic>>[
       for (final event in calendarEntries)
         if (!event.id.startsWith('birthday:'))
@@ -639,7 +643,22 @@ class WebsiteReadModelService {
           ..['sourceId'] = event.id,
       for (final profile in profiles)
         if (_birthMonthDay(profile.birthdate) case final monthDay?)
-          {
+          (() {
+            final savedSettings =
+                savedBirthdaySettings['birthday:${profile.id}'];
+            final date = DateTime(
+              2000,
+              int.parse(monthDay.substring(0, 2)),
+              int.parse(monthDay.substring(3, 5)),
+            );
+            int? birthdayOffset(DateTime? reminder, int defaultValue) {
+              if (reminder == null) return defaultValue;
+              return DateTime(reminder.year, reminder.month, reminder.day)
+                  .difference(date)
+                  .inDays;
+            }
+
+            return {
             'id': 'birthday:${profile.id}',
             'kind': 'birthday',
             'eventType': 'birthday',
@@ -648,11 +667,21 @@ class WebsiteReadModelService {
             'monthDay': monthDay,
             'recurrence': 'yearly',
             'playerId': profile.id,
-            'showHomeReminder': true,
-            'reminderStartOffsetDays': -7,
-            'reminderEndOffsetDays': 7,
             'sourceId': null,
-          },
+            'description': savedSettings?.description ?? '',
+            'showHomeReminder': savedSettings?.showHomeReminder ?? true,
+            'reminderStart': null,
+            'reminderEnd': null,
+            'reminderStartOffsetDays': birthdayOffset(
+              savedSettings?.reminderStart,
+              -14,
+            ),
+            'reminderEndOffsetDays': birthdayOffset(
+              savedSettings?.reminderEnd,
+              14,
+            ),
+            };
+          })(),
       for (final tournament in tournaments)
         if ((tournament.tournamentDate ??
                 tournament.startedAt ??
@@ -670,6 +699,9 @@ class WebsiteReadModelService {
             'showHomeReminder': true,
             'reminderStart': _calendarDate(date),
             'reminderEnd': _calendarDate(date),
+            'reminderStartOffsetDays': null,
+            'reminderEndOffsetDays': null,
+            'description': '',
             'sourceId': tournament.id,
           },
     ];

@@ -4,6 +4,7 @@ import '../../../league/domain/league_match.dart';
 import '../../domain/tournament_models.dart';
 import '../../domain/tournament_winner.dart';
 import '../../application/tournament_timing.dart';
+import '../../application/tournament_planning_summary.dart';
 
 class TournamentSummaryCard extends StatelessWidget {
   const TournamentSummaryCard({
@@ -233,6 +234,23 @@ class TournamentSummaryCard extends StatelessWidget {
                   },
                 ),
               ],
+              if (complete)
+                Builder(
+                  builder: (context) {
+                    final planning =
+                        tournamentPlanningParameterSummary(tournament);
+                    if (planning == null) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        planning,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               const SizedBox(height: 8),
               Row(
                 children: [

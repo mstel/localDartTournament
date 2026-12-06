@@ -4355,7 +4355,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             activeStageIndex: _activeStageIndex,
             completedStageIndexes: _completedStageIndexes,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 60));
       if (!mounted) return;
       setState(() {
         _savingRunningRulesSettings = false;
@@ -4486,7 +4486,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             activeStageIndex: _activeStageIndex,
             completedStageIndexes: _completedStageIndexes,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 60));
       if (!mounted) return;
       setState(() => _savingTieBreakerSettings = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -4527,8 +4527,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         : null;
     if (_savingKratzerHandicapSettings ||
         currentRunStage is! KnockoutTournamentRunStage ||
-        !currentRunStage.isKratzer ||
-        currentRunStage.name != runStage.name) {
+        !currentRunStage.isKratzer) {
       return;
     }
 
@@ -4596,7 +4595,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             activeStageIndex: _activeStageIndex,
             completedStageIndexes: _completedStageIndexes,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 60));
       if (!mounted) return;
       setState(() => _savingKratzerHandicapSettings = false);
     } catch (error) {
@@ -4958,7 +4957,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         widget.tournament.stages[_activeStageIndex] = widget
             .tournament
             .stages[_activeStageIndex]
-            .copyWith(groupAssignmentMode: result.mode.name);
+            .copyWith(
+              groupAssignmentMode: result.mode.name,
+              groupDrawCompleted: true,
+            );
       }
       final acknowledgementKey =
           'group_assignment_acknowledged:$_activeStageIndex';

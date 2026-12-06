@@ -117,16 +117,19 @@ authorization header.
   reminderStartOffsetDays, reminderEndOffsetDays, description }`.
   `kind` identifies the producer (`event`, `birthday`, or `tournament`);
   `eventType` is the user-facing category (`event`, `birthday`, or `other`).
-  `date` is a local date-only `YYYY-MM-DD` for one-time events and
+  `date` is a local date-only `YYYY-MM-DD` for one-time, weekly, and monthly
+  events; it is the recurrence anchor for weekly and monthly events.
   `monthDay` is `MM-DD` for yearly events; the other date field is `null`.
-  Date-only values have no timezone or time-of-day. Yearly events recur on the
-  same month/day; dates that are invalid in a year (for example February 29 in
-  a non-leap year) are skipped. `playerId` and `sourceId` are nullable stable
+  Date-only values have no timezone or time-of-day. Weekly events recur on the
+  anchor weekday. Monthly events recur on the anchor day number and skip months
+  without that day. Yearly events recur on the same month/day; dates invalid in
+  a year (for example February 29 in a non-leap year) are skipped. `playerId`
+  and `sourceId` are nullable stable
   local IDs. Calendar events include `description` (an empty string when
   absent), `showHomeReminder`, and nullable date-only reminder bounds for
-  one-time events. Yearly events additionally publish nullable integer reminder
-  offsets in days relative to their occurrence; birthday reminders default to
-  -7 and +7 days. Clients must not infer that a record is a public event:
+  one-time events. Recurring events additionally publish nullable integer
+  reminder offsets in days relative to their occurrence; birthday reminders
+  default to -14 and +14 days. Clients must not infer that a record is a public event:
   this resource is available only through the authenticated, read-only
   internal API. The producer emits birthdays for active catalog profiles and
   events for stored tournaments with a scheduled date or a recorded start or

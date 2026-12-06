@@ -78,17 +78,15 @@ class _CalendarPageState extends State<CalendarPage> {
     return (resolvedMonth, resolvedDay);
   }
 
-  DateTime? _dateInYear(CalendarEvent event, int year) =>
-      event.occurrenceIn(year);
-
   List<({CalendarEvent event, DateTime date})> _eventsInMonth(
     List<CalendarEvent> events,
   ) {
     final matches = <({CalendarEvent event, DateTime date})>[];
     for (final event in events) {
-      final date = _dateInYear(event, _selectedDate.year);
-      if (date != null && date.month == _selectedDate.month) {
-        matches.add((event: event, date: date));
+      for (final date in event.occurrencesInYear(_selectedDate.year)) {
+        if (date.month == _selectedDate.month) {
+          matches.add((event: event, date: date));
+        }
       }
     }
     matches.sort((a, b) {
@@ -174,10 +172,24 @@ class _CalendarPageState extends State<CalendarPage> {
   String _dateLabel(DateTime date, CalendarEventRecurrence recurrence) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
-    return recurrence == CalendarEventRecurrence.yearly
-        ? '$day.$month. · jedes Jahr'
-        : '$day.$month.${date.year}';
+    return switch (recurrence) {
+      CalendarEventRecurrence.none => '$day.$month.${date.year}',
+      CalendarEventRecurrence.weekly =>
+        'Jeden ${_weekdayName(date.weekday)}',
+      CalendarEventRecurrence.monthly => 'Jeden Monat am ${date.day}.',
+      CalendarEventRecurrence.yearly => '$day.$month. · jedes Jahr',
+    };
   }
+
+  String _weekdayName(int weekday) => const [
+    'Montag',
+    'Dienstag',
+    'Mittwoch',
+    'Donnerstag',
+    'Freitag',
+    'Samstag',
+    'Sonntag',
+  ][weekday - 1];
 
   String _typeLabel(CalendarEventType type) => switch (type) {
     CalendarEventType.event => 'Veranstaltung',
@@ -209,9 +221,10 @@ class _CalendarPageState extends State<CalendarPage> {
     final mondayFirstOffset = (first.weekday - 1) % 7;
     final marked = <int, List<CalendarEvent>>{};
     for (final event in events) {
-      final date = _dateInYear(event, year);
-      if (date != null && date.month == month) {
-        marked.putIfAbsent(date.day, () => <CalendarEvent>[]).add(event);
+      for (final date in event.occurrencesInYear(year)) {
+        if (date.month == month) {
+          marked.putIfAbsent(date.day, () => <CalendarEvent>[]).add(event);
+        }
       }
     }
     for (final dayEvents in marked.values) {
@@ -638,6 +651,14 @@ class _CalendarEventDialogState extends State<_CalendarEventDialog> {
               DropdownMenuItem(
                 value: CalendarEventRecurrence.none,
                 child: Text('Einmalig'),
+              ),
+              DropdownMenuItem(
+                value: CalendarEventRecurrence.weekly,
+                child: Text('Jede Woche am selben Wochentag'),
+              ),
+              DropdownMenuItem(
+                value: CalendarEventRecurrence.monthly,
+                child: Text('Jeden Monat am selben Tag'),
               ),
               DropdownMenuItem(
                 value: CalendarEventRecurrence.yearly,

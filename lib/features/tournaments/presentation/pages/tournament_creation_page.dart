@@ -94,7 +94,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   Map<String, QualificationPlaceStatus> _qualificationPlaceStatuses = const {};
   bool _autoAdjustQualification = true;
   String _qualificationAdvancementPolicy = 'automatic';
-  bool _allowGroupTieBreakDeciders = false;
+  bool _allowGroupTieBreakDeciders = true;
   TournamentGameFormat _tieBreakGameFormat = const TournamentGameFormat(
     bestOfLegs: 1,
   );
@@ -2078,7 +2078,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _qualificationPlaceStatuses = const {};
     _autoAdjustQualification = true;
     _qualificationAdvancementPolicy = 'automatic';
-    _allowGroupTieBreakDeciders = false;
+    _allowGroupTieBreakDeciders = true;
     _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
     _selectedExtraGroups.clear();
     _groupTieBreakers
@@ -2194,7 +2194,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _qualificationPlaceStatuses = const {};
         _autoAdjustQualification = true;
         _qualificationAdvancementPolicy = 'automatic';
-        _allowGroupTieBreakDeciders = false;
+        _allowGroupTieBreakDeciders = true;
         _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
         _groupTieBreakers
           ..clear()

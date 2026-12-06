@@ -1280,3 +1280,19 @@ stehen in [`docs/releases/v1.0.4+4.md`](docs/releases/v1.0.4+4.md).
 - `flutter analyze`: 0 Fehler, 0 Warnungen.
 - Alle verbindlichen Tests grün: Matrix-Simulation, Adaptive Layout,
   Responsive Pages, Director, Views Overhaul.
+# 4.3.4+157
+
+- **Kalender**: Woche und Monat am festgelegten Tag sind als Wiederholung
+  verfügbar. Die Homepage-Read-Model-Kalenderobjekte liefern für
+  einmalige, wöchentliche, monatliche und jährliche Termine vollständig
+  schema-konforme Felder.
+- **Weiterkommen und Gruppenzuweisung**: Platzierungsspiele werden in laufenden
+  Turnieren verlässlich gespeichert. Die manuelle Zuweisung gilt unmittelbar
+  nach bestätigtem Übernehmen als abgeschlossen.
+- **Stechen und Kratzer**: Aktive Entscheidungsspiele werden ohne veraltete
+  Tätigkeitsmeldungen angezeigt. Kratzer-Sonderregeln können direkt nach der
+  Turniererstellung gespeichert werden. Bei neuen Gruppenturnieren ist die
+  Stechoption standardmäßig aktiviert.
+- **Datenabgleich und Turnierübersicht**: Ranglisten werden kompakt
+  gegenübergestellt. Abgeschlossene Turniere zeigen ihre gespeicherten
+  Minuten-pro-Leg- und Board-Leerstand-Werte.
