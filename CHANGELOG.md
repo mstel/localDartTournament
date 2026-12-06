@@ -1,3 +1,17 @@
+# 4.3.2+155
+
+- **Kalender und Gruppenzuweisung**: Monatswechsel aktualisiert Termine und
+  Markierungen direkt. Bestaetigte manuelle Gruppenzuweisungen gelten auch
+  ohne Aenderungen als abgeschlossen.
+- **Laufende Turniere**: Weiterkommensregeln sind in der letzten Phase nicht
+  mehr verfuegbar. Stechpartien werden mit betroffenen Spielern und Format
+  nachvollziehbar in Leitung und Zweitmonitor angezeigt.
+- **Layouts und Spielervergleich**: Aktive Layouts koennen nicht geloescht
+  werden; Standardlayouts bleiben geschuetzt. Vergleichsansichten sind
+  einklappbar und Spielerwerte klar unterscheidbar.
+- **Homepage-Read-Model**: Kalender-/Spielerinformationen sind im
+  authentifizierten Read-Model-Vertrag beschrieben.
+
 # 4.3.1+154
 
 - **Weihnachts-Theme**: Dunkelgrüne Akzente mit geringem Kontrast wurden
