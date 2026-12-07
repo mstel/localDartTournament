@@ -7702,11 +7702,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       _continueKratzerRoundAdvance(stage, stage.rounds.last);
       return;
     }
-    if (plan.continuations.isNotEmpty) {
-      stage.rounds.add(plan.continuations);
-      return;
-    }
-    if (plan.shouldPairNewGroups) {
+    if (plan.continuations.isNotEmpty ||
+        plan.hasEliminatedGroup ||
+        plan.shouldPairNewGroups) {
       _continueKratzerRoundAdvance(stage, plan.latestMatches);
     }
   }

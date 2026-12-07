@@ -1,3 +1,11 @@
+# 5.0.0+168
+
+- **Kratzer-Gruppenmodus**: Wenn eine Gruppe einen Spieler verliert, werden
+  deren verbleibende aktive Spieler direkt mit anderen freien Teilnehmenden
+  neu gepaart. Gruppen, die noch nicht ausgeschieden sind, spielen am
+  bisherigen Board weiter. Dadurch bleiben freie Boards nicht ungenutzt,
+  solange eine weitere Begegnung möglich ist.
+
 # 4.4.7+167
 
 - **Kratzer-Standardwerte**: Spielplanmodus, Leben, Boardgröße, Lebensanzeige,

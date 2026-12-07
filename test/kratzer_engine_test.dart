@@ -108,6 +108,7 @@ void main() {
       );
       expect(continued.continuations, hasLength(1));
       expect(continued.continuations.single.boardNumber, 1);
+      expect(continued.hasEliminatedGroup, isFalse);
       expect(continued.shouldPairNewGroups, isFalse);
 
       secondBoard.scratchedPlayer = third;
@@ -117,9 +118,74 @@ void main() {
         nextRound: 2,
       );
       expect(paired.continuations, isEmpty);
+      expect(paired.hasEliminatedGroup, isTrue);
       expect(paired.shouldPairNewGroups, isTrue);
     },
   );
+
+  test('group mode pairs survivors when two boards finish their groups', () {
+    const engine = KratzerEngine();
+    final players = [for (var index = 1; index <= 8; index++) player(index)];
+    final firstBoard = GroupMatch(
+      players: [players[0], players[7]],
+      scratchEligiblePlayers: [players[0], players[7]],
+      isKratzer: true,
+      round: 1,
+      boardNumber: 1,
+      scratchedPlayer: players[0],
+    );
+    final secondBoard = GroupMatch(
+      players: [players[1], players[2]],
+      scratchEligiblePlayers: [players[1], players[2]],
+      isKratzer: true,
+      round: 1,
+      boardNumber: 2,
+      scratchedPlayer: players[2],
+    );
+    final activePlayers = [
+      players[1],
+      players[3],
+      players[4],
+      players[5],
+      players[6],
+      players[7],
+    ];
+    final plan = engine.planGroupAdvance(
+      matchHistory: [firstBoard, secondBoard],
+      activePlayers: activePlayers.toSet(),
+      nextRound: 2,
+    );
+    expect(plan.hasEliminatedGroup, isTrue);
+    expect(plan.shouldPairNewGroups, isTrue);
+
+    final assignments = engine.assignNextRound(
+      activePlayers: activePlayers,
+      eliminatedPlayers: [players[0], players[2]],
+      availableBoards: [1, 2, 3, 4],
+      round: 2,
+      previousRound: plan.latestMatches,
+      completedMatches: [firstBoard, secondBoard],
+      playUntilElimination: true,
+    );
+
+    expect(assignments, hasLength(3));
+    expect(
+      assignments.expand((assignment) => assignment.players).toSet(),
+      activePlayers.toSet(),
+    );
+    expect(assignments.map((assignment) => assignment.boardNumber).toSet(), {
+      1,
+      2,
+      3,
+    });
+    expect(
+      assignments.any(
+        (assignment) =>
+            assignment.players.toSet().containsAll([players[7], players[1]]),
+      ),
+      isTrue,
+    );
+  });
 
   test('round assignment balances 2–6 players across usable boards', () {
     const engine = KratzerEngine();
@@ -171,6 +237,52 @@ void main() {
       expect(assignments.map((group) => group.boardNumber), [1, 2, 3, 4]);
     },
   );
+
+  test('group mode uses free boards after one group eliminates a player', () {
+    const engine = KratzerEngine();
+    final players = [for (var index = 1; index <= 8; index++) player(index)];
+    final eliminatedGroup = GroupMatch(
+      players: [players[0], players[7]],
+      scratchEligiblePlayers: [players[0], players[7]],
+      isKratzer: true,
+      round: 1,
+      boardNumber: 1,
+      scratchedPlayer: players[0],
+    );
+    final ongoingGroup = GroupMatch(
+      players: [players[1], players[2]],
+      scratchEligiblePlayers: [players[1], players[2]],
+      isKratzer: true,
+      round: 1,
+      boardNumber: 2,
+    );
+    final activePlayers = players.skip(1).toList();
+    final plan = engine.planGroupAdvance(
+      matchHistory: [eliminatedGroup, ongoingGroup],
+      activePlayers: activePlayers.toSet(),
+      nextRound: 2,
+    );
+    expect(plan.hasEliminatedGroup, isTrue);
+    expect(plan.shouldPairNewGroups, isFalse);
+
+    final assignments = engine.assignNextRound(
+      activePlayers: activePlayers,
+      eliminatedPlayers: [players.first],
+      availableBoards: [1, 2, 3, 4],
+      round: 2,
+      previousRound: plan.latestMatches,
+      completedMatches: [eliminatedGroup],
+      playUntilElimination: true,
+    );
+
+    expect(assignments, hasLength(3));
+    expect(assignments.first.boardNumber, 2);
+    expect(assignments.first.players, [players[1], players[2]]);
+    expect(
+      assignments.where((assignment) => assignment.boardNumber != 2),
+      hasLength(2),
+    );
+  });
 
   test(
     'same-life pairing avoids mixing opposite life counts when possible',

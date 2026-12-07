@@ -16,11 +16,13 @@ class KratzerRoundAdvancePlan {
   const KratzerRoundAdvancePlan({
     required this.latestMatches,
     required this.continuations,
+    required this.hasEliminatedGroup,
     required this.shouldPairNewGroups,
   });
 
   final List<GroupMatch> latestMatches;
   final List<GroupMatch> continuations;
+  final bool hasEliminatedGroup;
   final bool shouldPairNewGroups;
 }
 
@@ -78,12 +80,14 @@ class KratzerEngine {
       return const KratzerRoundAdvancePlan(
         latestMatches: [],
         continuations: [],
+        hasEliminatedGroup: false,
         shouldPairNewGroups: true,
       );
     }
 
     final continuations = <GroupMatch>[];
     var pendingGroup = false;
+    var hasEliminatedGroup = false;
     for (final entry in latestByBoard.entries) {
       final match = entry.value;
       if (!match.isResolved) {
@@ -93,7 +97,10 @@ class KratzerEngine {
       final groupReachedElimination = match.scratchEligiblePlayers.any(
         (player) => !activePlayers.contains(player),
       );
-      if (groupReachedElimination) continue;
+      if (groupReachedElimination) {
+        hasEliminatedGroup = true;
+        continue;
+      }
 
       pendingGroup = true;
       continuations.add(
@@ -109,6 +116,7 @@ class KratzerEngine {
     return KratzerRoundAdvancePlan(
       latestMatches: latestByBoard.values.toList(),
       continuations: continuations,
+      hasEliminatedGroup: hasEliminatedGroup,
       shouldPairNewGroups: !pendingGroup && continuations.isEmpty,
     );
   }
@@ -440,12 +448,15 @@ class KratzerEngine {
     if (playUntilElimination && previousRound.isNotEmpty) {
       final active = activePlayers.toSet();
       final continuing = <KratzerRoundAssignment>[];
+      final reservedBoards = <int>{};
       final continuingPlayers = <TournamentPlayer>{};
       for (final match in previousRound) {
         final eligible = match.scratchEligiblePlayers;
         if (eligible.length >= 2 &&
             eligible.every(active.contains) &&
-            availableBoards.contains(match.boardNumber ?? 1)) {
+            availableBoards.contains(match.boardNumber ?? 1) &&
+            reservedBoards.add(match.boardNumber ?? 1)) {
+          continuingPlayers.addAll(eligible);
           continuing.add(
             KratzerRoundAssignment(
               players: List.unmodifiable(match.players),
@@ -453,20 +464,15 @@ class KratzerEngine {
               boardNumber: match.boardNumber ?? 1,
             ),
           );
-          continuingPlayers.addAll(eligible);
         }
       }
       final freeBoards = availableBoards
-          .where(
-            (board) => !continuing.any(
-              (assignment) => assignment.boardNumber == board,
-            ),
-          )
+          .where((board) => !reservedBoards.contains(board))
           .toList();
       final availablePlayers = activePlayers
           .where((player) => !continuingPlayers.contains(player))
           .toList();
-      if (continuing.isNotEmpty && availablePlayers.length < 2) {
+      if (freeBoards.isEmpty || availablePlayers.length < 2) {
         return continuing;
       }
       return [
