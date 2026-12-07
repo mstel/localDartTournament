@@ -373,13 +373,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               child: Text('Teilnehmer ziehen, um die Setzung festzulegen.'),
             ),
           ),
-        if (_canAdjustParticipants)
+        if (_canAdjustParticipants || _canAddKratzerParticipant)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
-                onPressed: _addParticipantToTournament,
+                onPressed: _addParticipantFromPlayersSection,
                 icon: const Icon(Icons.person_add_alt_1_outlined),
                 label: const Text('Teilnehmer hinzufügen'),
               ),
@@ -670,6 +670,30 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       _simulation == null &&
       !_hasRecordedTournamentResults() &&
       !_hasStartedMatches;
+
+  bool get _canAddKratzerParticipant {
+    final stageIndex = _activeStageIndex;
+    if (widget.tournament.finishedAt != null ||
+        _simulation != null ||
+        _savingKratzerHandicapSettings ||
+        stageIndex < 0 ||
+        stageIndex >= widget.tournament.runStages.length) {
+      return false;
+    }
+    final stage = widget.tournament.runStages[stageIndex];
+    return stage is KnockoutTournamentRunStage && stage.isKratzer;
+  }
+
+  Future<void> _addParticipantFromPlayersSection() async {
+    if (_canAddKratzerParticipant) {
+      final stage = widget.tournament.runStages[_activeStageIndex];
+      if (stage is KnockoutTournamentRunStage) {
+        await _addKratzerParticipant(stage);
+      }
+      return;
+    }
+    await _addParticipantToTournament();
+  }
 
   Set<String> _enabledPlannerModes() {
     final modes = <String>{};
@@ -9545,55 +9569,69 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     16,
                                   ),
                                   children: [
-                                    DropdownButtonFormField<
-                                      KratzerLifeDisplayStyle
-                                    >(
-                                      key: ValueKey(
-                                        'kratzer-life-display-${kratzerStage!.kratzerLifeDisplayStyle.name}',
-                                      ),
-                                      initialValue:
-                                          kratzerStage.kratzerLifeDisplayStyle,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Lebensanzeige',
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      items: const [
-                                        DropdownMenuItem(
-                                          value:
-                                              KratzerLifeDisplayStyle.scratches,
-                                          child: Text('Kratzer'),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          'Lebensanzeige',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.labelLarge,
                                         ),
-                                        DropdownMenuItem(
-                                          value: KratzerLifeDisplayStyle.hearts,
-                                          child: Text('Herzen'),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: KratzerLifeDisplayStyle
-                                              .minimalist,
-                                          child: Text('Minimalistisch'),
+                                        const SizedBox(height: 6),
+                                        DropdownButtonFormField<
+                                          KratzerLifeDisplayStyle
+                                        >(
+                                          key: ValueKey(
+                                            'kratzer-life-display-${kratzerStage!.kratzerLifeDisplayStyle.name}',
+                                          ),
+                                          initialValue: kratzerStage
+                                              .kratzerLifeDisplayStyle,
+                                          decoration: const InputDecoration(
+                                            border: OutlineInputBorder(),
+                                          ),
+                                          items: const [
+                                            DropdownMenuItem(
+                                              value: KratzerLifeDisplayStyle
+                                                  .scratches,
+                                              child: Text('Kratzer'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: KratzerLifeDisplayStyle
+                                                  .hearts,
+                                              child: Text('Herzen'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: KratzerLifeDisplayStyle
+                                                  .minimalist,
+                                              child: Text('Minimalistisch'),
+                                            ),
+                                          ],
+                                          onChanged:
+                                              _savingKratzerHandicapSettings
+                                              ? null
+                                              : (style) {
+                                                  if (style == null) return;
+                                                  _saveKratzerHandicapSettings(
+                                                    runStage: kratzerStage,
+                                                    enabled: kratzerStage
+                                                        .kratzerHandicapsEnabled,
+                                                    handicaps: kratzerStage
+                                                        .kratzerHandicaps,
+                                                    assignments: kratzerStage
+                                                        .kratzerHandicapAssignments,
+                                                    lifeDisplayStyle: style,
+                                                    activityMessage:
+                                                        'Lebensanzeige auf ${switch (style) {
+                                                          KratzerLifeDisplayStyle.scratches => 'Kratzer',
+                                                          KratzerLifeDisplayStyle.hearts => 'Herzen',
+                                                          KratzerLifeDisplayStyle.minimalist => 'Minimalistisch',
+                                                        }} geändert',
+                                                  );
+                                                },
                                         ),
                                       ],
-                                      onChanged: _savingKratzerHandicapSettings
-                                          ? null
-                                          : (style) {
-                                              if (style == null) return;
-                                              _saveKratzerHandicapSettings(
-                                                runStage: kratzerStage,
-                                                enabled: kratzerStage
-                                                    .kratzerHandicapsEnabled,
-                                                handicaps: kratzerStage
-                                                    .kratzerHandicaps,
-                                                assignments: kratzerStage
-                                                    .kratzerHandicapAssignments,
-                                                lifeDisplayStyle: style,
-                                                activityMessage:
-                                                    'Lebensanzeige auf ${switch (style) {
-                                                      KratzerLifeDisplayStyle.scratches => 'Kratzer',
-                                                      KratzerLifeDisplayStyle.hearts => 'Herzen',
-                                                      KratzerLifeDisplayStyle.minimalist => 'Minimalistisch',
-                                                    }} geändert',
-                                              );
-                                            },
                                     ),
                                     const SizedBox(height: 8),
                                     DropdownButtonFormField<KratzerTieBehavior>(
@@ -10301,9 +10339,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                   'Teilnehmer',
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                if (_canAdjustParticipants)
+                                if (_canAdjustParticipants ||
+                                    _canAddKratzerParticipant)
                                   FilledButton.icon(
-                                    onPressed: _addParticipantToTournament,
+                                    onPressed:
+                                        _addParticipantFromPlayersSection,
                                     icon: const Icon(
                                       Icons.person_add_alt_1_outlined,
                                     ),

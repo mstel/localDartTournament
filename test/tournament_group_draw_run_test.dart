@@ -499,6 +499,102 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Kratzer participant can join after results with a chosen life count',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final players = [
+        TournamentPlayer.generated(1),
+        TournamentPlayer.generated(2),
+      ];
+      final stage = KnockoutTournamentRunStage(
+        name: 'Kratzer',
+        isKratzer: true,
+        eliminationLossLimit: 3,
+        participants: players,
+        rounds: [
+          [
+            GroupMatch(
+              players: players,
+              scratchEligiblePlayers: players,
+              isKratzer: true,
+              scratchedPlayer: players.first,
+              round: 1,
+            ),
+          ],
+        ],
+      );
+      final tournament = CreatedTournament(
+        name: 'Kratzer-Beitritt',
+        players: players,
+        stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+        runStages: [stage],
+      );
+      final storage = _MemoryTournamentStorage();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentRunPage(
+            tournament: tournament,
+            runController: _RecordingRunController(storage),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+      await _scrollToText(tester, 'Kratzer-Verwaltung');
+      await tester.tap(find.text('Kratzer-Verwaltung'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lebensanzeige'), findsOneWidget);
+      final lifeDisplay = tester
+          .widget<DropdownButtonFormField<KratzerLifeDisplayStyle>>(
+            find.byKey(const ValueKey('kratzer-life-display-minimalist')),
+          );
+      expect(lifeDisplay.decoration.labelText, isNull);
+      await tester.tap(find.text('Kratzer-Verwaltung'));
+      await tester.pumpAndSettle();
+      await _scrollToText(tester, 'Teilnehmer (2)');
+      await tester.tap(find.text('Teilnehmer (2)'));
+      await tester.pumpAndSettle();
+
+      final addParticipant = find.text('Teilnehmer hinzufügen');
+      expect(addParticipant, findsOneWidget);
+      await tester.tap(addParticipant);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neuen Namen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog).last,
+          matching: find.byType(TextField),
+        ),
+        'Neue Person',
+      );
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 Leben').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hinzufügen'));
+      await tester.pumpAndSettle();
+
+      final addedPlayer = tournament.players.singleWhere(
+        (player) => player.name == 'Neue Person',
+      );
+      final updatedStage =
+          tournament.runStages.single as KnockoutTournamentRunStage;
+      expect(updatedStage.participants, contains(addedPlayer));
+      expect(updatedStage.livesRemainingFor(addedPlayer), 2);
+      expect(storage.savedTournament, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('start draw assigns groups immediately without showing a wheel', (
     tester,
   ) async {

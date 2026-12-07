@@ -215,8 +215,9 @@ class _TournamentSecondScreenViewState
   bool _showNextStagePreview = false;
   bool _showOnlyRankingParticipants = false;
   _StandingsDisplayMode _standingsDisplayMode = _StandingsDisplayMode.standings;
-  bool _kratzerShowDefeatedPlayers = false;
+  int _kratzerLossesFilter = 0;
   final _recentResultsController = ScrollController();
+  final _kratzerLossFilterController = ScrollController();
   final _completionTeamComparisonScrollController = ScrollController();
   final _completionPlayerRecordScrollController = ScrollController();
   TournamentFlowPrioritySettings get _prioritySettings {
@@ -1003,6 +1004,7 @@ class _TournamentSecondScreenViewState
     _performancePopupTimer?.cancel();
     _leagueStandingsScrollController.dispose();
     _recentResultsController.dispose();
+    _kratzerLossFilterController.dispose();
     _completionTeamComparisonScrollController.dispose();
     _completionPlayerRecordScrollController.dispose();
     super.dispose();
@@ -4293,8 +4295,11 @@ class _TournamentSecondScreenViewState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LayoutBuilder(
-          builder: (context, constraints) =>
-              _buildStandingsDisplaySelector(context, constraints.maxWidth),
+          builder: (context, constraints) => _buildStandingsDisplaySelector(
+            context,
+            constraints.maxWidth,
+            isKratzer: stage is KnockoutTournamentRunStage && stage.isKratzer,
+          ),
         ),
         const SizedBox(height: 8),
         if (expand)
@@ -4314,10 +4319,16 @@ class _TournamentSecondScreenViewState
     );
   }
 
-  Widget _buildStandingsDisplaySelector(BuildContext context, double width) {
+  Widget _buildStandingsDisplaySelector(
+    BuildContext context,
+    double width, {
+    required bool isKratzer,
+  }) {
     final isTeamMode = widget.tournament.leagueMatch != null;
     final comparisonLabel = isTeamMode
         ? 'Mannschaftsvergleich'
+        : isKratzer
+        ? 'Sieges-Übersicht'
         : 'Siegprognose & Weiterkommen';
     if (width < 560) {
       return DropdownButton<_StandingsDisplayMode>(
@@ -4452,8 +4463,11 @@ class _TournamentSecondScreenViewState
         Expanded(
           flex: 3,
           child: LayoutBuilder(
-            builder: (context, constraints) =>
-                _buildStandingsDisplaySelector(context, constraints.maxWidth),
+            builder: (context, constraints) => _buildStandingsDisplaySelector(
+              context,
+              constraints.maxWidth,
+              isKratzer: stage is KnockoutTournamentRunStage && stage.isKratzer,
+            ),
           ),
         ),
         if (formatText != null) ...[
@@ -5050,44 +5064,73 @@ class _TournamentSecondScreenViewState
     final participants = stage.participants.isNotEmpty
         ? stage.participants
         : tournament.players;
-    final maximumLosses = participants
+    final activePlayers = participants
+        .where((player) => stage.livesRemainingFor(player) > 0)
+        .toList();
+    final maximumActiveLosses = activePlayers
         .map((player) => _kratzerLossesFor(stage, player))
         .fold<int>(0, (current, value) => current > value ? current : value);
+    final lossBuckets = max(
+      stage.eliminationLossLimit - 1,
+      maximumActiveLosses,
+    );
     final players = participants.where((player) {
       final losses = _kratzerLossesFor(stage, player);
-      return _kratzerShowDefeatedPlayers ? losses > 0 : losses == 0;
+      final isEliminated = stage.livesRemainingFor(player) <= 0;
+      return _kratzerLossesFilter == -1
+          ? isEliminated
+          : !isEliminated && losses == _kratzerLossesFilter;
     }).toList();
     return Column(
+      key: const ValueKey('second-screen-kratzer-forecast'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Ungeschlagen'),
-              selected: !_kratzerShowDefeatedPlayers,
-              onSelected: (_) =>
-                  setState(() => _kratzerShowDefeatedPlayers = false),
+        Scrollbar(
+          controller: _kratzerLossFilterController,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _kratzerLossFilterController,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  key: const ValueKey('kratzer-loss-filter-0'),
+                  label: const Text('Ungeschlagen'),
+                  selected: _kratzerLossesFilter == 0,
+                  onSelected: (_) => setState(() => _kratzerLossesFilter = 0),
+                ),
+                for (var losses = 1; losses <= lossBuckets; losses++) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    key: ValueKey('kratzer-loss-filter-$losses'),
+                    label: Text(
+                      '$losses ${losses == 1 ? 'Niederlage' : 'Niederlagen'}',
+                    ),
+                    selected: _kratzerLossesFilter == losses,
+                    onSelected: (_) =>
+                        setState(() => _kratzerLossesFilter = losses),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  key: const ValueKey('kratzer-loss-filter-eliminated'),
+                  label: const Text('Ausgeschieden'),
+                  selected: _kratzerLossesFilter == -1,
+                  onSelected: (_) => setState(() => _kratzerLossesFilter = -1),
+                ),
+              ],
             ),
-            ChoiceChip(
-              label: Text(
-                maximumLosses == 0
-                    ? '1–X Niederlagen'
-                    : '1–$maximumLosses Niederlagen',
-              ),
-              selected: _kratzerShowDefeatedPlayers,
-              onSelected: (_) =>
-                  setState(() => _kratzerShowDefeatedPlayers = true),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         if (players.isEmpty)
           Text(
-            _kratzerShowDefeatedPlayers
-                ? 'Noch keine Niederlagen.'
-                : 'Keine ungeschlagenen Spieler.',
+            _kratzerLossesFilter == -1
+                ? 'Noch keine Spieler ausgeschieden.'
+                : _kratzerLossesFilter == 0
+                ? 'Keine ungeschlagenen Spieler.'
+                : 'Keine Spieler mit $_kratzerLossesFilter '
+                      '${_kratzerLossesFilter == 1 ? 'Niederlage' : 'Niederlagen'}.',
             style: TextStyle(color: colors.mutedText),
           )
         else

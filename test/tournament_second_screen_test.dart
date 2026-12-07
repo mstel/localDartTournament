@@ -3517,6 +3517,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Kratzer sieges overview filters exact losses and elimination', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final players = [
+      for (var index = 1; index <= 4; index++)
+        TournamentPlayer.generated(index).copyWith(name: 'Spieler $index'),
+    ];
+    final matches = [
+      for (final (playerIndex, losses) in [(0, 1), (1, 2), (2, 3)])
+        for (var loss = 0; loss < losses; loss++)
+          GroupMatch(
+            players: [players[playerIndex], players[3]],
+            scratchEligiblePlayers: [players[playerIndex], players[3]],
+            isKratzer: true,
+            scratchedPlayer: players[playerIndex],
+            round: loss + 1,
+          ),
+    ];
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      isKratzer: true,
+      eliminationLossLimit: 3,
+      participants: players,
+      rounds: [
+        for (final match in matches) [match],
+      ],
+    );
+    final tournament =
+        CreatedTournament(
+            name: 'Kratzer Siegesübersicht',
+            players: players,
+            stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+            runStages: [stage],
+          )
+          ..secondScreenLayouts['Standard'] = const [
+            SecondScreenWidgetPlacement(widgetId: 'combined', widthUnits: 4),
+          ]
+          ..secondScreenActiveLayout = 'Standard';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sieges-Übersicht'), findsOneWidget);
+    await tester.tap(find.text('Sieges-Übersicht'));
+    await tester.pumpAndSettle();
+
+    final forecast = find.byKey(
+      const ValueKey('second-screen-kratzer-forecast'),
+    );
+    Finder forecastText(String text) =>
+        find.descendant(of: forecast, matching: find.text(text));
+    expect(forecastText('Spieler 4'), findsOneWidget);
+    expect(forecastText('1 Niederlage'), findsOneWidget);
+    expect(forecastText('2 Niederlagen'), findsOneWidget);
+    expect(forecastText('Ausgeschieden'), findsOneWidget);
+    expect(forecastText('1–3 Niederlagen'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('kratzer-loss-filter-1')));
+    await tester.pumpAndSettle();
+    expect(forecastText('Spieler 1'), findsOneWidget);
+    expect(forecastText('Spieler 2'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('kratzer-loss-filter-2')));
+    await tester.pumpAndSettle();
+    expect(forecastText('Spieler 2'), findsOneWidget);
+    expect(forecastText('Spieler 1'), findsNothing);
+    final eliminatedFilter = find.byKey(
+      const ValueKey('kratzer-loss-filter-eliminated'),
+    );
+    await tester.ensureVisible(eliminatedFilter);
+    await tester.tap(eliminatedFilter);
+    await tester.pumpAndSettle();
+    expect(forecastText('Spieler 3'), findsOneWidget);
+    expect(forecastText('Spieler 4'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('standard layout switches to a bracket when KO begins', (
     tester,
   ) async {
