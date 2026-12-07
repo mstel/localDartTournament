@@ -44,6 +44,20 @@ void main() {
   });
 
   test(
+    'automatic assignment puts eight players on all four boards as pairs',
+    () {
+      final assignments = const KratzerEngine().assignRound(
+        players: [for (var index = 1; index <= 8; index++) player(index)],
+        availableBoards: [1, 2, 3, 4],
+        round: 1,
+      );
+
+      expect(assignments.map((group) => group.players.length), [2, 2, 2, 2]);
+      expect(assignments.map((group) => group.boardNumber), [1, 2, 3, 4]);
+    },
+  );
+
+  test(
     'same-life pairing avoids mixing opposite life counts when possible',
     () {
       const engine = KratzerEngine();
@@ -1016,6 +1030,7 @@ void main() {
             kratzerPlayUntilElimination: true,
             kratzerAvoidRepeatedEncounters: false,
             kratzerLifeDisplayStyle: KratzerLifeDisplayStyle.hearts,
+            kratzerTieBehavior: KratzerTieBehavior.lastPlayerWithHighestScore,
             kratzerBonusLifeFor180: true,
             kratzerBonusLifeForHighFinish: true,
           ),
@@ -1033,6 +1048,7 @@ void main() {
             kratzerPlayUntilElimination: true,
             kratzerAvoidRepeatedEncounters: false,
             kratzerLifeDisplayStyle: KratzerLifeDisplayStyle.hearts,
+            kratzerTieBehavior: KratzerTieBehavior.lastPlayerWithHighestScore,
             kratzerBonusLifeFor180: true,
             kratzerBonusLifeForHighFinish: true,
             participants: players,
@@ -1058,6 +1074,10 @@ void main() {
         restored.stages.single.kratzerLifeDisplayStyle,
         KratzerLifeDisplayStyle.hearts,
       );
+      expect(
+        restored.stages.single.kratzerTieBehavior,
+        KratzerTieBehavior.lastPlayerWithHighestScore,
+      );
       expect(restored.stages.single.kratzerBonusLifeFor180, isTrue);
       expect(restored.stages.single.kratzerBonusLifeForHighFinish, isTrue);
       expect(restoredStage.kratzerPlayersPerBoard, 2);
@@ -1067,6 +1087,10 @@ void main() {
       expect(
         restoredStage.kratzerLifeDisplayStyle,
         KratzerLifeDisplayStyle.hearts,
+      );
+      expect(
+        restoredStage.kratzerTieBehavior,
+        KratzerTieBehavior.lastPlayerWithHighestScore,
       );
       expect(restoredStage.kratzerBonusLifeFor180, isTrue);
       expect(restoredStage.kratzerBonusLifeForHighFinish, isTrue);

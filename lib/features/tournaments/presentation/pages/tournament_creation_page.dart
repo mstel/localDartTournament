@@ -2821,6 +2821,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             kratzerAvoidRepeatedEncounters:
                 stage.kratzerAvoidRepeatedEncounters,
             kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
+            kratzerTieBehavior: stage.kratzerTieBehavior,
             kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
             kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
             kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,

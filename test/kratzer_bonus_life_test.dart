@@ -53,9 +53,11 @@ void main() {
       find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 1')),
     );
     expect(eliminatedPlayerButton.onPressed, isNull);
-    await tester.tap(
-      find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 2')),
+    final addScratchButton = find.byKey(
+      const ValueKey('kratzer-result-add-Teilnehmer 2'),
     );
+    await tester.ensureVisible(addScratchButton);
+    await tester.tap(addScratchButton);
     await tester.pumpAndSettle();
     expect(find.text('Game over'), findsNWidgets(2));
     await tester.tap(find.text('Zurücksetzen'));

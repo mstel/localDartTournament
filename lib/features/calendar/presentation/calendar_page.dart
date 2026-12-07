@@ -11,6 +11,7 @@ class CalendarPage extends StatefulWidget {
     LocalAppDatabase? database,
     TournamentStorage? tournamentStorage,
     DateTime? initialSelectedDate,
+    this.onOpenTournament,
   }) : _database = database,
        _tournamentStorage = tournamentStorage,
        _initialSelectedDate = initialSelectedDate;
@@ -18,6 +19,7 @@ class CalendarPage extends StatefulWidget {
   final LocalAppDatabase? _database;
   final TournamentStorage? _tournamentStorage;
   final DateTime? _initialSelectedDate;
+  final Future<void> Function(String tournamentId)? onOpenTournament;
 
   @override
   State<CalendarPage> createState() => _CalendarPageState();
@@ -156,6 +158,20 @@ class _CalendarPageState extends State<CalendarPage> {
       return;
     }
     if (result.event != null) await _save(result.event!);
+  }
+
+  Future<void> _openCalendarEvent(
+    CalendarEvent event,
+    DateTime occurrenceDate,
+  ) async {
+    if (event.id.startsWith('tournament:')) {
+      final tournamentId = event.id.substring('tournament:'.length);
+      if (tournamentId.isNotEmpty) {
+        await widget.onOpenTournament?.call(tournamentId);
+      }
+      return;
+    }
+    await _editEvent(event, occurrenceDate);
   }
 
   Future<void> _save(CalendarEvent event) async {
@@ -441,7 +457,7 @@ class _CalendarPageState extends State<CalendarPage> {
                               child: InkWell(
                                 key: ValueKey('calendar-day-event-${event.id}'),
                                 borderRadius: BorderRadius.circular(4),
-                                onTap: () => _editEvent(event, date),
+                                onTap: () => _openCalendarEvent(event, date),
                                 child: SizedBox(
                                   width: double.infinity,
                                   child: Text(
@@ -542,9 +558,9 @@ class _CalendarPageState extends State<CalendarPage> {
                       '${item.event.description.isEmpty ? '' : '\n${item.event.description}'}',
                     ),
                     isThreeLine: item.event.description.isNotEmpty,
-                    onTap: _saving || item.event.isReadOnly
+                    onTap: _saving
                         ? null
-                        : () => _editEvent(item.event, item.date),
+                        : () => _openCalendarEvent(item.event, item.date),
                     trailing: item.event.playerId != null
                         ? Tooltip(
                             message: 'Geburtstagseinstellungen bearbeiten',

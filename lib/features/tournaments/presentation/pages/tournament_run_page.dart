@@ -821,6 +821,215 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     await _planParticipantChange([...widget.tournament.players, ...candidates]);
   }
 
+  Future<void> _addKratzerParticipant(KnockoutTournamentRunStage stage) async {
+    final stageIndex = _activeStageIndex;
+    if (_savingKratzerHandicapSettings ||
+        widget.tournament.finishedAt != null ||
+        stageIndex >= widget.tournament.runStages.length ||
+        !identical(widget.tournament.runStages[stageIndex], stage) ||
+        !stage.isKratzer) {
+      return;
+    }
+
+    final source = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Teilnehmer zum Kratzer-Turnier hinzufügen'),
+        content: const Text(
+          'Neue Teilnehmer können mit dem gewählten Lebensstand ab der nächsten Begegnung mitspielen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'catalog'),
+            child: const Text('Aus Spielerkatalog auswählen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'manual'),
+            child: const Text('Neuen Namen'),
+          ),
+        ],
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    List<TournamentPlayer> candidates;
+    if (source == 'manual') {
+      final name = (await _promptParticipantName())?.trim();
+      if (name == null || name.isEmpty || !mounted) return;
+      if (_isDuplicateTournamentPlayer(name: name)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Dieser Teilnehmer ist bereits eingetragen.'),
+          ),
+        );
+        return;
+      }
+      candidates = [TournamentPlayer(name: name, isGenerated: false)];
+    } else {
+      final profiles = await LocalAppDatabase().loadPlayerProfiles();
+      if (!mounted) return;
+      final selectedProfiles = await showDialog<List<PlayerProfile>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PlayerProfilePickerDialog(
+          profiles: profiles,
+          selectedProfileIds: {
+            for (final player in widget.tournament.players)
+              if (player.profileId != null) player.profileId!,
+          },
+          createPlayer: (firstName, lastName) => LocalAppDatabase()
+              .createPlayerProfile(firstName: firstName, lastName: lastName),
+        ),
+      );
+      if (selectedProfiles == null || !mounted) return;
+      candidates = [
+        for (final profile in selectedProfiles)
+          if (!_isDuplicateTournamentPlayer(profileId: profile.id))
+            TournamentPlayer(
+              profileId: profile.id,
+              name: profile.displayName,
+              isGenerated: false,
+              compactName: profile.compactDisplayName,
+            ),
+      ];
+    }
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Keine neuen Teilnehmer ausgewählt.')),
+      );
+      return;
+    }
+
+    final currentLives = stage.participants.isEmpty
+        ? const <int>[]
+        : [
+            for (final player in stage.participants)
+              stage.livesRemainingFor(player),
+          ];
+    final averageLives = currentLives.isEmpty
+        ? stage.eliminationLossLimit
+        : (currentLives.reduce((left, right) => left + right) /
+                  currentLives.length)
+              .round()
+              .clamp(1, stage.eliminationLossLimit)
+              .toInt();
+    var selectedStartingLives = averageLives;
+    final startingLives = await showDialog<int>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Lebensstand beim Einstieg'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${candidates.length} neue ${candidates.length == 1 ? 'Person steigt' : 'Personen steigen'} mit dem gewählten Lebensstand ab der nächsten Begegnung ein.',
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KratzerLifeIndicator(
+                  lives: selectedStartingLives,
+                  maximumLives: stage.eliminationLossLimit,
+                  style: stage.kratzerLifeDisplayStyle,
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                initialValue: selectedStartingLives,
+                decoration: const InputDecoration(
+                  labelText: 'Leben beim Einstieg',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (
+                    var lives = 1;
+                    lives <= stage.eliminationLossLimit;
+                    lives++
+                  )
+                    DropdownMenuItem(
+                      value: lives,
+                      child: Text('$lives ${lives == 1 ? 'Leben' : 'Leben'}'),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() => selectedStartingLives = value);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selectedStartingLives),
+              child: const Text('Hinzufügen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (startingLives == null || !mounted) return;
+
+    final entrants = [
+      for (final player in candidates)
+        player.copyWith(
+          kratzerStartingScratches: stage.eliminationLossLimit - startingLives,
+        ),
+    ];
+    final previousPlayers = widget.tournament.players;
+    final previousStage = stage;
+    final updatedStage = _copyKratzerRunStage(
+      stage,
+      rounds: stage.rounds,
+      participants: [...stage.participants, ...entrants],
+    );
+    setState(() {
+      _savingKratzerHandicapSettings = true;
+      widget.tournament.players = [...previousPlayers, ...entrants];
+      widget.tournament.runStages[stageIndex] = updatedStage;
+      widget.tournament.addActivity(
+        'kratzer_participant_joined',
+        '${entrants.map((player) => player.name).join(', ')} '
+            'steigt mit $startingLives ${startingLives == 1 ? 'Leben' : 'Leben'} ins Kratzer-Turnier ein',
+      );
+    });
+    try {
+      await _saveTournamentProgress(propagateError: true);
+      if (mounted) setState(() => _savingKratzerHandicapSettings = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingKratzerHandicapSettings = false;
+        widget.tournament.players = previousPlayers;
+        widget.tournament.runStages[stageIndex] = previousStage;
+        widget.tournament.activityLog.removeLast();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Teilnehmer konnten nicht gespeichert werden: $error'),
+        ),
+      );
+    }
+  }
+
+  bool _isDuplicateTournamentPlayer({String? name, String? profileId}) =>
+      widget.tournament.players.any(
+        (player) =>
+            profileId != null && player.profileId == profileId ||
+            name != null &&
+                player.name.trim().toLowerCase() == name.toLowerCase(),
+      );
+
   Future<void> _removeParticipant(TournamentPlayer player) async {
     if (!_canAdjustParticipants) return;
     final confirmed = await _confirmParticipantFormatAdjustment(
@@ -1326,41 +1535,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (confirmed != true || !mounted) return;
 
     final preUndo = CreatedTournament.fromJson(widget.tournament.toJson());
-    final stage = widget.tournament.runStages[_activeStageIndex];
-    setState(() {
-      match
-        ..homeLegs = null
-        ..awayLegs = null
-        ..homeSets = null
-        ..awaySets = null
-        ..isAnnulled = false
-        ..scratchedPlayer = null
-        ..kratzerBonusLives = const []
-        ..finishedAt = null
-        ..startedAt = null
-        ..startedPlayers = null
-        ..boardNumber = null
-        ..bestPerformances = const []
-        ..achievementNotifications = const [];
-      if (match.isDecider && stage is GroupTournamentRunStage) {
-        for (final group in stage.groups) {
-          group.matches.removeWhere((item) => identical(item, match));
-        }
-      }
-      _completedStageIndexes.remove(_activeStageIndex);
-      widget.tournament.completedStageIndexes.remove(_activeStageIndex);
-      GroupEndReviewService.clearAcknowledgementsFrom(
-        widget.tournament,
-        _activeStageIndex,
-      );
-      widget.tournament.addActivity(
-        'result_undone',
-        'Letzte Partie rückgängig: ${match.participantLabel}',
-      );
-      widget.tournament.updatedAt = DateTime.now();
-    });
-    _advanceKnockoutWinners(startStageIndex: _activeStageIndex);
-    _ensureGroupDeciders(startStageIndex: _activeStageIndex);
     try {
       await _tournamentStorage.snapshotTournament(
         preUndo,
@@ -1379,12 +1553,84 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
       return;
     }
+
+    final stage = widget.tournament.runStages[_activeStageIndex];
+    setState(() {
+      match
+        ..homeLegs = null
+        ..awayLegs = null
+        ..homeSets = null
+        ..awaySets = null
+        ..isAnnulled = false
+        ..scratchedPlayer = null
+        ..kratzerLifeChanges = const []
+        ..kratzerBonusLives = const []
+        ..finishedAt = null
+        ..startedAt = null
+        ..startedPlayers = null
+        ..boardNumber = null
+        ..bestPerformances = const []
+        ..achievementNotifications = const [];
+      if (match.isDecider && stage is GroupTournamentRunStage) {
+        for (final group in stage.groups) {
+          group.matches.removeWhere((item) => identical(item, match));
+        }
+      }
+      _completedStageIndexes.remove(_activeStageIndex);
+      widget.tournament.completedStageIndexes.remove(_activeStageIndex);
+      widget.tournament.finishedAt = null;
+      GroupEndReviewService.clearAcknowledgementsFrom(
+        widget.tournament,
+        _activeStageIndex,
+      );
+      widget.tournament.addActivity(
+        'result_undone',
+        'Letzte Partie rückgängig: ${match.participantLabel}',
+      );
+      widget.tournament.updatedAt = DateTime.now();
+    });
+    _advanceKnockoutWinners(startStageIndex: _activeStageIndex);
+    _ensureGroupDeciders(startStageIndex: _activeStageIndex);
     if (mounted) setState(() {});
-    await _saveTournamentProgress(
-      checkAchievementInputs: true,
-      allowUnfinishingCompleted: true,
-      trashReason: TournamentTrashReason.reset,
-    );
+    try {
+      await _saveTournamentProgress(
+        propagateError: true,
+        checkAchievementInputs: true,
+        allowUnfinishingCompleted: true,
+        trashReason: TournamentTrashReason.reset,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final restored = CreatedTournament.fromJson(preUndo.toJson());
+      setState(() {
+        widget.tournament
+          ..players = restored.players
+          ..runStages = restored.runStages
+          ..activeStageIndex = restored.activeStageIndex
+          ..updatedAt = restored.updatedAt
+          ..finishedAt = restored.finishedAt;
+        widget.tournament.completedStageIndexes
+          ..clear()
+          ..addAll(restored.completedStageIndexes);
+        widget.tournament.activityLog
+          ..clear()
+          ..addAll(restored.activityLog);
+        widget.tournament.acknowledgedGroupEndReviews
+          ..clear()
+          ..addAll(restored.acknowledgedGroupEndReviews);
+        _completedStageIndexes
+          ..clear()
+          ..addAll(restored.completedStageIndexes);
+        _activeStageIndex = restored.activeStageIndex;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Partie konnte nicht zurückgesetzt werden: $error'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _changeDirectorBoardCount(int boardCount) async {
@@ -4542,6 +4788,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     bool? playUntilElimination,
     bool? avoidRepeatedEncounters,
     KratzerLifeDisplayStyle? lifeDisplayStyle,
+    KratzerTieBehavior? tieBehavior,
     String? activityMessage,
   }) async {
     final stageIndex = _activeStageIndex;
@@ -4591,6 +4838,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           currentRunStage.kratzerAvoidRepeatedEncounters,
       kratzerLifeDisplayStyle:
           lifeDisplayStyle ?? currentRunStage.kratzerLifeDisplayStyle,
+      kratzerTieBehavior: tieBehavior ?? currentRunStage.kratzerTieBehavior,
       kratzerBonusLifeFor180:
           bonusLifeFor180 ?? currentRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
@@ -4610,6 +4858,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       kratzerAvoidRepeatedEncounters:
           updatedRunStage.kratzerAvoidRepeatedEncounters,
       kratzerLifeDisplayStyle: updatedRunStage.kratzerLifeDisplayStyle,
+      kratzerTieBehavior: updatedRunStage.kratzerTieBehavior,
       kratzerBonusLifeFor180: updatedRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
           updatedRunStage.kratzerBonusLifeForHighFinish,
@@ -4772,6 +5021,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               displayStyle: activeRunStage is KnockoutTournamentRunStage
                   ? activeRunStage.kratzerLifeDisplayStyle
                   : KratzerLifeDisplayStyle.minimalist,
+              tieBehavior: activeRunStage is KnockoutTournamentRunStage
+                  ? activeRunStage.kratzerTieBehavior
+                  : KratzerTieBehavior.allPlayersWithHighestScore,
             )
           : ResultDialog(
               match: match,
@@ -7229,6 +7481,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
         kratzerAvoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
         kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
+        kratzerTieBehavior: stage.kratzerTieBehavior,
         kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
         kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
         kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
@@ -7666,6 +7919,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     KnockoutTournamentRunStage stage, {
     required List<List<GroupMatch>> rounds,
     List<GroupMatch>? administrativeMatches,
+    List<TournamentPlayer>? participants,
   }) => KnockoutTournamentRunStage(
     name: stage.name,
     rounds: rounds,
@@ -7679,12 +7933,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
     kratzerAvoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
     kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
+    kratzerTieBehavior: stage.kratzerTieBehavior,
     kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
     kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
     kratzerHandicaps: stage.kratzerHandicaps,
     kratzerHandicapAssignments: stage.kratzerHandicapAssignments,
-    participants: stage.participants,
+    participants: participants ?? stage.participants,
   );
   void _continueKratzerRoundAdvance(
     KnockoutTournamentRunStage stage,
@@ -8732,19 +8987,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               DropdownMenuItem(
                                                 value: 'dynamic',
                                                 child: Text(
-                                                  'Dynamisch neu mischen',
+                                                  'Dynamisch mischen (abwechslungsreiche Begegnungen)',
                                                 ),
                                               ),
                                               DropdownMenuItem(
                                                 value: 'same_scratch_count',
                                                 child: Text(
-                                                  'Teilnehmer mit gleichem Lebensstand bevorzugen',
+                                                  'Teilnehmer mit gleichem Lebensstand bevorzugen (ausbalancierte Begegnungen)',
                                                 ),
                                               ),
                                               DropdownMenuItem(
                                                 value: 'play_until_elimination',
                                                 child: Text(
-                                                  'Gruppen bis zum Ausscheiden beibehalten',
+                                                  'Gruppen bis zum Ausscheiden eines Spielers beibehalten (weniger Boardwechsel und neue Begegnungen)',
                                                 ),
                                               ),
                                             ],
@@ -8819,12 +9074,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                             ),
                                             items: [
                                               const DropdownMenuItem(
-                                                value: '2',
-                                                child: Text('2 Teilnehmer'),
-                                              ),
-                                              const DropdownMenuItem(
                                                 value: 'auto',
                                                 child: Text('Automatisch'),
+                                              ),
+                                              const DropdownMenuItem(
+                                                value: '2',
+                                                child: Text('2 Teilnehmer'),
                                               ),
                                               for (
                                                 var count = 3;
@@ -9341,6 +9596,77 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                             },
                                     ),
                                     const SizedBox(height: 8),
+                                    DropdownButtonFormField<KratzerTieBehavior>(
+                                      key: ValueKey(
+                                        'kratzer-tie-behavior-${kratzerStage.kratzerTieBehavior.name}',
+                                      ),
+                                      initialValue:
+                                          kratzerStage.kratzerTieBehavior,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Verhalten bei Gleichstand',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value: KratzerTieBehavior
+                                              .lastPlayerWithHighestScore,
+                                          child: Text(
+                                            'Letzter Spieler mit identischer Punktzahl erhält Kratzer',
+                                          ),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: KratzerTieBehavior
+                                              .allPlayersWithHighestScore,
+                                          child: Text(
+                                            'Alle Spieler mit höchster Punktzahl erhalten Kratzer',
+                                          ),
+                                        ),
+                                      ],
+                                      onChanged: _savingKratzerHandicapSettings
+                                          ? null
+                                          : (behavior) {
+                                              if (behavior == null) return;
+                                              _saveKratzerHandicapSettings(
+                                                runStage: kratzerStage,
+                                                enabled: kratzerStage
+                                                    .kratzerHandicapsEnabled,
+                                                handicaps: kratzerStage
+                                                    .kratzerHandicaps,
+                                                assignments: kratzerStage
+                                                    .kratzerHandicapAssignments,
+                                                tieBehavior: behavior,
+                                                activityMessage:
+                                                    'Verhalten bei Gleichstand geändert',
+                                              );
+                                            },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      '${kratzerParticipants.fold<int>(0, (total, player) => total + kratzerStage.livesRemainingFor(player))} Leben insgesamt · '
+                                      '${kratzerParticipants.isEmpty ? '0,0' : (kratzerParticipants.fold<int>(0, (total, player) => total + kratzerStage.livesRemainingFor(player)) / kratzerParticipants.length).toStringAsFixed(1)} Leben pro Spieler im Schnitt',
+                                      key: const ValueKey(
+                                        'kratzer-life-pool-summary',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: OutlinedButton.icon(
+                                        onPressed:
+                                            _savingKratzerHandicapSettings
+                                            ? null
+                                            : () => _addKratzerParticipant(
+                                                kratzerStage,
+                                              ),
+                                        icon: const Icon(
+                                          Icons.person_add_alt_1_outlined,
+                                        ),
+                                        label: const Text(
+                                          'Teilnehmer hinzufügen',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
                                     for (final player in kratzerParticipants)
                                       ListTile(
                                         contentPadding: EdgeInsets.zero,
@@ -9352,14 +9678,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        subtitle: Text(
-                                          '${kratzerStage.scratchesFor(player)} Kratzer',
-                                        ),
-                                        trailing: Wrap(
+                                        subtitle: Column(
                                           crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          spacing: 4,
+                                              CrossAxisAlignment.stretch,
                                           children: [
+                                            Text(
+                                              '${kratzerStage.scratchesFor(player)} Kratzer',
+                                            ),
+                                            const SizedBox(height: 4),
                                             KratzerLifeIndicator(
                                               lives: kratzerStage
                                                   .livesRemainingFor(player),
@@ -9368,6 +9694,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               style: kratzerStage
                                                   .kratzerLifeDisplayStyle,
                                             ),
+                                          ],
+                                        ),
+                                        trailing: Wrap(
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 4,
+                                          children: [
                                             IconButton(
                                               tooltip: 'Kratzer entfernen',
                                               onPressed:

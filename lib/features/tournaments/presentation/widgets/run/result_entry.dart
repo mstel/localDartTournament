@@ -292,12 +292,14 @@ class KratzerResultDialog extends StatefulWidget {
     required this.currentLives,
     required this.maximumLives,
     this.displayStyle = KratzerLifeDisplayStyle.minimalist,
+    this.tieBehavior = KratzerTieBehavior.allPlayersWithHighestScore,
   });
 
   final GroupMatch match;
   final Map<TournamentPlayer, int> currentLives;
   final int maximumLives;
   final KratzerLifeDisplayStyle displayStyle;
+  final KratzerTieBehavior tieBehavior;
 
   @override
   State<KratzerResultDialog> createState() => _KratzerResultDialogState();
@@ -359,61 +361,77 @@ class _KratzerResultDialogState extends State<KratzerResultDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    constraints: const BoxConstraints(maxWidth: 760),
     title: const Text('Kratzer eintragen'),
     content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 620),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Passe den Lebensstand pro Teilnehmer an.'),
-            const SizedBox(height: 8),
-            for (final player in _eligible)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    SizedBox(
-                      width: 130,
-                      child: Tooltip(
-                        message: player.name,
-                        child: Text(
-                          player.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+      constraints: BoxConstraints(
+        maxWidth: 720,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+      ),
+      child: SizedBox(
+        width: (MediaQuery.sizeOf(context).width - 64)
+            .clamp(0.0, 720.0)
+            .toDouble(),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Passe den Lebensstand pro Teilnehmer an.'),
+              const SizedBox(height: 4),
+              Text(
+                'Ausgewähltes Verhalten bei Gleichstand: ${switch (widget.tieBehavior) {
+                  KratzerTieBehavior.lastPlayerWithHighestScore => 'Letzter Spieler mit identischer Punktzahl erhält Kratzer',
+                  KratzerTieBehavior.allPlayersWithHighestScore => 'Alle Spieler mit höchster Punktzahl erhalten Kratzer',
+                }}',
+              ),
+              const SizedBox(height: 8),
+              for (final player in _eligible)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      SizedBox(
+                        width: 130,
+                        child: Tooltip(
+                          message: player.name,
+                          child: Text(
+                            player.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ),
-                    ),
-                    OutlinedButton(
-                      key: ValueKey('kratzer-result-remove-${player.name}'),
-                      onPressed: _previewLives(player) >= widget.maximumLives
-                          ? null
-                          : () => _adjust(player, -1),
-                      child: const Text('-1 Kratzer'),
-                    ),
-                    KratzerLifeIndicator(
-                      lives: _previewLives(player),
-                      maximumLives: widget.maximumLives,
-                      style: widget.displayStyle,
-                      changed: _changes[player] != 0,
-                    ),
-                    OutlinedButton(
-                      key: ValueKey('kratzer-result-add-${player.name}'),
-                      onPressed: _previewLives(player) <= 0
-                          ? null
-                          : () => _adjust(player, 1),
-                      child: const Text('+1 Kratzer'),
-                    ),
-                  ],
+                      OutlinedButton(
+                        key: ValueKey('kratzer-result-remove-${player.name}'),
+                        onPressed: _previewLives(player) >= widget.maximumLives
+                            ? null
+                            : () => _adjust(player, -1),
+                        child: const Text('-1 Kratzer'),
+                      ),
+                      KratzerLifeIndicator(
+                        lives: _previewLives(player),
+                        maximumLives: widget.maximumLives,
+                        style: widget.displayStyle,
+                        changed: _changes[player] != 0,
+                      ),
+                      OutlinedButton(
+                        key: ValueKey('kratzer-result-add-${player.name}'),
+                        onPressed: _previewLives(player) <= 0
+                            ? null
+                            : () => _adjust(player, 1),
+                        child: const Text('+1 Kratzer'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

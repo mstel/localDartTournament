@@ -52,7 +52,7 @@ class _HomePageState extends State<HomePage> {
     SportDestination(
       'Kalender',
       Icons.calendar_month_outlined,
-      () => _open(CalendarPage(), 6),
+      () => _open(CalendarPage(onOpenTournament: _openTournamentById), 6),
     ),
   ];
 

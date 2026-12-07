@@ -77,7 +77,7 @@ class KratzerLifeIndicator extends StatelessWidget {
             height: 24,
             child: CustomPaint(
               painter: _ScratchPainter(
-                color: index < lives ? activeColor : inactiveColor,
+                color: index < maximum - lives ? activeColor : inactiveColor,
               ),
             ),
           ),

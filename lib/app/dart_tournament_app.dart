@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../tournament_workspace.dart';
 import 'app_theme.dart';
@@ -33,6 +34,9 @@ class _DartTournamentAppState extends State<DartTournamentApp> {
         final christmas = style == AppThemeStyle.christmas;
         return MaterialApp(
           title: 'Dart Turnierverwaltung',
+          locale: const Locale('de', 'DE'),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('de', 'DE')],
           scrollBehavior: const DartTournamentScrollBehavior(),
           themeMode: themeMode,
           theme: buildDartTournamentTheme(christmas: christmas),

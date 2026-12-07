@@ -215,6 +215,7 @@ class _TournamentSecondScreenViewState
   bool _showNextStagePreview = false;
   bool _showOnlyRankingParticipants = false;
   _StandingsDisplayMode _standingsDisplayMode = _StandingsDisplayMode.standings;
+  bool _kratzerShowDefeatedPlayers = false;
   final _recentResultsController = ScrollController();
   final _completionTeamComparisonScrollController = ScrollController();
   final _completionPlayerRecordScrollController = ScrollController();
@@ -4383,6 +4384,9 @@ class _TournamentSecondScreenViewState
         if (league != null) {
           return LeagueOverview(league: league);
         }
+        if (stage is KnockoutTournamentRunStage && stage.isKratzer) {
+          return _buildKratzerProgressForecast(context, tournament, stage);
+        }
         return _buildKoPrognosisPanel(
           context,
           tournament,
@@ -4438,8 +4442,9 @@ class _TournamentSecondScreenViewState
               ? defaultGroupTieBreakers
               : stage.tieBreakers)
         : planningStage?.groupTieBreakers ?? defaultGroupTieBreakers;
-    final helpText =
-        'Tie-Breaker: ${TournamentInfoSummary.tieBreakers(tieBreakers)}';
+    final helpText = stage is KnockoutTournamentRunStage && stage.isKratzer
+        ? _kratzerTieBehaviorHelp(stage.kratzerTieBehavior)
+        : 'Tie-Breaker: ${TournamentInfoSummary.tieBreakers(tieBreakers)}';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -4615,6 +4620,7 @@ class _TournamentSecondScreenViewState
                 kratzerAvoidRepeatedEncounters:
                     rebuiltStage.kratzerAvoidRepeatedEncounters,
                 kratzerLifeDisplayStyle: rebuiltStage.kratzerLifeDisplayStyle,
+                kratzerTieBehavior: rebuiltStage.kratzerTieBehavior,
                 kratzerBonusLifeFor180: rebuiltStage.kratzerBonusLifeFor180,
                 kratzerBonusLifeForHighFinish:
                     rebuiltStage.kratzerBonusLifeForHighFinish,
@@ -4866,6 +4872,17 @@ class _TournamentSecondScreenViewState
       );
     }
 
+    if (stage is KnockoutTournamentRunStage && stage.isKratzer) {
+      return _buildKratzerStandingsPanel(
+        context,
+        t,
+        stage,
+        full: full,
+        expand: expand,
+        showHeader: showHeader,
+      );
+    }
+
     final colors = _displayColors(context);
     return Card(
       color: colors.card,
@@ -4889,6 +4906,206 @@ class _TournamentSecondScreenViewState
           ],
         ),
       ),
+    );
+  }
+
+  String _kratzerTieBehaviorHelp(
+    KratzerTieBehavior behavior,
+  ) => switch (behavior) {
+    KratzerTieBehavior.lastPlayerWithHighestScore =>
+      'Bei identischer Höchstpunktzahl erhält der zuletzt werfende Spieler den Kratzer.',
+    KratzerTieBehavior.allPlayersWithHighestScore =>
+      'Alle Spieler mit der höchsten Punktzahl erhalten einen Kratzer.',
+  };
+
+  int _kratzerLossesFor(
+    KnockoutTournamentRunStage stage,
+    TournamentPlayer player,
+  ) => stage.matches.fold<int>(0, (total, match) {
+    if (!match.hasResult || match.manualScratchAdjustment != 0) return total;
+    if (match.kratzerLifeChanges.isNotEmpty) {
+      return total +
+          match.kratzerLifeChanges
+              .where((change) => change.player == player && change.amount > 0)
+              .fold<int>(0, (sum, change) => sum + change.amount);
+    }
+    return total + (match.scratchedPlayer == player ? 1 : 0);
+  });
+
+  Widget _buildKratzerStandingsPanel(
+    BuildContext context,
+    CreatedTournament tournament,
+    KnockoutTournamentRunStage stage, {
+    required bool full,
+    required bool expand,
+    required bool showHeader,
+  }) {
+    final colors = _displayColors(context);
+    final players = stage.participants.isNotEmpty
+        ? stage.participants
+        : tournament.players;
+    final table = LayoutBuilder(
+      builder: (context, constraints) {
+        final dataTable = DataTable(
+          headingTextStyle: TextStyle(
+            color: colors.mutedText,
+            fontWeight: FontWeight.bold,
+          ),
+          dataTextStyle: TextStyle(color: colors.text),
+          columns: const [
+            DataColumn(label: Text('Spielername')),
+            DataColumn(label: Text('Leben / Kratzer')),
+            DataColumn(label: Text('Gespielte Partien'), numeric: true),
+            DataColumn(label: Text('Handicap')),
+          ],
+          rows: [
+            for (var index = 0; index < players.length; index++)
+              DataRow(
+                cells: [
+                  DataCell(Text(players[index].name)),
+                  DataCell(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        KratzerLifeIndicator(
+                          lives: stage.livesRemainingFor(players[index]),
+                          maximumLives: stage.eliminationLossLimit,
+                          style: stage.kratzerLifeDisplayStyle,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${stage.livesRemainingFor(players[index])} Leben / '
+                          '${stage.scratchesFor(players[index])} Kratzer',
+                        ),
+                      ],
+                    ),
+                  ),
+                  DataCell(
+                    Text(
+                      '${stage.matches.where((match) => match.hasResult && match.manualScratchAdjustment == 0 && match.scratchEligiblePlayers.contains(players[index])).length}',
+                    ),
+                  ),
+                  DataCell(
+                    Text(
+                      stage.kratzerHandicapsEnabled
+                          ? stage.kratzerHandicapAssignments[index] ?? '–'
+                          : '–',
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        );
+        return Scrollbar(
+          controller: _leagueStandingsScrollController,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _leagueStandingsScrollController,
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: dataTable,
+            ),
+          ),
+        );
+      },
+    );
+    final content = Container(
+      key: const ValueKey('second-screen-kratzer-standings'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showHeader) ...[
+            Text(
+              'Tabellen & Zwischenstände',
+              style: TextStyle(
+                color: colors.text,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          table,
+        ],
+      ),
+    );
+    return expand
+        ? Expanded(child: SingleChildScrollView(child: content))
+        : content;
+  }
+
+  Widget _buildKratzerProgressForecast(
+    BuildContext context,
+    CreatedTournament tournament,
+    KnockoutTournamentRunStage stage,
+  ) {
+    final colors = _displayColors(context);
+    final participants = stage.participants.isNotEmpty
+        ? stage.participants
+        : tournament.players;
+    final maximumLosses = participants
+        .map((player) => _kratzerLossesFor(stage, player))
+        .fold<int>(0, (current, value) => current > value ? current : value);
+    final players = participants.where((player) {
+      final losses = _kratzerLossesFor(stage, player);
+      return _kratzerShowDefeatedPlayers ? losses > 0 : losses == 0;
+    }).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Ungeschlagen'),
+              selected: !_kratzerShowDefeatedPlayers,
+              onSelected: (_) =>
+                  setState(() => _kratzerShowDefeatedPlayers = false),
+            ),
+            ChoiceChip(
+              label: Text(
+                maximumLosses == 0
+                    ? '1–X Niederlagen'
+                    : '1–$maximumLosses Niederlagen',
+              ),
+              selected: _kratzerShowDefeatedPlayers,
+              onSelected: (_) =>
+                  setState(() => _kratzerShowDefeatedPlayers = true),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (players.isEmpty)
+          Text(
+            _kratzerShowDefeatedPlayers
+                ? 'Noch keine Niederlagen.'
+                : 'Keine ungeschlagenen Spieler.',
+            style: TextStyle(color: colors.mutedText),
+          )
+        else
+          for (final player in players)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(player.name),
+              subtitle: Text(
+                '${_kratzerLossesFor(stage, player)} ${_kratzerLossesFor(stage, player) == 1 ? 'Niederlage' : 'Niederlagen'}',
+              ),
+              trailing: KratzerLifeIndicator(
+                lives: stage.livesRemainingFor(player),
+                maximumLives: stage.eliminationLossLimit,
+                style: stage.kratzerLifeDisplayStyle,
+              ),
+            ),
+      ],
     );
   }
 
@@ -5201,6 +5418,10 @@ class _TournamentSecondScreenViewState
     TournamentRunStage? currentStage, {
     bool expand = true,
   }) {
+    if (currentStage is KnockoutTournamentRunStage && currentStage.isKratzer) {
+      return _buildKratzerProgressForecast(context, t, currentStage);
+    }
+
     // Find upcoming or current KO stage
     KnockoutTournamentRunStage? koStage;
     if (currentStage is KnockoutTournamentRunStage) {
@@ -5253,7 +5474,9 @@ class _TournamentSecondScreenViewState
                 child: Text(
                   t.leagueMatch != null
                       ? 'Mannschaftsvergleich'
-                      : hasPrognosis
+                      : hasPrognosis ||
+                            (currentStage is KnockoutTournamentRunStage &&
+                                currentStage.isKratzer)
                       ? 'Siegprognose & Weiterkommen'
                       : 'Turnierbaum Vorschau',
                   style: TextStyle(
@@ -5269,7 +5492,9 @@ class _TournamentSecondScreenViewState
           Text(
             t.leagueMatch != null
                 ? 'Direkter Vergleich der Mannschaften und aktuelle Zwischenstände:'
-                : hasPrognosis
+                : hasPrognosis ||
+                      (currentStage is KnockoutTournamentRunStage &&
+                          currentStage.isKratzer)
                 ? 'Sieg- und Weiterkommen-Wahrscheinlichkeiten basierend auf aktuellen Tabellenständen:'
                 : 'Turnierbaum der finalen Phase:',
             style: TextStyle(fontSize: 12, color: colors.mutedText),
