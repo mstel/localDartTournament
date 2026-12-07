@@ -28,7 +28,11 @@ void main() {
               onPressed: () async {
                 result = await showDialog<MatchResult>(
                   context: context,
-                  builder: (context) => KratzerResultDialog(match: match),
+                  builder: (context) => KratzerResultDialog(
+                    match: match,
+                    currentLives: {players[0]: 3, players[1]: 2, players[2]: 3},
+                    maximumLives: 3,
+                  ),
                 );
               },
               child: const Text('Open'),
@@ -40,14 +44,18 @@ void main() {
 
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 1')),
-      '2',
+    await tester.tap(
+      find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 1')),
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 2')),
-      '-1',
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 1')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('kratzer-result-remove-Teilnehmer 2')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Kratzer speichern'));
     await tester.pumpAndSettle();
 
@@ -200,18 +208,14 @@ void main() {
       await tester.ensureVisible(specialRules);
       await tester.tap(specialRules);
       await tester.pumpAndSettle();
-      final bonus180 = find.byKey(const ValueKey('kratzer-bonus-life-180'));
-      await tester.ensureVisible(bonus180);
-      await tester.tap(bonus180);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(bonus180).value, isTrue);
-      final bonusHighFinish = find.byKey(
-        const ValueKey('kratzer-bonus-life-high-finish'),
+      expect(
+        find.byKey(const ValueKey('kratzer-bonus-life-180')),
+        findsNothing,
       );
-      await tester.ensureVisible(bonusHighFinish);
-      await tester.tap(bonusHighFinish);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(bonusHighFinish).value, isTrue);
+      expect(
+        find.byKey(const ValueKey('kratzer-bonus-life-high-finish')),
+        findsNothing,
+      );
       expect(
         find.byKey(const ValueKey('kratzer-handicaps-enabled')),
         findsOneWidget,

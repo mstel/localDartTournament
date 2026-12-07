@@ -330,6 +330,9 @@ class TournamentCreationController {
       plannedMinutes: plannedMinutes,
       plannedMatches: plannedMatches,
       planningParameterSnapshot: planningParameterSnapshot,
+      directorModeEnabled: runStages.any(
+        (stage) => stage is KnockoutTournamentRunStage && stage.isKratzer,
+      ),
     );
   }
 }

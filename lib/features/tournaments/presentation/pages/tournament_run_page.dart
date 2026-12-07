@@ -1712,7 +1712,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   @override
   void initState() {
     super.initState();
-    if (widget.tournament.leagueMatch != null) {
+    final requiresKratzerDirectorMode = widget.tournament.runStages.any(
+      (stage) => stage is KnockoutTournamentRunStage && stage.isKratzer,
+    );
+    final enableKratzerDirectorMode =
+        requiresKratzerDirectorMode && !widget.tournament.directorModeEnabled;
+    if (widget.tournament.leagueMatch != null || requiresKratzerDirectorMode) {
       widget.tournament.directorModeEnabled = true;
     }
     _stageViewMode = widget.tournament.directorModeEnabled
@@ -1741,6 +1746,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           ? 0
           : widget.tournament.runStages.length - 1,
     );
+    if (enableKratzerDirectorMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_saveTournamentProgress());
+      });
+    }
     _viewStageIndex = _activeStageIndex;
     _syncBoardAssignmentForStageIndex(_activeStageIndex);
     _ensureRunningRulesDraft();
@@ -4527,8 +4537,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     bool? bonusLifeFor180,
     bool? bonusLifeForHighFinish,
     int? playersPerBoard,
+    bool useAutomaticPlayersPerBoard = false,
     bool? preferSameScratchCount,
     bool? playUntilElimination,
+    bool? avoidRepeatedEncounters,
+    KratzerLifeDisplayStyle? lifeDisplayStyle,
     String? activityMessage,
   }) async {
     final stageIndex = _activeStageIndex;
@@ -4565,13 +4578,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       eliminationLossLimit: currentRunStage.eliminationLossLimit,
       finalEndsTournament: currentRunStage.finalEndsTournament,
       isKratzer: currentRunStage.isKratzer,
-      kratzerPlayersPerBoard:
-          playersPerBoard ?? currentRunStage.kratzerPlayersPerBoard,
+      kratzerPlayersPerBoard: useAutomaticPlayersPerBoard
+          ? null
+          : playersPerBoard ?? currentRunStage.kratzerPlayersPerBoard,
       kratzerPreferSameScratchCount:
           preferSameScratchCount ??
           currentRunStage.kratzerPreferSameScratchCount,
       kratzerPlayUntilElimination:
           playUntilElimination ?? currentRunStage.kratzerPlayUntilElimination,
+      kratzerAvoidRepeatedEncounters:
+          avoidRepeatedEncounters ??
+          currentRunStage.kratzerAvoidRepeatedEncounters,
+      kratzerLifeDisplayStyle:
+          lifeDisplayStyle ?? currentRunStage.kratzerLifeDisplayStyle,
       kratzerBonusLifeFor180:
           bonusLifeFor180 ?? currentRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
@@ -4584,9 +4603,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
     final updatedStage = previousStage?.copyWith(
       kratzerPlayersPerBoard: updatedRunStage.kratzerPlayersPerBoard,
+      resetKratzerPlayersPerBoard: useAutomaticPlayersPerBoard,
       kratzerPreferSameScratchCount:
           updatedRunStage.kratzerPreferSameScratchCount,
       kratzerPlayUntilElimination: updatedRunStage.kratzerPlayUntilElimination,
+      kratzerAvoidRepeatedEncounters:
+          updatedRunStage.kratzerAvoidRepeatedEncounters,
+      kratzerLifeDisplayStyle: updatedRunStage.kratzerLifeDisplayStyle,
       kratzerBonusLifeFor180: updatedRunStage.kratzerBonusLifeFor180,
       kratzerBonusLifeForHighFinish:
           updatedRunStage.kratzerBonusLifeForHighFinish,
@@ -4676,6 +4699,27 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
   }
 
+  Future<void> _assignRandomKratzerHandicaps(
+    KnockoutTournamentRunStage stage,
+  ) async {
+    if (!stage.kratzerHandicapsEnabled || stage.kratzerHandicaps.isEmpty) {
+      return;
+    }
+    final random = Random();
+    final assignments = <int, String>{
+      for (var index = 0; index < stage.participants.length; index++)
+        index: stage
+            .kratzerHandicaps[random.nextInt(stage.kratzerHandicaps.length)],
+    };
+    await _saveKratzerHandicapSettings(
+      runStage: stage,
+      enabled: true,
+      handicaps: stage.kratzerHandicaps,
+      assignments: assignments,
+      activityMessage: 'Allen Teilnehmern neue zufällige Handicaps zugewiesen',
+    );
+  }
+
   Future<void> _editResult(
     GroupMatch match, {
     VoidCallback? onLocalUpdate,
@@ -4711,19 +4755,24 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       return;
     }
     final activeRunStage = widget.tournament.runStages[_activeStageIndex];
-    final bonusTypes =
-        activeRunStage is KnockoutTournamentRunStage && activeRunStage.isKratzer
-        ? [
-            if (activeRunStage.kratzerBonusLifeFor180)
-              KratzerBonusLifeType.score180,
-            if (activeRunStage.kratzerBonusLifeForHighFinish)
-              KratzerBonusLifeType.highFinish,
-          ]
-        : const <KratzerBonusLifeType>[];
     final result = await showDialog<MatchResult>(
       context: context,
       builder: (context) => match.isKratzer
-          ? KratzerResultDialog(match: match, enabledBonusTypes: bonusTypes)
+          ? KratzerResultDialog(
+              match: match,
+              currentLives: {
+                for (final player in match.scratchEligiblePlayers)
+                  player: activeRunStage is KnockoutTournamentRunStage
+                      ? activeRunStage.livesRemainingFor(player)
+                      : 0,
+              },
+              maximumLives: activeRunStage is KnockoutTournamentRunStage
+                  ? activeRunStage.eliminationLossLimit
+                  : 1,
+              displayStyle: activeRunStage is KnockoutTournamentRunStage
+                  ? activeRunStage.kratzerLifeDisplayStyle
+                  : KratzerLifeDisplayStyle.minimalist,
+            )
           : ResultDialog(
               match: match,
               format:
@@ -4741,6 +4790,31 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       return;
     }
     if (!mounted) return;
+    final lifeReturns = result.kratzerLifeChanges
+        .where((change) => change.amount < 0)
+        .toList();
+    if (match.isKratzer && lifeReturns.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Leben zurückgeben?'),
+          content: Text(
+            'Sind Sie sicher, dass das korrekt ist?\n\n${lifeReturns.map((change) => '${change.player.name} erhält ${change.amount.abs()} ${change.amount.abs() == 1 ? 'Leben' : 'Leben'}.').join('\n')}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Bestätigen'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     final currentStage = widget.tournament.runStages[_activeStageIndex];
     if (currentStage is GroupTournamentRunStage &&
         currentStage.groups.any(
@@ -7131,6 +7205,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         round: 1,
         playersPerBoard: stage.kratzerPlayersPerBoard,
         preferSameScratchCount: stage.kratzerPreferSameScratchCount,
+        avoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
       );
       return KnockoutTournamentRunStage(
         name: stage.name,
@@ -7152,6 +7227,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         kratzerPlayersPerBoard: stage.kratzerPlayersPerBoard,
         kratzerPreferSameScratchCount: stage.kratzerPreferSameScratchCount,
         kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
+        kratzerAvoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
+        kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
         kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
         kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
         kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
@@ -7444,6 +7521,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             round: currentRound,
             playersPerBoard: current.kratzerPlayersPerBoard,
             preferSameScratchCount: current.kratzerPreferSameScratchCount,
+            avoidRepeatedEncounters: current.kratzerAvoidRepeatedEncounters,
             completedMatches: current.matches,
           )
         : [
@@ -7458,7 +7536,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Es konnten keine gültigen Begegnungen erstellt werden. Für automatische Kratzer-Paarungen werden mindestens drei freie Spieler benötigt.',
+            'Es konnten keine gültigen Begegnungen erstellt werden. Für automatische Kratzer-Paarungen werden mindestens zwei freie Spieler benötigt.',
           ),
         ),
       );
@@ -7529,7 +7607,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         _completedStageIndexes.contains(_activeStageIndex)) {
       return;
     }
-    if (stage.scratchesFor(player) + adjustment < 0) return;
+    if (adjustment > 0 && stage.livesRemainingFor(player) <= 0) return;
+    if (adjustment < 0 && stage.scratchesFor(player) <= 0) return;
     final stageIndex = _activeStageIndex;
     final previous = stage;
     final entry = GroupMatch(
@@ -7547,12 +7626,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       rounds: stage.rounds,
       administrativeMatches: [...stage.administrativeMatches, entry],
     );
+    final adjustmentLabel = adjustment > 0 ? 'hinzugefügt' : 'entfernt';
     setState(() {
       _savingKratzerHandicapSettings = true;
       widget.tournament.runStages[stageIndex] = updated;
       widget.tournament.addActivity(
         'kratzer_scratch_adjusted',
-        '${player.name}: ${adjustment > 0 ? 'Kratzer hinzugefügt' : 'Kratzer entfernt'}',
+        'Kratzer-Verwaltung: ${player.name}: '
+            '${adjustment.abs()} Kratzer $adjustmentLabel',
       );
     });
     try {
@@ -7596,6 +7677,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     kratzerPlayersPerBoard: stage.kratzerPlayersPerBoard,
     kratzerPreferSameScratchCount: stage.kratzerPreferSameScratchCount,
     kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
+    kratzerAvoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
+    kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
     kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
     kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
@@ -7630,6 +7713,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       completedMatches: stage.matches,
       playersPerBoard: stage.kratzerPlayersPerBoard,
       preferSameScratchCount: stage.kratzerPreferSameScratchCount,
+      avoidRepeatedEncounters: stage.kratzerAvoidRepeatedEncounters,
       playUntilElimination: stage.kratzerPlayUntilElimination,
     );
     if (assignments.isEmpty) return;
@@ -8176,6 +8260,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final kratzerStage = activeStage is KnockoutTournamentRunStage
         ? activeStage
         : null;
+    final isKratzerStage = kratzerStage?.isKratzer == true;
     final kratzerParticipants = activeStage is KnockoutTournamentRunStage
         ? activeStage.participants.isNotEmpty
               ? activeStage.participants
@@ -8589,6 +8674,39 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                         top: 8,
                                       ),
                                       children: [
+                                        SwitchListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: const Text(
+                                            'Spielleiter-Modus aktivieren',
+                                          ),
+                                          subtitle: Text(
+                                            isKratzerStage
+                                                ? 'Bei Kratzer-Turnieren dauerhaft aktiviert.'
+                                                : 'Board-Management, Priorisierung und Leitungsansicht für den laufenden Spielbetrieb.',
+                                          ),
+                                          value:
+                                              isKratzerStage ||
+                                              widget
+                                                  .tournament
+                                                  .directorModeEnabled,
+                                          onChanged:
+                                              isKratzerStage ||
+                                                  widget
+                                                          .tournament
+                                                          .leagueMatch !=
+                                                      null
+                                              ? null
+                                              : (
+                                                  enabled,
+                                                ) => _handleDirectorSettings(
+                                                  () => _saveDirectorMode(
+                                                    enabled: enabled,
+                                                    strategy: widget
+                                                        .tournament
+                                                        .directorSchedulingStrategy,
+                                                  ),
+                                                ),
+                                        ),
                                         if (kratzerStage?.isKratzer ==
                                             true) ...[
                                           DropdownButtonFormField<String>(
@@ -8655,28 +8773,66 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   },
                                           ),
                                           const SizedBox(height: 12),
-                                          DropdownButtonFormField<int>(
+                                          SwitchListTile(
+                                            key: const ValueKey(
+                                              'kratzer-avoid-repeated-encounters',
+                                            ),
+                                            contentPadding: EdgeInsets.zero,
+                                            title: const Text(
+                                              'Doppelte Begegnungen vermeiden, wenn möglich',
+                                            ),
+                                            value: kratzerStage
+                                                .kratzerAvoidRepeatedEncounters,
+                                            onChanged:
+                                                _savingKratzerHandicapSettings
+                                                ? null
+                                                : (
+                                                    enabled,
+                                                  ) => _saveKratzerHandicapSettings(
+                                                    runStage: kratzerStage,
+                                                    enabled: kratzerStage
+                                                        .kratzerHandicapsEnabled,
+                                                    handicaps: kratzerStage
+                                                        .kratzerHandicaps,
+                                                    assignments: kratzerStage
+                                                        .kratzerHandicapAssignments,
+                                                    avoidRepeatedEncounters:
+                                                        enabled,
+                                                    activityMessage:
+                                                        'Doppelte Kratzer-Begegnungen ${enabled ? 'werden vermieden' : 'sind erlaubt'}',
+                                                  ),
+                                          ),
+                                          DropdownButtonFormField<String>(
                                             key: ValueKey(
                                               'kratzer-players-per-board-${kratzerStage.kratzerPlayersPerBoard}',
                                             ),
                                             initialValue:
                                                 kratzerStage
-                                                    .kratzerPlayersPerBoard ??
-                                                4,
+                                                    .kratzerPlayersPerBoard
+                                                    ?.toString() ??
+                                                'auto',
                                             decoration: const InputDecoration(
                                               labelText: 'Teilnehmer pro Board',
                                               border: OutlineInputBorder(),
                                               helperText:
-                                                  'Gilt für automatisch erstellte künftige Begegnungen.',
+                                                  'Automatisch verteilt die freien Teilnehmer gleichmäßig; Restgruppen mit zwei Personen sind möglich.',
                                             ),
                                             items: [
+                                              const DropdownMenuItem(
+                                                value: '2',
+                                                child: Text('2 Teilnehmer'),
+                                              ),
+                                              const DropdownMenuItem(
+                                                value: 'auto',
+                                                child: Text('Automatisch'),
+                                              ),
                                               for (
                                                 var count = 3;
                                                 count <= 6;
                                                 count++
                                               )
                                                 DropdownMenuItem(
-                                                  value: count,
+                                                  value: '$count',
                                                   child: Text(
                                                     '$count Teilnehmer',
                                                   ),
@@ -8685,8 +8841,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                             onChanged:
                                                 _savingKratzerHandicapSettings
                                                 ? null
-                                                : (count) {
-                                                    if (count == null) return;
+                                                : (value) {
+                                                    if (value == null) return;
+                                                    final count = int.tryParse(
+                                                      value,
+                                                    );
                                                     _saveKratzerHandicapSettings(
                                                       runStage: kratzerStage,
                                                       enabled: kratzerStage
@@ -8696,117 +8855,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                       assignments: kratzerStage
                                                           .kratzerHandicapAssignments,
                                                       playersPerBoard: count,
+                                                      useAutomaticPlayersPerBoard:
+                                                          value == 'auto',
                                                       activityMessage:
-                                                          'Teilnehmerzahl pro Kratzer-Board auf $count geändert',
+                                                          value == 'auto'
+                                                          ? 'Kratzer-Boards werden künftig automatisch verteilt'
+                                                          : 'Teilnehmerzahl pro Kratzer-Board auf $count geändert',
                                                     );
                                                   },
                                           ),
                                           const SizedBox(height: 16),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              'Kratzer-Verwaltung',
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.titleSmall,
-                                            ),
-                                          ),
-                                          for (final player
-                                              in kratzerParticipants)
-                                            ListTile(
-                                              contentPadding: EdgeInsets.zero,
-                                              title: Tooltip(
-                                                message: player.name,
-                                                child: Text(
-                                                  player.name,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                              subtitle: Text(
-                                                '${kratzerStage.scratchesFor(player)} Kratzer · '
-                                                '${kratzerStage.livesRemainingFor(player)} Leben übrig',
-                                              ),
-                                              trailing: Wrap(
-                                                spacing: 4,
-                                                children: [
-                                                  IconButton(
-                                                    tooltip:
-                                                        'Kratzer entfernen',
-                                                    onPressed:
-                                                        _savingKratzerHandicapSettings ||
-                                                            kratzerStage
-                                                                    .scratchesFor(
-                                                                      player,
-                                                                    ) <=
-                                                                0
-                                                        ? null
-                                                        : () =>
-                                                              _adjustKratzerScratches(
-                                                                kratzerStage,
-                                                                player,
-                                                                -1,
-                                                              ),
-                                                    icon: const Icon(
-                                                      Icons
-                                                          .remove_circle_outline,
-                                                    ),
-                                                  ),
-                                                  IconButton(
-                                                    tooltip:
-                                                        'Kratzer hinzufügen',
-                                                    onPressed:
-                                                        _savingKratzerHandicapSettings
-                                                        ? null
-                                                        : () =>
-                                                              _adjustKratzerScratches(
-                                                                kratzerStage,
-                                                                player,
-                                                                1,
-                                                              ),
-                                                    icon: const Icon(
-                                                      Icons.add_circle_outline,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
                                         ],
-                                        SwitchListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: const Text(
-                                            'Spielleiter-Modus aktivieren',
-                                          ),
-                                          subtitle: Text(
-                                            widget.tournament.leagueMatch ==
-                                                    null
-                                                ? 'Board-Management, Priorisierung und Leitungsansicht für den laufenden Spielbetrieb.'
-                                                : 'Manuelle Aktiv-Markierung von Spielen und Board-Anzahl für die Leitungsansicht.',
-                                          ),
-                                          value: widget
-                                              .tournament
-                                              .directorModeEnabled,
-                                          onChanged:
-                                              widget.tournament.leagueMatch !=
-                                                  null
-                                              ? null
-                                              : (
-                                                  enabled,
-                                                ) => _handleDirectorSettings(
-                                                  () => _saveDirectorMode(
-                                                    enabled: enabled,
-                                                    strategy: widget
-                                                        .tournament
-                                                        .directorSchedulingStrategy,
-                                                  ),
-                                                ),
-                                        ),
-                                        if (widget
-                                                .tournament
-                                                .directorModeEnabled ||
-                                            widget.tournament.leagueMatch !=
-                                                null)
+                                        if ((widget
+                                                    .tournament
+                                                    .directorModeEnabled ||
+                                                widget.tournament.leagueMatch !=
+                                                    null) &&
+                                            !isKratzerStage)
                                           Padding(
                                             padding: const EdgeInsets.only(
                                               top: 8,
@@ -9209,6 +9274,146 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               ),
                             ),
 
+                            if (isViewingActiveStage && isKratzerStage)
+                              Card(
+                                child: ExpansionTile(
+                                  key: const ValueKey('kratzer-management'),
+                                  leading: const Icon(Icons.favorite_outline),
+                                  title: const Text('Kratzer-Verwaltung'),
+                                  subtitle: const Text(
+                                    'Lebensstände und Anzeigeformat anpassen',
+                                  ),
+                                  childrenPadding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    16,
+                                  ),
+                                  children: [
+                                    DropdownButtonFormField<
+                                      KratzerLifeDisplayStyle
+                                    >(
+                                      key: ValueKey(
+                                        'kratzer-life-display-${kratzerStage!.kratzerLifeDisplayStyle.name}',
+                                      ),
+                                      initialValue:
+                                          kratzerStage.kratzerLifeDisplayStyle,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Lebensanzeige',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value:
+                                              KratzerLifeDisplayStyle.scratches,
+                                          child: Text('Kratzer'),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: KratzerLifeDisplayStyle.hearts,
+                                          child: Text('Herzen'),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: KratzerLifeDisplayStyle
+                                              .minimalist,
+                                          child: Text('Minimalistisch'),
+                                        ),
+                                      ],
+                                      onChanged: _savingKratzerHandicapSettings
+                                          ? null
+                                          : (style) {
+                                              if (style == null) return;
+                                              _saveKratzerHandicapSettings(
+                                                runStage: kratzerStage,
+                                                enabled: kratzerStage
+                                                    .kratzerHandicapsEnabled,
+                                                handicaps: kratzerStage
+                                                    .kratzerHandicaps,
+                                                assignments: kratzerStage
+                                                    .kratzerHandicapAssignments,
+                                                lifeDisplayStyle: style,
+                                                activityMessage:
+                                                    'Lebensanzeige auf ${switch (style) {
+                                                      KratzerLifeDisplayStyle.scratches => 'Kratzer',
+                                                      KratzerLifeDisplayStyle.hearts => 'Herzen',
+                                                      KratzerLifeDisplayStyle.minimalist => 'Minimalistisch',
+                                                    }} geändert',
+                                              );
+                                            },
+                                    ),
+                                    const SizedBox(height: 8),
+                                    for (final player in kratzerParticipants)
+                                      ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Tooltip(
+                                          message: player.name,
+                                          child: Text(
+                                            player.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          '${kratzerStage.scratchesFor(player)} Kratzer',
+                                        ),
+                                        trailing: Wrap(
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 4,
+                                          children: [
+                                            KratzerLifeIndicator(
+                                              lives: kratzerStage
+                                                  .livesRemainingFor(player),
+                                              maximumLives: kratzerStage
+                                                  .eliminationLossLimit,
+                                              style: kratzerStage
+                                                  .kratzerLifeDisplayStyle,
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Kratzer entfernen',
+                                              onPressed:
+                                                  _savingKratzerHandicapSettings ||
+                                                      kratzerStage.scratchesFor(
+                                                            player,
+                                                          ) <=
+                                                          0
+                                                  ? null
+                                                  : () =>
+                                                        _adjustKratzerScratches(
+                                                          kratzerStage,
+                                                          player,
+                                                          -1,
+                                                        ),
+                                              icon: const Icon(
+                                                Icons.remove_circle_outline,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Kratzer hinzufügen',
+                                              onPressed:
+                                                  _savingKratzerHandicapSettings ||
+                                                      kratzerStage
+                                                              .livesRemainingFor(
+                                                                player,
+                                                              ) <=
+                                                          0
+                                                  ? null
+                                                  : () =>
+                                                        _adjustKratzerScratches(
+                                                          kratzerStage,
+                                                          player,
+                                                          1,
+                                                        ),
+                                              icon: const Icon(
+                                                Icons.add_circle_outline,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+
                             if (isViewingActiveStage &&
                                 activeStage is KnockoutTournamentRunStage &&
                                 activeStage.isKratzer)
@@ -9235,53 +9440,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                   children: [
                                     SwitchListTile(
                                       key: const ValueKey(
-                                        'kratzer-bonus-life-180',
-                                      ),
-                                      contentPadding: EdgeInsets.zero,
-                                      title: const Text('Bonusleben für 180'),
-                                      value: activeStage.kratzerBonusLifeFor180,
-                                      onChanged: _savingKratzerHandicapSettings
-                                          ? null
-                                          : (
-                                              enabled,
-                                            ) => _saveKratzerHandicapSettings(
-                                              runStage: activeStage,
-                                              enabled: activeStage
-                                                  .kratzerHandicapsEnabled,
-                                              handicaps:
-                                                  activeStage.kratzerHandicaps,
-                                              assignments: activeStage
-                                                  .kratzerHandicapAssignments,
-                                              bonusLifeFor180: enabled,
-                                            ),
-                                    ),
-                                    SwitchListTile(
-                                      key: const ValueKey(
-                                        'kratzer-bonus-life-high-finish',
-                                      ),
-                                      contentPadding: EdgeInsets.zero,
-                                      title: const Text(
-                                        'Bonusleben für High finish',
-                                      ),
-                                      value: activeStage
-                                          .kratzerBonusLifeForHighFinish,
-                                      onChanged: _savingKratzerHandicapSettings
-                                          ? null
-                                          : (
-                                              enabled,
-                                            ) => _saveKratzerHandicapSettings(
-                                              runStage: activeStage,
-                                              enabled: activeStage
-                                                  .kratzerHandicapsEnabled,
-                                              handicaps:
-                                                  activeStage.kratzerHandicaps,
-                                              assignments: activeStage
-                                                  .kratzerHandicapAssignments,
-                                              bonusLifeForHighFinish: enabled,
-                                            ),
-                                    ),
-                                    SwitchListTile(
-                                      key: const ValueKey(
                                         'kratzer-handicaps-enabled',
                                       ),
                                       contentPadding: EdgeInsets.zero,
@@ -9303,6 +9461,30 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     ),
                                     if (activeStage
                                         .kratzerHandicapsEnabled) ...[
+                                      if (activeStage
+                                          .kratzerHandicaps
+                                          .isNotEmpty)
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: OutlinedButton.icon(
+                                            key: const ValueKey(
+                                              'kratzer-random-handicaps',
+                                            ),
+                                            onPressed:
+                                                _savingKratzerHandicapSettings
+                                                ? null
+                                                : () =>
+                                                      _assignRandomKratzerHandicaps(
+                                                        activeStage,
+                                                      ),
+                                            icon: const Icon(
+                                              Icons.casino_outlined,
+                                            ),
+                                            label: const Text(
+                                              'Jedem Teilnehmer ein neues zufälliges Handicap zuweisen',
+                                            ),
+                                          ),
+                                        ),
                                       Align(
                                         alignment: Alignment.centerLeft,
                                         child: Text(

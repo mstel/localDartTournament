@@ -116,160 +116,153 @@ class KratzerEngine {
     required int round,
     int? playersPerBoard,
     bool preferSameScratchCount = false,
+    bool avoidRepeatedEncounters = true,
     Iterable<GroupMatch> completedMatches = const [],
   }) {
     if (playersPerBoard != null &&
-        (playersPerBoard < 3 || playersPerBoard > 6)) {
+        (playersPerBoard < 2 || playersPerBoard > 6)) {
       throw ArgumentError.value(playersPerBoard, 'playersPerBoard');
     }
     if (players.length < 2 || availableBoards.isEmpty) return const [];
     final boardCount = availableBoards.length;
-    final groupCount = playersPerBoard == null
-        ? players.length < 3
-              ? 1
-              : (players.length ~/ 3).clamp(0, boardCount)
-        : (players.length ~/ playersPerBoard).clamp(1, boardCount);
-    if (groupCount == 0) return const [];
-
     final orderedPlayers = _rotate(players, round % players.length);
-    final matchPlayers = orderedPlayers;
     final groupSizes = <int>[];
-    final maxPlayersPerBoard = playersPerBoard ?? 6;
-    final playingPlayerCount = matchPlayers.length.clamp(
+    if (playersPerBoard == null) {
+      final participatingCount = players.length
+          .clamp(0, boardCount * 6)
+          .toInt();
+      final groupCount = (participatingCount ~/ 2).clamp(0, boardCount).toInt();
+      if (groupCount == 0) return const [];
+      final baseSize = participatingCount ~/ groupCount;
+      final largerGroupCount = participatingCount % groupCount;
+      for (var index = 0; index < groupCount; index++) {
+        groupSizes.add(baseSize + (index < largerGroupCount ? 1 : 0));
+      }
+    } else {
+      final fullGroups = players.length ~/ playersPerBoard;
+      final remainder = players.length % playersPerBoard;
+      final groupCount = (fullGroups + (remainder >= 2 ? 1 : 0))
+          .clamp(0, boardCount)
+          .toInt();
+      if (groupCount == 0) return const [];
+      for (var index = 0; index < groupCount; index++) {
+        groupSizes.add(index < fullGroups ? playersPerBoard : remainder);
+      }
+    }
+
+    final playingPlayerCount = groupSizes.fold<int>(
       0,
-      groupCount * maxPlayersPerBoard,
+      (sum, size) => sum + size,
     );
-    if (preferSameScratchCount) {
-      final scratches = scratchCounts(completedMatches);
-      for (final player in orderedPlayers) {
-        scratches.putIfAbsent(player, () => player.kratzerStartingScratches);
+    final matchPlayers = orderedPlayers.take(playingPlayerCount).toList();
+    final scratches = scratchCounts(completedMatches);
+    for (final player in orderedPlayers) {
+      scratches.putIfAbsent(player, () => player.kratzerStartingScratches);
+    }
+    final rotationOrder = {
+      for (var index = 0; index < orderedPlayers.length; index++)
+        orderedPlayers[index]: index,
+    };
+    final gamesPlayed = {for (final player in orderedPlayers) player: 0};
+    final pairCounts = <TournamentPlayer, Map<TournamentPlayer, int>>{};
+    for (final match in completedMatches) {
+      if (match.manualScratchAdjustment != 0) continue;
+      final participants = match.scratchEligiblePlayers
+          .where(gamesPlayed.containsKey)
+          .toList();
+      for (final player in participants) {
+        gamesPlayed.update(player, (count) => count + 1);
       }
-      final rotationOrder = {
-        for (var index = 0; index < orderedPlayers.length; index++)
-          orderedPlayers[index]: index,
-      };
-      final gamesPlayed = {for (final player in orderedPlayers) player: 0};
-      final pairCounts = <TournamentPlayer, Map<TournamentPlayer, int>>{};
-      for (final match in completedMatches) {
-        if (match.manualScratchAdjustment != 0) continue;
-        final participants = match.scratchEligiblePlayers
-            .where(gamesPlayed.containsKey)
-            .toList();
-        for (final player in participants) {
-          gamesPlayed.update(player, (count) => count + 1);
-        }
-        for (var left = 0; left < participants.length; left++) {
-          for (var right = left + 1; right < participants.length; right++) {
-            pairCounts
-                .putIfAbsent(participants[left], () => {})
-                .update(
-                  participants[right],
-                  (count) => count + 1,
-                  ifAbsent: () => 1,
-                );
-            pairCounts
-                .putIfAbsent(participants[right], () => {})
-                .update(
-                  participants[left],
-                  (count) => count + 1,
-                  ifAbsent: () => 1,
-                );
-          }
+      for (var left = 0; left < participants.length; left++) {
+        for (var right = left + 1; right < participants.length; right++) {
+          pairCounts
+              .putIfAbsent(participants[left], () => {})
+              .update(
+                participants[right],
+                (count) => count + 1,
+                ifAbsent: () => 1,
+              );
+          pairCounts
+              .putIfAbsent(participants[right], () => {})
+              .update(
+                participants[left],
+                (count) => count + 1,
+                ifAbsent: () => 1,
+              );
         }
       }
+    }
+
+    if (preferSameScratchCount || avoidRepeatedEncounters) {
       matchPlayers.sort((a, b) {
-        final scratchCompare = (scratches[a] ?? 0).compareTo(scratches[b] ?? 0);
-        if (scratchCompare != 0) return scratchCompare;
+        if (preferSameScratchCount) {
+          final scratchCompare = (scratches[a] ?? 0).compareTo(
+            scratches[b] ?? 0,
+          );
+          if (scratchCompare != 0) return scratchCompare;
+        }
         final gamesCompare = gamesPlayed[a]!.compareTo(gamesPlayed[b]!);
         return gamesCompare != 0
             ? gamesCompare
             : rotationOrder[a]!.compareTo(rotationOrder[b]!);
       });
-      final remaining = matchPlayers.take(playingPlayerCount).toList();
-      final targetGroupSizes = [
-        for (var index = 0; index < groupCount; index++)
-          playersPerBoard == null
-              ? remaining.length ~/ groupCount +
-                    (index < remaining.length % groupCount ? 1 : 0)
-              : (remaining.length - index * playersPerBoard).clamp(
-                  0,
-                  playersPerBoard,
-                ),
-      ];
+      final remaining = matchPlayers.toList();
       final arranged = <TournamentPlayer>[];
-      for (final size in targetGroupSizes) {
-        if (size == 0 || remaining.isEmpty) continue;
+      for (final size in groupSizes) {
+        if (remaining.isEmpty) break;
         final group = <TournamentPlayer>[remaining.removeAt(0)];
-        while (group.length < size) {
+        while (group.length < size && remaining.isNotEmpty) {
           var bestIndex = 0;
-          var bestScratchSpread = 1 << 30;
-          var bestScratchDistance = 1 << 30;
-          var bestRepeatCount = 1 << 30;
+          var bestSpread = 1 << 30;
+          var bestRepeats = 1 << 30;
+          var bestDistance = 1 << 30;
           for (var index = 0; index < remaining.length; index++) {
             final candidate = remaining[index];
             final levels = [
               ...group.map((member) => scratches[member] ?? 0),
               scratches[candidate] ?? 0,
             ];
-            final scratchSpread =
+            final spread =
                 levels.reduce((left, right) => left > right ? left : right) -
                 levels.reduce((left, right) => left < right ? left : right);
             final repeats = group.fold<int>(
               0,
               (total, member) => total + (pairCounts[member]?[candidate] ?? 0),
             );
-            final scratchDistance = group.fold<int>(
+            final distance = group.fold<int>(
               0,
               (total, member) =>
                   total +
                   ((scratches[member] ?? 0) - (scratches[candidate] ?? 0))
                       .abs(),
             );
-            if (scratchSpread < bestScratchSpread ||
-                (scratchSpread == bestScratchSpread &&
-                    (scratchDistance < bestScratchDistance ||
-                        (scratchDistance == bestScratchDistance &&
-                            repeats < bestRepeatCount)))) {
+            final isBetter = preferSameScratchCount
+                ? spread < bestSpread ||
+                      (spread == bestSpread &&
+                          ((avoidRepeatedEncounters && repeats < bestRepeats) ||
+                              ((!avoidRepeatedEncounters ||
+                                      repeats == bestRepeats) &&
+                                  distance < bestDistance)))
+                : (avoidRepeatedEncounters && repeats < bestRepeats) ||
+                      ((!avoidRepeatedEncounters || repeats == bestRepeats) &&
+                          distance < bestDistance);
+            if (isBetter) {
               bestIndex = index;
-              bestScratchSpread = scratchSpread;
-              bestScratchDistance = scratchDistance;
-              bestRepeatCount = repeats;
+              bestSpread = spread;
+              bestRepeats = repeats;
+              bestDistance = distance;
             }
           }
-          final candidate = remaining.removeAt(bestIndex);
-          group.add(candidate);
+          group.add(remaining.removeAt(bestIndex));
         }
         arranged.addAll(group);
       }
       matchPlayers
         ..clear()
         ..addAll(arranged);
-      groupSizes.addAll(targetGroupSizes.where((size) => size > 0));
-    } else {
-      final baseSize = playersPerBoard ?? playingPlayerCount ~/ groupCount;
-      final largerGroupCount = playersPerBoard == null
-          ? playingPlayerCount % groupCount
-          : 0;
-      for (var index = 0; index < groupCount; index++) {
-        groupSizes.add(
-          playersPerBoard == null
-              ? baseSize + (index < largerGroupCount ? 1 : 0)
-              : (playingPlayerCount - index * playersPerBoard).clamp(
-                  0,
-                  playersPerBoard,
-                ),
-        );
-      }
     }
-    if (matchPlayers.length < 3) {
-      final previousLength = matchPlayers.length;
-      matchPlayers.addAll(eliminatedFillers.take(3 - matchPlayers.length));
-      if (groupSizes.isNotEmpty) {
-        groupSizes[groupSizes.length - 1] +=
-            matchPlayers.length - previousLength;
-      }
-    }
-    if (matchPlayers.length < 3) return const [];
+
+    if (matchPlayers.length < 2) return const [];
     final groups = <KratzerRoundAssignment>[];
     var playerIndex = 0;
     for (var index = 0; index < groupSizes.length; index++) {
@@ -278,9 +271,7 @@ class KratzerEngine {
       groups.add(
         KratzerRoundAssignment(
           players: List.unmodifiable(groupPlayers),
-          scratchEligiblePlayers: List.unmodifiable(
-            groupPlayers.where((player) => players.contains(player)),
-          ),
+          scratchEligiblePlayers: List.unmodifiable(groupPlayers),
           boardNumber: availableBoards[index],
         ),
       );
@@ -369,6 +360,7 @@ class KratzerEngine {
     required Iterable<GroupMatch> completedMatches,
     int? playersPerBoard,
     bool preferSameScratchCount = false,
+    bool avoidRepeatedEncounters = true,
     bool playUntilElimination = false,
   }) {
     if (playUntilElimination && previousRound.isNotEmpty) {
@@ -400,7 +392,7 @@ class KratzerEngine {
       final availablePlayers = activePlayers
           .where((player) => !continuingPlayers.contains(player))
           .toList();
-      if (continuing.isNotEmpty && availablePlayers.length < 3) {
+      if (continuing.isNotEmpty && availablePlayers.length < 2) {
         return continuing;
       }
       return [
@@ -413,6 +405,7 @@ class KratzerEngine {
           playersPerBoard: playersPerBoard,
           preferSameScratchCount:
               preferSameScratchCount || playUntilElimination,
+          avoidRepeatedEncounters: avoidRepeatedEncounters,
           completedMatches: completedMatches,
         ),
       ];
@@ -425,6 +418,7 @@ class KratzerEngine {
       round: round,
       playersPerBoard: playersPerBoard,
       preferSameScratchCount: preferSameScratchCount,
+      avoidRepeatedEncounters: avoidRepeatedEncounters,
       completedMatches: completedMatches,
     );
   }

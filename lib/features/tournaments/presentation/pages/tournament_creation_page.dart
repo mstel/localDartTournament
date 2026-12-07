@@ -137,6 +137,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   String _kratzerBoardDistribution = 'balanced';
   bool _kratzerPreferSameScratchCount = false;
   bool _kratzerPlayUntilElimination = false;
+  bool _kratzerAvoidRepeatedEncounters = true;
   bool _kratzerBonusLifeFor180 = false;
   bool _kratzerBonusLifeForHighFinish = false;
   bool _kratzerHandicapsEnabled = false;
@@ -1948,6 +1949,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       kratzerPlayUntilElimination: _selectedStageType == 'kratzer'
           ? _kratzerPlayUntilElimination
           : false,
+      kratzerAvoidRepeatedEncounters: _selectedStageType == 'kratzer'
+          ? _kratzerAvoidRepeatedEncounters
+          : true,
       kratzerBonusLifeFor180: _selectedStageType == 'kratzer'
           ? _kratzerBonusLifeFor180
           : false,
@@ -2065,6 +2069,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _kratzerBoardDistribution = 'balanced';
     _kratzerPreferSameScratchCount = false;
     _kratzerPlayUntilElimination = false;
+    _kratzerAvoidRepeatedEncounters = true;
     _kratzerBonusLifeFor180 = false;
     _kratzerBonusLifeForHighFinish = false;
     _kratzerHandicapsEnabled = false;
@@ -2111,6 +2116,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           stage.kratzerPlayersPerBoard?.toString() ?? 'balanced';
       _kratzerPreferSameScratchCount = stage.kratzerPreferSameScratchCount;
       _kratzerPlayUntilElimination = stage.kratzerPlayUntilElimination;
+      _kratzerAvoidRepeatedEncounters = stage.kratzerAvoidRepeatedEncounters;
       _kratzerBonusLifeFor180 = stage.kratzerBonusLifeFor180;
       _kratzerBonusLifeForHighFinish = stage.kratzerBonusLifeForHighFinish;
       _kratzerHandicapsEnabled = stage.kratzerHandicapsEnabled;
@@ -2812,6 +2818,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             kratzerPlayersPerBoard: stage.kratzerPlayersPerBoard,
             kratzerPreferSameScratchCount: stage.kratzerPreferSameScratchCount,
             kratzerPlayUntilElimination: stage.kratzerPlayUntilElimination,
+            kratzerAvoidRepeatedEncounters:
+                stage.kratzerAvoidRepeatedEncounters,
+            kratzerLifeDisplayStyle: stage.kratzerLifeDisplayStyle,
             kratzerBonusLifeFor180: stage.kratzerBonusLifeFor180,
             kratzerBonusLifeForHighFinish: stage.kratzerBonusLifeForHighFinish,
             kratzerHandicapsEnabled: stage.kratzerHandicapsEnabled,
@@ -3741,15 +3750,15 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     decoration: const InputDecoration(
                       labelText: 'Teilnehmer pro Board',
                       helperText:
-                          'Gleichmäßig verteilt sich z. B. 15 Teilnehmer auf 4 Boards als 4, 4, 4 und 3.',
+                          'Automatisch verteilt die freien Teilnehmer gleichmäßig auf verfügbare Boards.',
                       border: OutlineInputBorder(),
                     ),
                     items: [
                       const DropdownMenuItem(
                         value: 'balanced',
-                        child: Text('Gleichmäßig auf verfügbare Boards'),
+                        child: Text('Automatisch'),
                       ),
-                      for (final count in [3, 4, 5, 6])
+                      for (final count in [2, 3, 4, 5, 6])
                         DropdownMenuItem(
                           value: '$count',
                           child: Text('$count Teilnehmer'),
@@ -3790,37 +3799,23 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       _kratzerPlayUntilElimination = value;
                     }),
                   ),
+                  SwitchListTile(
+                    key: const ValueKey('kratzer-avoid-repeated-encounters'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Doppelte Begegnungen vermeiden, wenn möglich',
+                    ),
+                    value: _kratzerAvoidRepeatedEncounters,
+                    onChanged: (value) => setState(() {
+                      _markDirty();
+                      _kratzerAvoidRepeatedEncounters = value;
+                    }),
+                  ),
                   ExpansionTile(
                     key: const ValueKey('kratzer-special-rules'),
                     tilePadding: EdgeInsets.zero,
                     title: const Text('Sonderregeln'),
                     children: [
-                      SwitchListTile(
-                        key: const ValueKey('kratzer-bonus-life-180'),
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Bonusleben bei 180'),
-                        subtitle: const Text(
-                          'Die Turnierleitung kann im Ergebnisdialog für eine 180 ein zusätzliches Leben vergeben.',
-                        ),
-                        value: _kratzerBonusLifeFor180,
-                        onChanged: (value) => setState(() {
-                          _markDirty();
-                          _kratzerBonusLifeFor180 = value;
-                        }),
-                      ),
-                      SwitchListTile(
-                        key: const ValueKey('kratzer-bonus-life-high-finish'),
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Bonusleben bei High Finish'),
-                        subtitle: const Text(
-                          'Die Turnierleitung kann im Ergebnisdialog für ein High Finish ein zusätzliches Leben vergeben.',
-                        ),
-                        value: _kratzerBonusLifeForHighFinish,
-                        onChanged: (value) => setState(() {
-                          _markDirty();
-                          _kratzerBonusLifeForHighFinish = value;
-                        }),
-                      ),
                       SwitchListTile(
                         key: const ValueKey('kratzer-handicaps-enabled'),
                         contentPadding: EdgeInsets.zero,

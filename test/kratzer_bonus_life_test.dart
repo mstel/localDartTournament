@@ -5,7 +5,7 @@ import 'package:dart_tournament_manager/features/tournaments/presentation/models
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/result_entry.dart';
 
 void main() {
-  testWidgets('Kratzer result dialog records bonus life recipients', (
+  testWidgets('Kratzer result dialog previews life changes and can reset', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -35,10 +35,9 @@ void main() {
                   context: context,
                   builder: (_) => KratzerResultDialog(
                     match: match,
-                    enabledBonusTypes: const [
-                      KratzerBonusLifeType.score180,
-                      KratzerBonusLifeType.highFinish,
-                    ],
+                    currentLives: {players[0]: 0, players[1]: 1, players[2]: 3},
+                    maximumLives: 3,
+                    displayStyle: KratzerLifeDisplayStyle.hearts,
                   ),
                 );
               },
@@ -50,39 +49,22 @@ void main() {
     );
     await tester.tap(find.text('Ergebnis öffnen'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('kratzer-result-change-Teilnehmer 3')),
-      '1',
+    final eliminatedPlayerButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 1')),
     );
-    await tester.ensureVisible(find.text('Bonusleben hinzufügen'));
-    await tester.tap(find.text('Bonusleben hinzufügen'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('kratzer-bonus-type-0-score180')),
-    );
+    expect(eliminatedPlayerButton.onPressed, isNull);
     await tester.tap(
-      find.byKey(const ValueKey('kratzer-bonus-type-0-score180')),
+      find.byKey(const ValueKey('kratzer-result-add-Teilnehmer 2')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('High Finish').last);
+    expect(find.text('Game over'), findsNWidgets(2));
+    await tester.tap(find.text('Zurücksetzen'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('kratzer-bonus-player-0-Teilnehmer 1')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Teilnehmer 2').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Game over'), findsOneWidget);
     await tester.tap(find.text('Kratzer speichern'));
     await tester.pumpAndSettle();
 
-    expect(result?.scratchedPlayer, players[2]);
-    expect(result?.kratzerBonusLives, hasLength(1));
-    expect(result?.kratzerBonusLives.single.player, players[1]);
-    expect(
-      result?.kratzerBonusLives.single.type,
-      KratzerBonusLifeType.highFinish,
-    );
+    expect(result?.kratzerLifeChanges, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

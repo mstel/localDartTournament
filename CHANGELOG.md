@@ -1,3 +1,17 @@
+# 4.4.2+162
+
+- **Kratzer-Modus**: Neue Begegnungen unterstützen 2–6 Teilnehmende pro Board,
+  automatische gleichmäßige Verteilung und optional bevorzugte gleiche
+  Lebensstände sowie das Vermeiden wiederholter Begegnungen.
+- **Kratzer-Verwaltung**: Lebensstände lassen sich im laufenden Turnier ändern;
+  ausgeschiedene Teilnehmende können nicht erneut zugewiesen werden. Handicaps
+  können auf Knopfdruck zufällig neu verteilt werden.
+- **Leben und Ergebnisse**: Anzeige wahlweise als Kratzer, Herzen oder
+  minimalistisch; die Ergebniseingabe zeigt eine Vorschau, erlaubt mehrere
+  Lebensänderungen und bestätigt das Zurückgeben von Leben.
+- **Leitung und Zweitmonitor**: Lebensstand-Übersicht, erweiterter Live-Ticker
+  und konsistente Aktivitätsmeldungen für Kratzer-Verwaltung und Begegnungen.
+
 # 4.4.1+161
 
 - **Kratzer**: Automatische Rundenplanung für 12–16 Teilnehmende,

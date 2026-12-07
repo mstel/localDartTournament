@@ -529,7 +529,10 @@ void main() {
         expect(find.textContaining('1/15 gesamt'), findsOneWidget);
         expect(find.textContaining('Uhrzeit:'), findsNothing);
         expect(find.text('Spielplan'), findsOneWidget);
-        expect(find.text('Letzte Ergebnisse'), findsOneWidget);
+        expect(
+          find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+          findsOneWidget,
+        );
         expect(find.text('Fortschritt nach Phasen'), findsNothing);
         expect(find.text('180er'), findsOneWidget);
         expect(find.text('3:1'), findsOneWidget);
@@ -1578,6 +1581,9 @@ void main() {
 
     expect(find.text('Mannschaftsvergleich'), findsNothing);
     expect(find.text('Uhr & Zeiteinstellungen'), findsNothing);
-    expect(find.text('Letzte Ergebnisse'), findsNothing);
+    expect(
+      find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+      findsNothing,
+    );
   });
 }

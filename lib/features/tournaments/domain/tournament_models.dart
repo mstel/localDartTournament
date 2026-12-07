@@ -103,9 +103,17 @@ List<int> _intListFromJson(Object? value) {
 }
 
 int? _kratzerPlayersPerBoardFromJson(Object? value) {
-  if (value is int && value >= 3 && value <= 6) return value;
+  if (value is int && value >= 2 && value <= 6) return value;
   return null;
 }
+
+enum KratzerLifeDisplayStyle { minimalist, scratches, hearts }
+
+KratzerLifeDisplayStyle _kratzerLifeDisplayStyleFromJson(Object? value) =>
+    KratzerLifeDisplayStyle.values.firstWhere(
+      (style) => style.name == value,
+      orElse: () => KratzerLifeDisplayStyle.minimalist,
+    );
 
 bool _boolFromJson(Object? value) => value is bool && value;
 
@@ -298,6 +306,11 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
       kratzerPlayUntilElimination: _boolFromJson(
         json['kratzerPlayUntilElimination'],
       ),
+      kratzerAvoidRepeatedEncounters:
+          json['kratzerAvoidRepeatedEncounters'] as bool? ?? true,
+      kratzerLifeDisplayStyle: _kratzerLifeDisplayStyleFromJson(
+        json['kratzerLifeDisplayStyle'],
+      ),
       kratzerBonusLifeFor180: _boolFromJson(json['kratzerBonusLifeFor180']),
       kratzerBonusLifeForHighFinish: _boolFromJson(
         json['kratzerBonusLifeForHighFinish'],
@@ -476,6 +489,8 @@ class TournamentStage {
     this.kratzerPlayersPerBoard,
     this.kratzerPreferSameScratchCount = false,
     this.kratzerPlayUntilElimination = false,
+    this.kratzerAvoidRepeatedEncounters = true,
+    this.kratzerLifeDisplayStyle = KratzerLifeDisplayStyle.minimalist,
     this.kratzerBonusLifeFor180 = false,
     this.kratzerBonusLifeForHighFinish = false,
     this.kratzerHandicapsEnabled = false,
@@ -558,6 +573,11 @@ class TournamentStage {
       ),
       kratzerPlayUntilElimination: _boolFromJson(
         json['kratzerPlayUntilElimination'],
+      ),
+      kratzerAvoidRepeatedEncounters:
+          json['kratzerAvoidRepeatedEncounters'] as bool? ?? true,
+      kratzerLifeDisplayStyle: _kratzerLifeDisplayStyleFromJson(
+        json['kratzerLifeDisplayStyle'],
       ),
       kratzerBonusLifeFor180: _boolFromJson(json['kratzerBonusLifeFor180']),
       kratzerBonusLifeForHighFinish: _boolFromJson(
@@ -644,6 +664,8 @@ class TournamentStage {
   final int? kratzerPlayersPerBoard;
   final bool kratzerPreferSameScratchCount;
   final bool kratzerPlayUntilElimination;
+  final bool kratzerAvoidRepeatedEncounters;
+  final KratzerLifeDisplayStyle kratzerLifeDisplayStyle;
   final bool kratzerBonusLifeFor180;
   final bool kratzerBonusLifeForHighFinish;
   final bool kratzerHandicapsEnabled;
@@ -713,6 +735,8 @@ class TournamentStage {
         'kratzerPlayersPerBoard': kratzerPlayersPerBoard,
       'kratzerPreferSameScratchCount': kratzerPreferSameScratchCount,
       'kratzerPlayUntilElimination': kratzerPlayUntilElimination,
+      'kratzerAvoidRepeatedEncounters': kratzerAvoidRepeatedEncounters,
+      'kratzerLifeDisplayStyle': kratzerLifeDisplayStyle.name,
       'kratzerBonusLifeFor180': kratzerBonusLifeFor180,
       'kratzerBonusLifeForHighFinish': kratzerBonusLifeForHighFinish,
       if (kratzerHandicapsEnabled || kratzerHandicaps.isNotEmpty)
@@ -789,20 +813,28 @@ class TournamentStage {
     int? kratzerPlayersPerBoard,
     bool? kratzerPreferSameScratchCount,
     bool? kratzerPlayUntilElimination,
+    bool? kratzerAvoidRepeatedEncounters,
+    KratzerLifeDisplayStyle? kratzerLifeDisplayStyle,
     bool? kratzerHandicapsEnabled,
     List<String>? kratzerHandicaps,
     Map<int, String>? kratzerHandicapAssignments,
+    bool resetKratzerPlayersPerBoard = false,
   }) => TournamentStage(
     name: name,
     type: type,
     finalEndsTournament: finalEndsTournament,
     knockoutLives: knockoutLives,
-    kratzerPlayersPerBoard:
-        kratzerPlayersPerBoard ?? this.kratzerPlayersPerBoard,
+    kratzerPlayersPerBoard: resetKratzerPlayersPerBoard
+        ? null
+        : kratzerPlayersPerBoard ?? this.kratzerPlayersPerBoard,
     kratzerPreferSameScratchCount:
         kratzerPreferSameScratchCount ?? this.kratzerPreferSameScratchCount,
     kratzerPlayUntilElimination:
         kratzerPlayUntilElimination ?? this.kratzerPlayUntilElimination,
+    kratzerAvoidRepeatedEncounters:
+        kratzerAvoidRepeatedEncounters ?? this.kratzerAvoidRepeatedEncounters,
+    kratzerLifeDisplayStyle:
+        kratzerLifeDisplayStyle ?? this.kratzerLifeDisplayStyle,
     kratzerBonusLifeFor180:
         kratzerBonusLifeFor180 ?? this.kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish:
@@ -877,6 +909,8 @@ class TournamentStage {
     kratzerPlayersPerBoard: kratzerPlayersPerBoard,
     kratzerPreferSameScratchCount: kratzerPreferSameScratchCount,
     kratzerPlayUntilElimination: kratzerPlayUntilElimination,
+    kratzerAvoidRepeatedEncounters: kratzerAvoidRepeatedEncounters,
+    kratzerLifeDisplayStyle: kratzerLifeDisplayStyle,
     kratzerBonusLifeFor180: kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish: kratzerBonusLifeForHighFinish,
     kratzerHandicapsEnabled: kratzerHandicapsEnabled,
@@ -957,6 +991,8 @@ class TournamentStage {
     kratzerPlayersPerBoard: kratzerPlayersPerBoard,
     kratzerPreferSameScratchCount: kratzerPreferSameScratchCount,
     kratzerPlayUntilElimination: kratzerPlayUntilElimination,
+    kratzerAvoidRepeatedEncounters: kratzerAvoidRepeatedEncounters,
+    kratzerLifeDisplayStyle: kratzerLifeDisplayStyle,
     kratzerBonusLifeFor180: kratzerBonusLifeFor180,
     kratzerBonusLifeForHighFinish: kratzerBonusLifeForHighFinish,
     kratzerHandicapsEnabled: kratzerHandicapsEnabled,
@@ -1558,6 +1594,8 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
     this.kratzerPlayersPerBoard,
     this.kratzerPreferSameScratchCount = false,
     this.kratzerPlayUntilElimination = false,
+    this.kratzerAvoidRepeatedEncounters = true,
+    this.kratzerLifeDisplayStyle = KratzerLifeDisplayStyle.minimalist,
     this.kratzerBonusLifeFor180 = false,
     this.kratzerBonusLifeForHighFinish = false,
     this.kratzerHandicapsEnabled = false,
@@ -1575,6 +1613,8 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
   final int? kratzerPlayersPerBoard;
   final bool kratzerPreferSameScratchCount;
   final bool kratzerPlayUntilElimination;
+  final bool kratzerAvoidRepeatedEncounters;
+  final KratzerLifeDisplayStyle kratzerLifeDisplayStyle;
   final bool kratzerBonusLifeFor180;
   final bool kratzerBonusLifeForHighFinish;
   final bool kratzerHandicapsEnabled;
@@ -1640,6 +1680,8 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
       if (isKratzer) ...{
         'kratzerPreferSameScratchCount': kratzerPreferSameScratchCount,
         'kratzerPlayUntilElimination': kratzerPlayUntilElimination,
+        'kratzerAvoidRepeatedEncounters': kratzerAvoidRepeatedEncounters,
+        'kratzerLifeDisplayStyle': kratzerLifeDisplayStyle.name,
         'kratzerBonusLifeFor180': kratzerBonusLifeFor180,
         'kratzerBonusLifeForHighFinish': kratzerBonusLifeForHighFinish,
         if (kratzerHandicapsEnabled || kratzerHandicaps.isNotEmpty)

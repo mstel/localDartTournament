@@ -460,22 +460,18 @@ void main() {
       expect(persistedStage.kratzerHandicapsEnabled, isTrue);
       expect(persistedStage.kratzerHandicapAssignments, {0: 'Linke Hand'});
 
-      final bonusLife180 = find.byKey(const ValueKey('kratzer-bonus-life-180'));
-      final bonusHighFinish = find.byKey(
-        const ValueKey('kratzer-bonus-life-high-finish'),
+      expect(
+        find.byKey(const ValueKey('kratzer-bonus-life-180')),
+        findsNothing,
       );
-      await tester.ensureVisible(bonusLife180);
-      await tester.pumpAndSettle();
-      await tester.tap(bonusLife180);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(bonusHighFinish);
-      await tester.pumpAndSettle();
-      await tester.tap(bonusHighFinish);
-      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('kratzer-bonus-life-high-finish')),
+        findsNothing,
+      );
       final bonusUpdated =
           tournament.runStages.single as KnockoutTournamentRunStage;
-      expect(bonusUpdated.kratzerBonusLifeFor180, isTrue);
-      expect(bonusUpdated.kratzerBonusLifeForHighFinish, isTrue);
+      expect(bonusUpdated.kratzerBonusLifeFor180, isFalse);
+      expect(bonusUpdated.kratzerBonusLifeForHighFinish, isFalse);
 
       await tester.tap(find.byTooltip('Handicap entfernen'));
       await tester.pumpAndSettle();
@@ -496,8 +492,8 @@ void main() {
       final persistedAfterDeleteStage =
           persistedAfterDelete.runStages.single as KnockoutTournamentRunStage;
       expect(persistedAfterDeleteStage.kratzerHandicaps, isEmpty);
-      expect(persistedAfterDeleteStage.kratzerBonusLifeFor180, isTrue);
-      expect(persistedAfterDeleteStage.kratzerBonusLifeForHighFinish, isTrue);
+      expect(persistedAfterDeleteStage.kratzerBonusLifeFor180, isFalse);
+      expect(persistedAfterDeleteStage.kratzerBonusLifeForHighFinish, isFalse);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

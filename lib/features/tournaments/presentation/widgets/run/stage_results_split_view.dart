@@ -8,11 +8,13 @@ import '../../../application/tournament_flow_priority.dart';
 import '../../../domain/tournament_flow_priority_settings.dart';
 import '../../../domain/knockout_round_names.dart';
 import '../../../domain/tournament_models.dart';
+import '../../../domain/tournament_activity_entry.dart';
 import '../../../application/result_entry_performance_trace.dart';
 import 'best_of_comparison_table.dart';
 import 'brackets/knockout_seeding_mode_label.dart';
 import 'knockout_run_section.dart';
 import 'result_entry.dart';
+import 'kratzer_life_indicator.dart';
 import 'recent_match_result_card.dart';
 import 'standings_table.dart';
 import '../../../../league/presentation/league_overview.dart';
@@ -492,20 +494,41 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
   ) {
     final tournament = widget.tournament;
     if (tournament == null) return const SizedBox.shrink();
-    final recent = <GroupMatch>[];
+    final events =
+        <
+          ({
+            DateTime timestamp,
+            GroupMatch? match,
+            TournamentActivityEntry? activity,
+          })
+        >[];
     for (final match in matches) {
       if (!match.hasResult) continue;
-      var insertion = recent.indexWhere((existing) {
-        final existingTime = existing.finishedAt ?? existing.startedAt;
-        final matchTime = match.finishedAt ?? match.startedAt;
-        if (matchTime == null) return existingTime != null;
-        if (existingTime == null) return false;
-        return matchTime.isAfter(existingTime);
-      });
-      if (insertion < 0) insertion = recent.length;
-      recent.insert(insertion, match);
-      if (recent.length > 8) recent.removeLast();
+      events.add((
+        timestamp: match.finishedAt ?? match.startedAt ?? tournament.createdAt,
+        match: match,
+        activity: null,
+      ));
     }
+    const activityTypes = {
+      'result_annulled',
+      'result_adjusted',
+      'best_performance_added',
+      'tie_break_scheduled',
+      'kratzer_scratch_adjusted',
+      'kratzer_settings_changed',
+      'kratzer_encounters_created',
+    };
+    for (final activity in tournament.activityLog) {
+      if (activityTypes.contains(activity.type)) {
+        events.add((
+          timestamp: activity.timestamp,
+          match: null,
+          activity: activity,
+        ));
+      }
+    }
+    events.sort((left, right) => right.timestamp.compareTo(left.timestamp));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -513,13 +536,14 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           children: [
             Expanded(
               child: Text(
-                'Letzte Ergebnisse',
+                'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
                 style: Theme.of(
                   context,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
-            if (widget.onUndoLastMatch != null && recent.isNotEmpty)
+            if (widget.onUndoLastMatch != null &&
+                events.any((event) => event.match != null))
               TextButton.icon(
                 key: const ValueKey('recent-results-undo-last-match'),
                 onPressed: widget.onUndoLastMatch,
@@ -529,19 +553,31 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           ],
         ),
         const SizedBox(height: 8),
-        if (recent.isEmpty)
+        if (events.isEmpty)
           const Text('Noch keine beendeten Partien vorhanden.')
         else
-          for (final match in recent.take(8))
-            RecentMatchResultLogEntry(
-              tournament: tournament,
-              match: match,
-              eloChanges: const [],
-              showBoardNumber: tournament.directorModeEnabled,
-              onTap: widget.onOpenMatch == null
-                  ? null
-                  : () => widget.onOpenMatch!(match),
-            ),
+          for (final event in events.take(8))
+            if (event.activity case final activity?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.info_outline),
+                title: Text(activity.message),
+                subtitle: Text(
+                  '${activity.timestamp.hour.toString().padLeft(2, '0')}:'
+                  '${activity.timestamp.minute.toString().padLeft(2, '0')}',
+                ),
+              )
+            else if (event.match case final match?)
+              RecentMatchResultLogEntry(
+                tournament: tournament,
+                match: match,
+                eloChanges: const [],
+                showBoardNumber: tournament.directorModeEnabled,
+                onTap: widget.onOpenMatch == null
+                    ? null
+                    : () => widget.onOpenMatch!(match),
+              ),
       ],
     );
   }
@@ -1100,7 +1136,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Lebenstand',
+              'Lebensstand',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -1108,17 +1144,20 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
             for (final player in stage.participants)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(player.name),
-                subtitle: Text(
-                  '${stage.scratchesFor(player)} Kratzer · '
-                  '${stage.bonusLivesFor(player)} Bonusleben',
+                title: Tooltip(
+                  message: player.name,
+                  child: Text(
+                    player.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                leading: Icon(
-                  stage.livesRemainingFor(player) == 0
-                      ? Icons.person_off_outlined
-                      : Icons.favorite_outline,
+                subtitle: Text('${stage.scratchesFor(player)} Kratzer'),
+                trailing: KratzerLifeIndicator(
+                  lives: stage.livesRemainingFor(player),
+                  maximumLives: stage.eliminationLossLimit,
+                  style: stage.kratzerLifeDisplayStyle,
                 ),
-                trailing: Text('${stage.livesRemainingFor(player)}'),
               ),
           ],
         ),

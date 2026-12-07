@@ -998,7 +998,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Aktuelles'), findsOneWidget);
+    expect(
+      find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+      findsOneWidget,
+    );
     expect(
       find.text('Heimmannschaft: 2 von 2 Auswechselungen verfügbar'),
       findsOneWidget,
@@ -1080,7 +1083,9 @@ void main() {
     expect(find.text('Nächste Begegnungen'), findsOneWidget);
     expect(find.textContaining('Empfohlene Partien'), findsWidgets);
     final nextHeading = find.text('Nächste Begegnungen');
-    final recentHeading = find.text('Zuletzt beendete Matches');
+    final recentHeading = find.text(
+      'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
+    );
     expect(recentHeading, findsOneWidget);
     expect(
       tester.getRect(recentHeading).top,
@@ -2055,7 +2060,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Zuletzt beendete Matches'), findsOneWidget);
+      expect(
+        find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+        findsOneWidget,
+      );
       expect(find.text('171+'), findsOneWidget);
       expect(find.byTooltip('Schließen'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -2501,7 +2509,10 @@ void main() {
 
       await tester.tap(find.text('Zur Übersichtsansicht zurückkehren'));
       await tester.pump();
-      expect(find.text('Zuletzt beendete Matches'), findsOneWidget);
+      expect(
+        find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -4142,7 +4153,9 @@ void main() {
     );
     expect(recent.top, greaterThan(boards.top));
     expect(recent.top - boards.bottom, lessThan(60));
-    final heading = find.text('Zuletzt beendete Matches');
+    final heading = find.text(
+      'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
+    );
     expect(heading, findsOneWidget);
     expect(tester.getRect(heading).top - recent.top, lessThan(60));
     expect(tester.takeException(), isNull);

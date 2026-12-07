@@ -19,6 +19,7 @@ import 'tournament_second_screen_view.dart';
 import 'recommended_matches_table.dart';
 import 'global_waitlist_panel.dart';
 import 'recent_match_result_card.dart';
+import 'kratzer_life_indicator.dart';
 import '../../../../league/domain/league_match.dart';
 import '../../../../league/presentation/league_overview.dart';
 
@@ -58,7 +59,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.onResetCurrentStage,
     this.canResetCurrentStage = false,
     // Callback plumbing for the parent session's undo feature. No undo UI is
-    // rendered here; the "Letzte Ergebnisse" area is owned by that session.
+    // rendered here; the live ticker is owned by that session.
     this.onUndoLastMatch,
     this.canUndoLastMatch = false,
     this.simulationControls,
@@ -1652,30 +1653,6 @@ class _TournamentDirectorDashboardState
           minHeight: 8,
         ),
       ),
-      if (stage is KnockoutTournamentRunStage && stage.isKratzer) ...[
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final player in stage.participants)
-              Builder(
-                builder: (context) {
-                  final lives = stage.livesRemainingFor(player);
-                  return Chip(
-                    avatar: Icon(
-                      lives == 0
-                          ? Icons.person_off_outlined
-                          : Icons.favorite_outline,
-                      size: 18,
-                    ),
-                    label: Text('${player.shortDisplayName} · $lives Leben'),
-                  );
-                },
-              ),
-          ],
-        ),
-      ],
       const SizedBox(height: 8),
       Wrap(
         spacing: 20,
@@ -1720,6 +1697,39 @@ class _TournamentDirectorDashboardState
         stageActions,
       ],
     ]);
+    final kratzerLivesPanel =
+        stage is KnockoutTournamentRunStage && stage.isKratzer
+        ? _box([
+            ExpansionTile(
+              key: const ValueKey('director-kratzer-life-stand'),
+              initiallyExpanded: false,
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                'Lebensstand',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              children: [
+                for (final player in stage.participants)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Tooltip(
+                      message: player.name,
+                      child: Text(
+                        player.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    trailing: KratzerLifeIndicator(
+                      lives: stage.livesRemainingFor(player),
+                      maximumLives: stage.eliminationLossLimit,
+                      style: stage.kratzerLifeDisplayStyle,
+                    ),
+                  ),
+              ],
+            ),
+          ])
+        : null;
     final clock = _box([
       TournamentTimingPanel(
         tournament: t,
@@ -1871,6 +1881,10 @@ class _TournamentDirectorDashboardState
         if (widget.directorModeEnabled) ...[
           boardOverview,
           const SizedBox(height: 12),
+          if (kratzerLivesPanel != null) ...[
+            kratzerLivesPanel,
+            const SizedBox(height: 12),
+          ],
           if (state.usesGlobalWaitlist) ...[
             _box([
               GlobalWaitlistPanel(
@@ -1958,13 +1972,48 @@ class _TournamentDirectorDashboardState
         const SizedBox(height: 12),
         if (!(widget.directorModeEnabled && isCustomLeague))
           _matchQueue(
-            'Letzte Ergebnisse',
+            'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
             latestResults,
             emptyMessage: 'Noch keine Ergebnisse in dieser Phase.',
             showResult: true,
             maxColumns: 4,
             onUndoLastMatch: widget.onUndoLastMatch,
           ),
+        if (stage is KnockoutTournamentRunStage &&
+            stage.isKratzer &&
+            widget.tournament.activityLog.any(
+              (entry) => {
+                'kratzer_scratch_adjusted',
+                'kratzer_settings_changed',
+                'kratzer_encounters_created',
+              }.contains(entry.type),
+            ))
+          _box([
+            Text(
+              'Änderungen & Neuigkeiten',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            for (final entry
+                in widget.tournament.activityLog.reversed
+                    .where(
+                      (entry) => {
+                        'kratzer_scratch_adjusted',
+                        'kratzer_settings_changed',
+                        'kratzer_encounters_created',
+                      }.contains(entry.type),
+                    )
+                    .take(8))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.info_outline),
+                title: Text(entry.message),
+                subtitle: Text(
+                  '${entry.timestamp.hour.toString().padLeft(2, '0')}:'
+                  '${entry.timestamp.minute.toString().padLeft(2, '0')}',
+                ),
+              ),
+          ]),
       ],
     );
   }

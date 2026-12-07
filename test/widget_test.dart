@@ -1897,7 +1897,10 @@ void main() {
 
     expect(find.text('Neues Turnier (Normales Turnier)'), findsOneWidget);
     expect(find.text('Spielplan'), findsOneWidget);
-    expect(find.text('Letzte Ergebnisse'), findsOneWidget);
+    expect(
+      find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+      findsOneWidget,
+    );
     expect(find.text('Runde 1'), findsNothing);
 
     await selectTournamentStage(tester, '2. KO-Phase 1');

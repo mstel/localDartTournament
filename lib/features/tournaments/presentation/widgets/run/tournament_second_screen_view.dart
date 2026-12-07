@@ -38,6 +38,7 @@ import '../../../application/order_of_play/order_of_play_controller.dart';
 import '../../../domain/engines/group_advancement_forecast_engine.dart';
 import '../../../modes/kratzer/kratzer_engine.dart';
 import 'standings_table.dart';
+import 'kratzer_life_indicator.dart';
 import 'recommended_matches_table.dart';
 import 'global_waitlist_panel.dart';
 import 'player_insight_badges.dart';
@@ -57,7 +58,7 @@ import '../../../../league/presentation/league_overview.dart';
 const Map<String, String> _monitorWidgetTitles = {
   'combined': 'Tabellen/Siegprognose mit Umschalter',
   'knockoutBracket': 'KO-Turnierbaum',
-  'recent': 'Zuletzt beendete Matches',
+  'recent': 'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
   'boards': 'Nächste Begegnungen',
   'stageProgress': 'Fortschritt nach Phasen',
   'hints': 'Hinweise & Empfehlungen',
@@ -3263,9 +3264,10 @@ class _TournamentSecondScreenViewState
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(player.name, style: TextStyle(color: colors.text)),
-            trailing: Text(
-              '${stage.livesRemainingFor(player)} Leben',
-              style: TextStyle(color: colors.text, fontWeight: FontWeight.bold),
+            trailing: KratzerLifeIndicator(
+              lives: stage.livesRemainingFor(player),
+              maximumLives: stage.eliminationLossLimit,
+              style: stage.kratzerLifeDisplayStyle,
             ),
             leading: Icon(
               stage.livesRemainingFor(player) == 0
@@ -4610,6 +4612,9 @@ class _TournamentSecondScreenViewState
                     rebuiltStage.kratzerPreferSameScratchCount,
                 kratzerPlayUntilElimination:
                     rebuiltStage.kratzerPlayUntilElimination,
+                kratzerAvoidRepeatedEncounters:
+                    rebuiltStage.kratzerAvoidRepeatedEncounters,
+                kratzerLifeDisplayStyle: rebuiltStage.kratzerLifeDisplayStyle,
                 kratzerBonusLifeFor180: rebuiltStage.kratzerBonusLifeFor180,
                 kratzerBonusLifeForHighFinish:
                     rebuiltStage.kratzerBonusLifeForHighFinish,
@@ -6891,6 +6896,9 @@ class _TournamentSecondScreenViewState
       'result_adjusted',
       'best_performance_added',
       'tie_break_scheduled',
+      'kratzer_scratch_adjusted',
+      'kratzer_settings_changed',
+      'kratzer_encounters_created',
     };
     final recentActivity = t.activityLog
         .where(
@@ -6925,9 +6933,7 @@ class _TournamentSecondScreenViewState
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                t.leagueMatch == null
-                    ? 'Zuletzt beendete Matches'
-                    : 'Aktuelles',
+                'Live Ticker - Zuletzt beendete Matches & Neuigkeiten',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,

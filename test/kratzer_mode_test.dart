@@ -128,7 +128,7 @@ void main() {
       expect(report.finalPlayers, hasLength(1));
       for (final record in report.stageReports.single.matchRecords) {
         expect(record.match.isKratzer, isTrue);
-        expect(record.match.players.length, inInclusiveRange(3, 6));
+        expect(record.match.players.length, inInclusiveRange(2, 6));
         expect(record.match.winner, isNull);
         expect(record.match.loser, record.match.scratchedPlayer);
       }
