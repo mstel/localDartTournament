@@ -5,11 +5,15 @@ import 'package:dart_tournament_manager/features/settings/data/app_presentation_
 import 'package:dart_tournament_manager/features/settings/data/defaults_transfer_service.dart';
 import 'package:dart_tournament_manager/features/settings/data/director_mode_defaults.dart';
 import 'package:dart_tournament_manager/features/settings/data/general_defaults_storage.dart';
+import 'package:dart_tournament_manager/features/settings/data/kratzer_defaults_storage.dart';
+import 'package:dart_tournament_manager/features/settings/data/second_screen_layout_defaults_storage.dart';
 import 'package:dart_tournament_manager/features/settings/data/planning_settings_storage.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/group_tie_breaker_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/player_insight_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/player_insight.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/second_screen_widget_placement.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,9 +33,48 @@ void main() {
       final planning = PlanningSettingsStorage(
         file: File('${directory.path}\\planning_settings.json'),
       );
-      final service = DefaultsTransferService(planningStorage: planning);
+      final tournamentStorage = TournamentStorage(
+        file: File('${directory.path}\\tournaments.json'),
+      );
+      final service = DefaultsTransferService(
+        planningStorage: planning,
+        tournamentStorage: tournamentStorage,
+      );
       final insightsStorage = PlayerInsightPreferencesStorage();
       final tieBreakers = GroupTieBreakerPreferences();
+      const kratzerDefaults = KratzerDefaults(
+        pairingMode: KratzerPairingMode.groupsUntilElimination,
+        startingLives: 5,
+        playersPerBoard: 4,
+        lifeDisplayStyle: KratzerLifeDisplayStyle.scratches,
+        tieBehavior: KratzerTieBehavior.lastPlayerWithHighestScore,
+        gameFormat: TournamentGameFormat(
+          x01Score: 701,
+          checkoutType: 'master_out',
+          doubleIn: true,
+          bestOfLegs: 3,
+          bestOfSets: 5,
+        ),
+      );
+      await const KratzerDefaultsStorage().save(kratzerDefaults);
+      await tournamentStorage.saveTournament(
+        CreatedTournament(
+          name: 'Layout-Test',
+          players: const [],
+          stages: const [],
+          runStages: const [],
+          secondScreenLayouts: {
+            'knockout::Mein KO-Layout': [
+              const SecondScreenWidgetPlacement(
+                widgetId: 'bracket',
+                widthUnits: 4,
+                startsNewRow: true,
+              ),
+            ],
+          },
+          secondScreenDefaultLayouts: {'knockout': 'knockout::Mein KO-Layout'},
+        ),
+      );
       final insights = PlayerInsightPreferences.defaults()
           .withEnabled(PlayerInsightType.momentum, false)
           .withThreshold(PlayerInsightType.giantKiller, 600);
@@ -74,6 +117,15 @@ void main() {
         (json['defaults'] as Map)['planning'],
         containsPair('minutes501DoubleOut', 3.5),
       );
+      expect(
+        (json['defaults'] as Map)['kratzer'],
+        containsPair('startingLives', 5),
+      );
+      expect(
+        ((json['defaults'] as Map)['secondScreenLayouts']
+            as Map)['defaultLayouts'],
+        containsPair('knockout', 'knockout::Mein KO-Layout'),
+      );
 
       await general.save(const GeneralDefaults());
       await AppPresentationPreferences.load().then(
@@ -94,6 +146,7 @@ void main() {
       );
       await planning.save(const TournamentPlanningParameters());
       await tieBreakers.save(defaultGroupTieBreakers);
+      await const KratzerDefaultsStorage().save(const KratzerDefaults());
 
       await service.importBytes(exported);
 
@@ -116,6 +169,29 @@ void main() {
         await tieBreakers.load(),
         defaultGroupTieBreakers.reversed.toList(),
       );
+      final restoredKratzer = await const KratzerDefaultsStorage().load();
+      expect(restoredKratzer.pairingMode, kratzerDefaults.pairingMode);
+      expect(restoredKratzer.startingLives, kratzerDefaults.startingLives);
+      expect(restoredKratzer.playersPerBoard, kratzerDefaults.playersPerBoard);
+      expect(
+        restoredKratzer.lifeDisplayStyle,
+        kratzerDefaults.lifeDisplayStyle,
+      );
+      expect(restoredKratzer.tieBehavior, kratzerDefaults.tieBehavior);
+      expect(
+        restoredKratzer.gameFormat.toJson(),
+        kratzerDefaults.gameFormat.toJson(),
+      );
+      final importedLayouts = await const SecondScreenLayoutDefaultsStorage()
+          .load();
+      expect(
+        importedLayouts.defaultLayouts['knockout'],
+        'knockout::Mein KO-Layout',
+      );
+      expect(
+        importedLayouts.layouts['knockout::Mein KO-Layout']!.single.widgetId,
+        'bracket',
+      );
     },
   );
 
@@ -132,6 +208,9 @@ void main() {
       final service = DefaultsTransferService(
         planningStorage: PlanningSettingsStorage(
           file: File('${directory.path}\\planning_settings.json'),
+        ),
+        tournamentStorage: TournamentStorage(
+          file: File('${directory.path}\\tournaments.json'),
         ),
       );
       final invalid = utf8.encode(

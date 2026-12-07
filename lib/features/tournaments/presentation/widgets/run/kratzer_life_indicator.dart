@@ -28,7 +28,7 @@ class KratzerLifeIndicator extends StatelessWidget {
     final inactiveColor = theme.colorScheme.onSurface.withValues(alpha: 0.28);
     final body = switch (style) {
       KratzerLifeDisplayStyle.minimalist => Text(
-        '$safeLives Leben',
+        safeLives == 0 ? '0 Leben · Ausgeschieden' : '$safeLives Leben',
         style: theme.textTheme.bodyMedium?.copyWith(
           color: changed ? Colors.amber : null,
           fontWeight: changed ? FontWeight.bold : null,

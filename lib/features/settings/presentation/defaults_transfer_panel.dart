@@ -76,9 +76,10 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
         builder: (context) => AlertDialog(
           title: const Text('Standardwerte wiederherstellen?'),
           content: const Text(
-            'Die Werte aus der Datei ersetzen die entsprechenden '
-            'Standardwerte auf diesem Gerät. Turniere und andere Daten '
-            'werden nicht verändert.',
+            'Die Standardwerte aus der Datei ersetzen die entsprechenden '
+            'Werte auf diesem Gerät. Gespeicherte Zweitmonitor-Layouts und '
+            'deren Phasen-Standardansichten werden ebenfalls übernommen. '
+            'Turnierergebnisse werden nicht verändert.',
           ),
           actions: [
             TextButton(
@@ -132,13 +133,14 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
           SportMenuAction(
             label: 'Einstellungen exportieren',
             description:
-                'Allgemein, PDF, Insights, Turnierleitung, Planung und Tie-Breaker als JSON speichern.',
+                'Standardwerte, Kratzer-Einstellungen und Zweitmonitor-Layouts mit Phasen-Standardansichten als JSON speichern.',
             icon: Icons.download_outlined,
             onTap: _busy ? null : _export,
           ),
           SportMenuAction(
             label: 'Einstellungen wiederherstellen',
-            description: 'Standardwerte aus einer JSON-Datei übernehmen.',
+            description:
+                'Standardwerte und gespeicherte Zweitmonitor-Layouts aus einer JSON-Datei übernehmen.',
             icon: Icons.upload_file_outlined,
             onTap: _busy ? null : _import,
           ),

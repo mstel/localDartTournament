@@ -2002,7 +2002,7 @@ class GroupMatch {
   List<TournamentAchievementNotice> achievementNotifications;
   List<KratzerBonusLife> kratzerBonusLives;
   List<KratzerLifeChange> kratzerLifeChanges;
-  final int manualScratchAdjustment;
+  int manualScratchAdjustment;
   int? fixedScheduleOrder;
   bool get countsForStatistics =>
       hasResult &&

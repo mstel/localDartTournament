@@ -285,73 +285,87 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     TournamentPlayer player, {
     Key? key,
     Widget? leading,
-  }) => ListTile(
-    key: key,
-    leading: leading,
-    contentPadding: EdgeInsets.zero,
-    title: Text(player.name),
-    subtitle: Wrap(
-      spacing: 8,
-      runSpacing: 2,
-      children: [
-        if (PlayerWithdrawalService.policy(widget.tournament, player) != null)
-          const Text(
-            'Ausgeschieden / Zurückgezogen',
-            style: TextStyle(color: Colors.red),
-          ),
-        if (player.profileId != null)
-          const Text('Name aus Spielerkatalog · Umbenennen gesperrt'),
-      ],
-    ),
-    trailing: Wrap(
-      spacing: 4,
-      children: [
-        if (widget.tournament.finishedAt == null &&
-            _restorableWithdrawal(player) != null)
-          IconButton(
-            tooltip: 'Teilnehmer in dieser Phase wieder aufnehmen',
-            icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
-            onPressed: () {
-              final withdrawal = _restorableWithdrawal(player);
-              if (withdrawal != null) {
-                _restoreWithdrawnPlayer(player, withdrawal);
-              }
-            },
-          ),
-        if (player.profileId == null)
-          IconButton(
-            tooltip: 'Teilnehmer umbenennen',
-            icon: const Icon(Icons.edit_outlined, size: 20),
-            onPressed: () => _renamePlayer(player),
-          ),
-        if (widget.tournament.finishedAt == null &&
-            PlayerWithdrawalService.policy(widget.tournament, player) == null &&
-            _canAdjustParticipants)
-          IconButton(
-            tooltip: 'Teilnehmer entfernen',
-            icon: const Icon(
-              Icons.person_remove_outlined,
-              size: 20,
-              color: Colors.red,
+  }) {
+    final activeStage = _activeStageIndex < widget.tournament.runStages.length
+        ? widget.tournament.runStages[_activeStageIndex]
+        : null;
+    final eliminatedInKratzer =
+        activeStage is KnockoutTournamentRunStage &&
+        activeStage.isKratzer &&
+        activeStage.participants.contains(player) &&
+        activeStage.livesRemainingFor(player) <= 0;
+    return ListTile(
+      key: key,
+      leading: leading,
+      contentPadding: EdgeInsets.zero,
+      title: Text(player.name),
+      subtitle: Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        children: [
+          if (PlayerWithdrawalService.policy(widget.tournament, player) != null)
+            const Text(
+              'Ausgeschieden / Zurückgezogen',
+              style: TextStyle(color: Colors.red),
             ),
-            onPressed: () => _removeParticipant(player),
-          ),
-        if (widget.tournament.finishedAt == null &&
-            PlayerWithdrawalService.policy(widget.tournament, player) == null &&
-            !_canAdjustParticipants &&
-            _hasRecordedTournamentResults())
-          IconButton(
-            tooltip: 'Teilnehmer zurückziehen',
-            icon: const Icon(
-              Icons.person_off_outlined,
-              size: 20,
-              color: Colors.red,
+          if (eliminatedInKratzer)
+            const Text('Ausgeschieden', style: TextStyle(color: Colors.red)),
+          if (player.profileId != null)
+            const Text('Name aus Spielerkatalog · Umbenennen gesperrt'),
+        ],
+      ),
+      trailing: Wrap(
+        spacing: 4,
+        children: [
+          if (widget.tournament.finishedAt == null &&
+              _restorableWithdrawal(player) != null)
+            IconButton(
+              tooltip: 'Teilnehmer in dieser Phase wieder aufnehmen',
+              icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+              onPressed: () {
+                final withdrawal = _restorableWithdrawal(player);
+                if (withdrawal != null) {
+                  _restoreWithdrawnPlayer(player, withdrawal);
+                }
+              },
             ),
-            onPressed: () => _withdrawPlayer(player),
-          ),
-      ],
-    ),
-  );
+          if (player.profileId == null)
+            IconButton(
+              tooltip: 'Teilnehmer umbenennen',
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              onPressed: () => _renamePlayer(player),
+            ),
+          if (widget.tournament.finishedAt == null &&
+              PlayerWithdrawalService.policy(widget.tournament, player) ==
+                  null &&
+              _canAdjustParticipants)
+            IconButton(
+              tooltip: 'Teilnehmer entfernen',
+              icon: const Icon(
+                Icons.person_remove_outlined,
+                size: 20,
+                color: Colors.red,
+              ),
+              onPressed: () => _removeParticipant(player),
+            ),
+          if (widget.tournament.finishedAt == null &&
+              PlayerWithdrawalService.policy(widget.tournament, player) ==
+                  null &&
+              !_canAdjustParticipants &&
+              _hasRecordedTournamentResults())
+            IconButton(
+              tooltip: 'Teilnehmer zurückziehen',
+              icon: const Icon(
+                Icons.person_off_outlined,
+                size: 20,
+                color: Colors.red,
+              ),
+              onPressed: () => _withdrawPlayer(player),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _playerManagementCard({
     required String title,
@@ -7657,11 +7671,44 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   void _advanceKratzerRound(KnockoutTournamentRunStage stage) {
     if (!stage.isKratzer || stage.rounds.isEmpty) return;
+    if (stage.kratzerPlayUntilElimination) {
+      _advanceKratzerGroups(stage);
+      return;
+    }
     final lastRound = stage.rounds.last;
     if (lastRound.isNotEmpty && !lastRound.every((match) => match.isResolved)) {
       return;
     }
     _continueKratzerRoundAdvance(stage, lastRound);
+  }
+
+  void _advanceKratzerGroups(KnockoutTournamentRunStage stage) {
+    final engine = const KratzerEngine();
+    final activePlayers = engine
+        .activePlayers(
+          players: stage.participants,
+          completedMatches: stage.matches,
+          lives: stage.eliminationLossLimit,
+        )
+        .toSet();
+    if (activePlayers.length <= 1) return;
+
+    final plan = engine.planGroupAdvance(
+      matchHistory: stage.matches,
+      activePlayers: activePlayers,
+      nextRound: stage.rounds.length + 1,
+    );
+    if (plan.latestMatches.isEmpty) {
+      _continueKratzerRoundAdvance(stage, stage.rounds.last);
+      return;
+    }
+    if (plan.continuations.isNotEmpty) {
+      stage.rounds.add(plan.continuations);
+      return;
+    }
+    if (plan.shouldPairNewGroups) {
+      _continueKratzerRoundAdvance(stage, plan.latestMatches);
+    }
   }
 
   Future<void> _createKratzerEncounters({bool automaticOnly = false}) async {
@@ -8489,6 +8536,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           ..boardNumber = null
           ..finishedAt = null
           ..bestPerformances = [];
+        if (currentStage is KnockoutTournamentRunStage &&
+            currentStage.isKratzer &&
+            match.isKratzer) {
+          const KratzerEngine().resetMatchResult(match);
+        }
       }
       if (currentStage is GroupTournamentRunStage) {
         for (final group in currentStage.groups) {
@@ -9792,10 +9844,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               tooltip: 'Kratzer entfernen',
                                               onPressed:
                                                   _savingKratzerHandicapSettings ||
-                                                      kratzerStage.scratchesFor(
-                                                            player,
-                                                          ) <=
-                                                          0
+                                                      kratzerStage
+                                                              .livesRemainingFor(
+                                                                player,
+                                                              ) >=
+                                                          kratzerStage
+                                                              .eliminationLossLimit
                                                   ? null
                                                   : () =>
                                                         _adjustKratzerScratches(

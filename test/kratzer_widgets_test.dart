@@ -3,8 +3,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/main.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/models/match_result.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/result_entry.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/kratzer_life_indicator.dart';
 
 void main() {
+  testWidgets('minimalistische Lebensanzeige kennzeichnet ausgeschiedene', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: KratzerLifeIndicator(
+            lives: 0,
+            maximumLives: 3,
+            style: KratzerLifeDisplayStyle.minimalist,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('0 Leben · Ausgeschieden'), findsOneWidget);
+  });
+
   testWidgets('Kratzer result entry accepts multiple life changes', (
     tester,
   ) async {
@@ -190,20 +208,28 @@ void main() {
         find.byKey(const ValueKey('kratzer-board-distribution-4')),
         findsOneWidget,
       );
-      final sameScratches = find.byKey(
-        const ValueKey('kratzer-prefer-same-scratches'),
+      final pairingMode = find.byKey(
+        const ValueKey('kratzer-pairing-mode-dynamicMix'),
       );
-      await tester.ensureVisible(sameScratches);
-      await tester.tap(sameScratches);
+      await tester.ensureVisible(pairingMode);
+      await tester.tap(pairingMode);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(sameScratches).value, isTrue);
-      final playUntilElimination = find.byKey(
-        const ValueKey('kratzer-play-until-elimination'),
+      await tester.tap(
+        find
+            .text(
+              'Gruppen bis zum Ausscheiden eines Spielers beibehalten '
+              '(weniger Boardwechsel und neue Begegnungen) – wartet nicht '
+              'auf andere Partien in der Runde, Gruppen werden beibehalten',
+            )
+            .last,
       );
-      await tester.ensureVisible(playUntilElimination);
-      await tester.tap(playUntilElimination);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(playUntilElimination).value, isTrue);
+      expect(
+        find.byKey(
+          const ValueKey('kratzer-pairing-mode-groupsUntilElimination'),
+        ),
+        findsOneWidget,
+      );
       final specialRules = find.byKey(const ValueKey('kratzer-special-rules'));
       await tester.ensureVisible(specialRules);
       await tester.tap(specialRules);

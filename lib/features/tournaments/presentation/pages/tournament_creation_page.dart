@@ -135,15 +135,23 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _effectiveCountsForRanking ? _localRankingIds : const [];
   bool _groupDrawOnStart = false;
   String _kratzerBoardDistribution = 'balanced';
-  bool _kratzerPreferSameScratchCount = false;
-  bool _kratzerPlayUntilElimination = false;
+  KratzerPairingMode _kratzerPairingMode = KratzerPairingMode.dynamicMix;
+  KratzerLifeDisplayStyle _kratzerLifeDisplayStyle =
+      KratzerLifeDisplayStyle.hearts;
+  KratzerTieBehavior _kratzerTieBehavior =
+      KratzerTieBehavior.allPlayersWithHighestScore;
   bool _kratzerAvoidRepeatedEncounters = true;
   bool _kratzerBonusLifeFor180 = false;
   bool _kratzerBonusLifeForHighFinish = false;
   bool _kratzerHandicapsEnabled = false;
   bool _isOpeningPlayerPicker = false;
   bool _isCreatingTournament = false;
+  bool _kratzerLivesTouched = false;
+  bool _kratzerBoardDistributionTouched = false;
+  bool _kratzerPairingModeTouched = false;
+  bool _kratzerGameFormatTouched = false;
   DirectorModeDefaults _directorDefaults = DirectorModeDefaults.defaults;
+  KratzerDefaults _kratzerDefaults = const KratzerDefaults();
   DateTime _tournamentDate = DateUtils.dateOnly(DateTime.now());
   TournamentGameFormat _stageGameFormat = const TournamentGameFormat();
 
@@ -172,6 +180,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     unawaited(_refreshEloRankingAvailability());
     unawaited(_loadDirectorDefaults());
     if (widget.existingTournament == null) {
+      unawaited(_loadKratzerDefaults());
+    }
+    if (widget.existingTournament == null) {
       unawaited(_loadGeneralDefaults());
     }
   }
@@ -190,6 +201,40 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     final defaults = await const DirectorModeDefaultsStorage().load();
     if (!mounted) return;
     setState(() => _directorDefaults = defaults);
+  }
+
+  Future<void> _loadKratzerDefaults() async {
+    try {
+      final defaults = await const KratzerDefaultsStorage().load();
+      if (!mounted) return;
+      setState(() {
+        _kratzerDefaults = defaults;
+        if (_editingStageIndex == null) {
+          if (!_kratzerLivesTouched) _kratzerLives = defaults.startingLives;
+          if (!_kratzerBoardDistributionTouched) {
+            _kratzerBoardDistribution =
+                defaults.playersPerBoard?.toString() ?? 'balanced';
+          }
+          if (!_kratzerPairingModeTouched) {
+            _kratzerPairingMode = defaults.pairingMode;
+          }
+          _kratzerLifeDisplayStyle = defaults.lifeDisplayStyle;
+          _kratzerTieBehavior = defaults.tieBehavior;
+          if (_selectedStageType == 'kratzer' && !_kratzerGameFormatTouched) {
+            _stageGameFormat = defaults.gameFormat;
+          }
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Kratzer-Standardwerte konnten nicht geladen werden: $error',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _loadGroupTieBreakers() async {
@@ -1705,6 +1750,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   void _setKratzerLives(int lives) {
     _markDirty();
     setState(() {
+      _kratzerLivesTouched = true;
       _kratzerLives = lives;
       for (var index = 0; index < _players.length; index++) {
         if (_players[index].kratzerStartingScratches > lives) {
@@ -1944,11 +1990,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ? int.tryParse(_kratzerBoardDistribution)
           : null,
       kratzerPreferSameScratchCount: _selectedStageType == 'kratzer'
-          ? _kratzerPreferSameScratchCount
+          ? _kratzerPairingMode != KratzerPairingMode.dynamicMix
           : false,
       kratzerPlayUntilElimination: _selectedStageType == 'kratzer'
-          ? _kratzerPlayUntilElimination
+          ? _kratzerPairingMode == KratzerPairingMode.groupsUntilElimination
           : false,
+      kratzerLifeDisplayStyle: _selectedStageType == 'kratzer'
+          ? _kratzerLifeDisplayStyle
+          : KratzerLifeDisplayStyle.minimalist,
+      kratzerTieBehavior: _selectedStageType == 'kratzer'
+          ? _kratzerTieBehavior
+          : KratzerTieBehavior.allPlayersWithHighestScore,
       kratzerAvoidRepeatedEncounters: _selectedStageType == 'kratzer'
           ? _kratzerAvoidRepeatedEncounters
           : true,
@@ -2060,6 +2112,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
   void _resetStageForm() {
     _editingStageIndex = null;
+    _kratzerLivesTouched = false;
+    _kratzerBoardDistributionTouched = false;
+    _kratzerPairingModeTouched = false;
+    _kratzerGameFormatTouched = false;
     _selectedStageType = 'groups';
     _placementPlaces.clear();
     _finalEndsTournament = true;
@@ -2067,8 +2123,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _playKnockoutFully = true;
     _kratzerLives = 3;
     _kratzerBoardDistribution = 'balanced';
-    _kratzerPreferSameScratchCount = false;
-    _kratzerPlayUntilElimination = false;
+    _kratzerPairingMode = _kratzerDefaults.pairingMode;
+    _kratzerLifeDisplayStyle = _kratzerDefaults.lifeDisplayStyle;
+    _kratzerTieBehavior = _kratzerDefaults.tieBehavior;
     _kratzerAvoidRepeatedEncounters = true;
     _kratzerBonusLifeFor180 = false;
     _kratzerBonusLifeForHighFinish = false;
@@ -2094,7 +2151,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _groupDrawOnStart = false;
     _manualGroupSlotOrder = null;
     _groupAllocationMode = GroupPlayerAllocationMode.manual;
-    _kratzerBoardDistribution = 'balanced';
+    _kratzerBoardDistribution =
+        _kratzerDefaults.playersPerBoard?.toString() ?? 'balanced';
     _stageGameFormat = const TournamentGameFormat();
   }
 
@@ -2114,8 +2172,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _kratzerLives = stage.lossLimit;
       _kratzerBoardDistribution =
           stage.kratzerPlayersPerBoard?.toString() ?? 'balanced';
-      _kratzerPreferSameScratchCount = stage.kratzerPreferSameScratchCount;
-      _kratzerPlayUntilElimination = stage.kratzerPlayUntilElimination;
+      _kratzerPairingMode = stage.kratzerPlayUntilElimination
+          ? KratzerPairingMode.groupsUntilElimination
+          : stage.kratzerPreferSameScratchCount
+          ? KratzerPairingMode.balanced
+          : KratzerPairingMode.dynamicMix;
+      _kratzerLifeDisplayStyle = stage.kratzerLifeDisplayStyle;
+      _kratzerTieBehavior = stage.kratzerTieBehavior;
       _kratzerAvoidRepeatedEncounters = stage.kratzerAvoidRepeatedEncounters;
       _kratzerBonusLifeFor180 = stage.kratzerBonusLifeFor180;
       _kratzerBonusLifeForHighFinish = stage.kratzerBonusLifeForHighFinish;
@@ -3704,6 +3767,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                               return;
                             }
 
+                            final previousStageType = _selectedStageType;
                             setState(() {
                               _markDirty();
                               _selectedStageType = value;
@@ -3712,9 +3776,34 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                                 _localRankingIds.clear();
                               }
                               _finalEndsTournament = value != 'kratzer';
-                              _kratzerLives = _lossLimitForStageType(
-                                value,
-                              ).clamp(2, 10);
+                              if (value == 'kratzer') {
+                                if (!_kratzerLivesTouched) {
+                                  _kratzerLives =
+                                      _kratzerDefaults.startingLives;
+                                }
+                                if (!_kratzerBoardDistributionTouched) {
+                                  _kratzerBoardDistribution =
+                                      _kratzerDefaults.playersPerBoard
+                                          ?.toString() ??
+                                      'balanced';
+                                }
+                                if (!_kratzerPairingModeTouched) {
+                                  _kratzerPairingMode =
+                                      _kratzerDefaults.pairingMode;
+                                }
+                                _kratzerLifeDisplayStyle =
+                                    _kratzerDefaults.lifeDisplayStyle;
+                                _kratzerTieBehavior =
+                                    _kratzerDefaults.tieBehavior;
+                                if (!_kratzerGameFormatTouched) {
+                                  _stageGameFormat =
+                                      _kratzerDefaults.gameFormat;
+                                }
+                              } else if (previousStageType == 'kratzer') {
+                                _kratzerLives = _lossLimitForStageType(
+                                  value,
+                                ).clamp(2, 10);
+                              }
                             });
                           },
                   ),
@@ -3767,37 +3856,45 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     ],
                     onChanged: (value) => setState(() {
                       _markDirty();
+                      _kratzerBoardDistributionTouched = true;
                       _kratzerBoardDistribution = value ?? 'balanced';
                     }),
                   ),
-                  SwitchListTile(
-                    key: const ValueKey('kratzer-prefer-same-scratches'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Teilnehmer mit gleichem Lebensstand bevorzugen',
+                  DropdownButtonFormField<KratzerPairingMode>(
+                    key: ValueKey(
+                      'kratzer-pairing-mode-${_kratzerPairingMode.name}',
                     ),
-                    subtitle: const Text(
-                      'Gleicht zuerst absolvierte Partien aus, vermeidet frühere Begegnungen wenn möglich und bevorzugt danach gleiche Kratzerstände.',
+                    initialValue: _kratzerPairingMode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kratzer-Spielplanmodus',
+                      border: OutlineInputBorder(),
                     ),
-                    value: _kratzerPreferSameScratchCount,
+                    items: const [
+                      DropdownMenuItem(
+                        value: KratzerPairingMode.dynamicMix,
+                        child: Text('Dynamisch mischen'),
+                      ),
+                      DropdownMenuItem(
+                        value: KratzerPairingMode.balanced,
+                        child: Text(
+                          'Teilnehmer mit gleichem Lebensstand bevorzugen',
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: KratzerPairingMode.groupsUntilElimination,
+                        child: Text(
+                          'Gruppen bis zum Ausscheiden eines Spielers beibehalten '
+                          '(weniger Boardwechsel und neue Begegnungen) – wartet nicht '
+                          'auf andere Partien in der Runde, Gruppen werden beibehalten',
+                        ),
+                      ),
+                    ],
                     onChanged: (value) => setState(() {
+                      if (value == null) return;
                       _markDirty();
-                      _kratzerPreferSameScratchCount = value;
-                    }),
-                  ),
-                  SwitchListTile(
-                    key: const ValueKey('kratzer-play-until-elimination'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Gruppen bis zum Ausscheiden beibehalten',
-                    ),
-                    subtitle: const Text(
-                      'Die Boards behalten ihre Gruppen, bis in einer Runde mindestens ein Teilnehmer ausscheidet.',
-                    ),
-                    value: _kratzerPlayUntilElimination,
-                    onChanged: (value) => setState(() {
-                      _markDirty();
-                      _kratzerPlayUntilElimination = value;
+                      _kratzerPairingModeTouched = true;
+                      _kratzerPairingMode = value;
                     }),
                   ),
                   SwitchListTile(
@@ -3914,6 +4011,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       value: _stageGameFormat,
                       onChanged: (value) => setState(() {
                         _markDirty();
+                        if (_selectedStageType == 'kratzer') {
+                          _kratzerGameFormatTouched = true;
+                        }
                         _stageGameFormat = value;
                       }),
                     ),

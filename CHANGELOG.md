@@ -1,3 +1,19 @@
+# 4.4.7+167
+
+- **Kratzer-Standardwerte**: Spielplanmodus, Leben, Boardgröße, Lebensanzeige,
+  Gleichstandsverhalten und vollständiges Spielformat sind konfigurierbar,
+  werden beim Erstellen vorbelegt und im Einstellungs-Export mitgeführt.
+- **Kratzer-Spielablauf**: Gruppen spielen nach jedem Leg direkt am selben Board
+  weiter. Neue Paarungen entstehen erst, wenn alle aktuellen Gruppen einen
+  Spieler verloren haben; ein Phasen-Reset entfernt auch Kratzer,
+  Lebensänderungen und Bonusleben.
+- **Teilnehmer und Anzeige**: Ausgeschiedene sind auch in der Teilnehmerliste
+  markiert, die minimalistische Anzeige benennt den Status und Lebensänderungen
+  sind an Start- und Maximalstand begrenzt.
+- **Zweitmonitor-Layouts**: Gespeicherte Layouts samt Anordnung, Namen und
+  Standardansicht je Phasenform werden mit den Einstellungen exportiert und
+  nach dem Import in Turnieren angeboten.
+
 # 4.4.6+166
 
 - **Kratzer-Paarungen**: Der feste Spielplan und seine Bearbeitungsaktionen

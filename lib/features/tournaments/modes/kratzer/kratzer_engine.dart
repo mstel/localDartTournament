@@ -12,6 +12,18 @@ class KratzerRoundAssignment {
   final int boardNumber;
 }
 
+class KratzerRoundAdvancePlan {
+  const KratzerRoundAdvancePlan({
+    required this.latestMatches,
+    required this.continuations,
+    required this.shouldPairNewGroups,
+  });
+
+  final List<GroupMatch> latestMatches;
+  final List<GroupMatch> continuations;
+  final bool shouldPairNewGroups;
+}
+
 class KratzerDurationEstimate {
   const KratzerDurationEstimate({
     required this.games,
@@ -38,6 +50,68 @@ class KratzerProgressEstimate {
 
 class KratzerEngine {
   const KratzerEngine();
+
+  void resetMatchResult(GroupMatch match) {
+    if (!match.isKratzer) return;
+    match
+      ..scratchedPlayer = null
+      ..kratzerLifeChanges = []
+      ..kratzerBonusLives = []
+      ..manualScratchAdjustment = 0;
+  }
+
+  KratzerRoundAdvancePlan planGroupAdvance({
+    required Iterable<GroupMatch> matchHistory,
+    required Set<TournamentPlayer> activePlayers,
+    required int nextRound,
+  }) {
+    final latestByBoard = <int, GroupMatch>{};
+    for (final match in matchHistory) {
+      final board = match.boardNumber;
+      if (match.isKratzer &&
+          board != null &&
+          match.scratchEligiblePlayers.length >= 2) {
+        latestByBoard[board] = match;
+      }
+    }
+    if (latestByBoard.isEmpty) {
+      return const KratzerRoundAdvancePlan(
+        latestMatches: [],
+        continuations: [],
+        shouldPairNewGroups: true,
+      );
+    }
+
+    final continuations = <GroupMatch>[];
+    var pendingGroup = false;
+    for (final entry in latestByBoard.entries) {
+      final match = entry.value;
+      if (!match.isResolved) {
+        pendingGroup = true;
+        continue;
+      }
+      final groupReachedElimination = match.scratchEligiblePlayers.any(
+        (player) => !activePlayers.contains(player),
+      );
+      if (groupReachedElimination) continue;
+
+      pendingGroup = true;
+      continuations.add(
+        GroupMatch(
+          players: List.of(match.players),
+          scratchEligiblePlayers: List.of(match.scratchEligiblePlayers),
+          isKratzer: true,
+          round: nextRound,
+          boardNumber: entry.key,
+        ),
+      );
+    }
+    return KratzerRoundAdvancePlan(
+      latestMatches: latestByBoard.values.toList(),
+      continuations: continuations,
+      shouldPairNewGroups: !pendingGroup && continuations.isEmpty,
+    );
+  }
 
   KratzerProgressEstimate estimateProgress({
     required KnockoutTournamentRunStage stage,

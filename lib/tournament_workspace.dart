@@ -52,6 +52,7 @@ import 'features/settings/presentation/settings_page.dart';
 import 'features/settings/data/planning_settings_storage.dart';
 import 'features/settings/data/general_defaults_storage.dart';
 import 'features/settings/data/director_mode_defaults.dart';
+import 'features/settings/data/kratzer_defaults_storage.dart';
 
 import 'features/players/presentation/players_page.dart';
 import 'features/rankings/presentation/rankings_page.dart';

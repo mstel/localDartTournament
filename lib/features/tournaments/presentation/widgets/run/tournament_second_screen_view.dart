@@ -19,6 +19,7 @@ import '../../utils/match_display_label.dart';
 import '../../../domain/player_insight.dart';
 import '../../../domain/second_screen_widget_placement.dart';
 import '../../../domain/second_screen_dialog_requests.dart';
+import '../../../../settings/data/second_screen_layout_defaults_storage.dart';
 import '../../../application/tournament_director_snapshot.dart';
 import '../../../domain/engines/group_standings_engine.dart';
 import '../../../domain/tournament_flow_priority_settings.dart';
@@ -310,6 +311,7 @@ class _TournamentSecondScreenViewState
         _loadedLayoutName != null ||
         _requiresModeSpecificDefaultLayout(widget.tournament);
     _monitorPlacements = _savedLayoutOrDefault();
+    unawaited(_restoreGlobalLayouts());
     _initializeLiveAnimationBaseline(widget.tournament);
     unawaited(_removeUnavailableMonitorWidgets());
     _refreshEloChanges();
@@ -370,6 +372,7 @@ class _TournamentSecondScreenViewState
           placement.widgetId == 'nextStagePreview') {
         continue;
       }
+
       final widgetId = switch (placement.widgetId) {
         'forecast' || 'standings' => 'combined',
         _ => placement.widgetId,
@@ -406,6 +409,49 @@ class _TournamentSecondScreenViewState
     return _withIndependentColumns(
       effective.where(_isMonitorWidgetAvailable).toList(),
     );
+  }
+
+  Future<void> _restoreGlobalLayouts() async {
+    try {
+      final defaults = await const SecondScreenLayoutDefaultsStorage().load();
+      if (!mounted || defaults.layouts.isEmpty) return;
+      final mergedLayouts = {
+        ...widget.tournament.secondScreenLayouts,
+        ...defaults.layouts,
+      };
+      final mergedDefaults = {
+        ...widget.tournament.secondScreenDefaultLayouts,
+        ...defaults.defaultLayouts,
+      };
+      setState(() {
+        widget.tournament.secondScreenLayouts
+          ..clear()
+          ..addAll(mergedLayouts);
+        widget.tournament.secondScreenDefaultLayouts
+          ..clear()
+          ..addAll(mergedDefaults);
+        final layoutType = _layoutTypeFor(widget.tournament);
+        final activeLayout = widget.tournament.secondScreenActiveLayout;
+        final defaultLayoutName =
+            widget.tournament.secondScreenDefaultLayouts[layoutType];
+        if ((activeLayout == null || _isStandardMonitorLayout(activeLayout)) &&
+            defaultLayoutName != null) {
+          _loadedLayoutName = defaultLayoutName;
+          _useCustomLayout = true;
+        }
+        _monitorPlacements = _savedLayoutOrDefault();
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gespeicherte Layouts konnten nicht geladen werden: $error',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   TournamentRunStage? _activeRunStage(CreatedTournament tournament) {
@@ -684,6 +730,7 @@ class _TournamentSecondScreenViewState
           activate: false,
         );
       }
+      await _syncGlobalLayoutDefaults();
     } catch (error) {
       if (mounted) {
         setState(
@@ -3820,6 +3867,7 @@ class _TournamentSecondScreenViewState
         placements: _monitorPlacements,
         activate: true,
       );
+      await _syncGlobalLayoutDefaults();
       if (mounted) {
         setState(() {
           _loadedLayoutName = resolvedName;
@@ -3837,6 +3885,26 @@ class _TournamentSecondScreenViewState
       }
       return false;
     }
+  }
+
+  Future<void> _syncGlobalLayoutDefaults({String? removedLayout}) async {
+    final storage = const SecondScreenLayoutDefaultsStorage();
+    final stored = await storage.load();
+    final layouts = {
+      ...stored.layouts,
+      ...widget.tournament.secondScreenLayouts,
+    };
+    final defaults = {
+      ...stored.defaultLayouts,
+      ...widget.tournament.secondScreenDefaultLayouts,
+    };
+    if (removedLayout != null) {
+      layouts.remove(removedLayout);
+      defaults.removeWhere((_, layoutName) => layoutName == removedLayout);
+    }
+    await storage.save(
+      SecondScreenLayoutDefaults(layouts: layouts, defaultLayouts: defaults),
+    );
   }
 
   Future<void> _loadMonitorLayout() async {
@@ -3889,14 +3957,27 @@ class _TournamentSecondScreenViewState
                         final layout =
                             widget.tournament.secondScreenLayouts[name];
                         if (layout == null) return;
-                        await _storage.saveSecondScreenLayout(
-                          tournament: widget.tournament,
-                          name: name,
-                          placements: layout,
-                          activate: false,
-                          defaultForType: layoutType,
-                        );
-                        updateDialog(() {});
+                        try {
+                          await _storage.saveSecondScreenLayout(
+                            tournament: widget.tournament,
+                            name: name,
+                            placements: layout,
+                            activate: false,
+                            defaultForType: layoutType,
+                          );
+                          await _syncGlobalLayoutDefaults();
+                          updateDialog(() {});
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Standardlayout konnte nicht gespeichert werden: $error',
+                                ),
+                              ),
+                            );
+                          }
+                        }
                       },
                       icon: Icon(
                         widget
@@ -3980,6 +4061,7 @@ class _TournamentSecondScreenViewState
         placements: layout,
         activate: true,
       );
+      await _syncGlobalLayoutDefaults();
       if (!mounted) return;
       setState(() {
         _monitorPlacements = _withIndependentColumns(layout);
@@ -4010,6 +4092,7 @@ class _TournamentSecondScreenViewState
         placements: null,
         activate: false,
       );
+      await _syncGlobalLayoutDefaults(removedLayout: name);
       if (mounted &&
           (previousActiveLayout == name || _loadedLayoutName == name)) {
         setState(() {

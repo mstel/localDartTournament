@@ -4,6 +4,8 @@ import 'package:dart_tournament_manager/features/tournaments/domain/tournament_m
 import 'package:dart_tournament_manager/features/tournaments/modes/kratzer/kratzer_engine.dart';
 
 void main() {
+  TournamentPlayer player(int number) => TournamentPlayer.generated(number);
+
   test('Kratzer matches do not count as player statistics', () {
     final player = TournamentPlayer(name: 'Testspieler', isGenerated: false);
     final match = GroupMatch(
@@ -20,7 +22,104 @@ void main() {
     expect(match.countsForStatistics, isFalse);
   });
 
-  TournamentPlayer player(int number) => TournamentPlayer.generated(number);
+  test('resetting a Kratzer match restores configured starting lives', () {
+    final first = player(1);
+    final second = player(2);
+    final manualAdjustment = GroupMatch(
+      players: [first, second],
+      scratchEligiblePlayers: [first, second],
+      isKratzer: true,
+      round: 1,
+      manualScratchAdjustment: 1,
+    );
+    final scratchedMatch = GroupMatch(
+      players: [first, second],
+      scratchEligiblePlayers: [first, second],
+      isKratzer: true,
+      round: 2,
+      scratchedPlayer: first,
+    );
+    final bonusMatch = GroupMatch(
+      players: [first, second],
+      scratchEligiblePlayers: [first, second],
+      isKratzer: true,
+      round: 3,
+      kratzerBonusLives: [
+        KratzerBonusLife(player: first, type: KratzerBonusLifeType.score180),
+      ],
+    );
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      rounds: [
+        [manualAdjustment],
+        [scratchedMatch],
+        [bonusMatch],
+      ],
+      participants: [first, second],
+      eliminationLossLimit: 3,
+      isKratzer: true,
+    );
+    expect(stage.livesRemainingFor(first), 2);
+
+    for (final match in stage.matches) {
+      const KratzerEngine().resetMatchResult(match);
+    }
+
+    expect(stage.livesRemainingFor(first), 3);
+    expect(stage.matches.every((match) => !match.hasResult), isTrue);
+    expect(
+      stage.matches.every((match) => match.kratzerBonusLives.isEmpty),
+      isTrue,
+    );
+    expect(
+      stage.matches.every((match) => match.manualScratchAdjustment == 0),
+      isTrue,
+    );
+  });
+
+  test(
+    'group mode continues boards independently and pairs after elimination',
+    () {
+      const engine = KratzerEngine();
+      final first = player(1);
+      final second = player(2);
+      final third = player(3);
+      final fourth = player(4);
+      final firstBoard = GroupMatch(
+        players: [first, second],
+        scratchEligiblePlayers: [first, second],
+        isKratzer: true,
+        round: 1,
+        boardNumber: 1,
+        scratchedPlayer: first,
+      );
+      final secondBoard = GroupMatch(
+        players: [third, fourth],
+        scratchEligiblePlayers: [third, fourth],
+        isKratzer: true,
+        round: 1,
+        boardNumber: 2,
+      );
+
+      final continued = engine.planGroupAdvance(
+        matchHistory: [firstBoard, secondBoard],
+        activePlayers: {first, second, third, fourth},
+        nextRound: 2,
+      );
+      expect(continued.continuations, hasLength(1));
+      expect(continued.continuations.single.boardNumber, 1);
+      expect(continued.shouldPairNewGroups, isFalse);
+
+      secondBoard.scratchedPlayer = third;
+      final paired = engine.planGroupAdvance(
+        matchHistory: [firstBoard, secondBoard],
+        activePlayers: {second, fourth},
+        nextRound: 2,
+      );
+      expect(paired.continuations, isEmpty);
+      expect(paired.shouldPairNewGroups, isTrue);
+    },
+  );
 
   test('round assignment balances 2–6 players across usable boards', () {
     const engine = KratzerEngine();

@@ -4,6 +4,7 @@ import '../../tournaments/application/group_tie_breaker_preferences.dart';
 import '../../tournaments/application/player_insight_preferences.dart';
 import '../../tournaments/domain/player_insight.dart';
 import '../../tournaments/domain/tournament_models.dart';
+import '../../tournaments/domain/second_screen_widget_placement.dart';
 import '../../tournaments/domain/tournament_planning_parameters.dart';
 import '../../tournaments/domain/director_schedule_modes.dart';
 import '../../tournaments/domain/tournament_settings.dart';
@@ -11,6 +12,9 @@ import 'app_presentation_preferences.dart';
 import 'director_mode_defaults.dart';
 import 'general_defaults_storage.dart';
 import 'planning_settings_storage.dart';
+import 'kratzer_defaults_storage.dart';
+import 'second_screen_layout_defaults_storage.dart';
+import '../../tournaments/data/tournament_storage.dart';
 
 class DefaultsTransferService {
   DefaultsTransferService({
@@ -19,12 +23,19 @@ class DefaultsTransferService {
     DirectorModeDefaultsStorage? directorStorage,
     GroupTieBreakerPreferences? tieBreakerPreferences,
     PlayerInsightPreferencesStorage? insightStorage,
+    KratzerDefaultsStorage? kratzerStorage,
+    SecondScreenLayoutDefaultsStorage? layoutDefaultsStorage,
+    TournamentStorage? tournamentStorage,
   }) : generalStorage = generalStorage ?? const GeneralDefaultsStorage(),
        planningStorage = planningStorage ?? PlanningSettingsStorage(),
        directorStorage = directorStorage ?? const DirectorModeDefaultsStorage(),
        tieBreakerPreferences =
            tieBreakerPreferences ?? GroupTieBreakerPreferences(),
-       insightStorage = insightStorage ?? PlayerInsightPreferencesStorage();
+       insightStorage = insightStorage ?? PlayerInsightPreferencesStorage(),
+       kratzerStorage = kratzerStorage ?? const KratzerDefaultsStorage(),
+       layoutDefaultsStorage =
+           layoutDefaultsStorage ?? const SecondScreenLayoutDefaultsStorage(),
+       tournamentStorage = tournamentStorage ?? TournamentStorage();
 
   static const schemaVersion = 1;
   static const maximumBytes = 1024 * 1024;
@@ -34,6 +45,9 @@ class DefaultsTransferService {
   final DirectorModeDefaultsStorage directorStorage;
   final GroupTieBreakerPreferences tieBreakerPreferences;
   final PlayerInsightPreferencesStorage insightStorage;
+  final KratzerDefaultsStorage kratzerStorage;
+  final SecondScreenLayoutDefaultsStorage layoutDefaultsStorage;
+  final TournamentStorage tournamentStorage;
 
   Future<List<int>> exportBytes() async {
     final general = await generalStorage.load();
@@ -42,6 +56,21 @@ class DefaultsTransferService {
     final director = await directorStorage.load();
     final planning = await planningStorage.load();
     final tieBreakers = await tieBreakerPreferences.load();
+    final kratzer = await kratzerStorage.load();
+    final storedLayouts = await layoutDefaultsStorage.load();
+    final layouts = <String, List<SecondScreenWidgetPlacement>>{
+      for (final entry in storedLayouts.layouts.entries)
+        entry.key: List.of(entry.value),
+    };
+    final defaultLayouts = Map<String, String>.of(storedLayouts.defaultLayouts);
+    for (final tournament in await tournamentStorage.loadTournaments()) {
+      layouts.addAll(tournament.secondScreenLayouts);
+      defaultLayouts.addAll(tournament.secondScreenDefaultLayouts);
+    }
+    final availableDefaultLayouts = {
+      for (final entry in defaultLayouts.entries)
+        if (layouts.containsKey(entry.value)) entry.key: entry.value,
+    };
     final document = <String, Object?>{
       'format': 'dart-tournament-defaults',
       'schemaVersion': schemaVersion,
@@ -71,9 +100,22 @@ class DefaultsTransferService {
         'directorMode': director.toJson(),
         'planning': planning.toJson(),
         'tieBreakers': tieBreakers,
+        'kratzer': kratzer.toJson(),
+        'secondScreenLayouts': SecondScreenLayoutDefaults(
+          layouts: layouts,
+          defaultLayouts: availableDefaultLayouts,
+        ).toJson(),
       },
     };
-    return utf8.encode(const JsonEncoder.withIndent('  ').convert(document));
+    final bytes = utf8.encode(
+      const JsonEncoder.withIndent('  ').convert(document),
+    );
+    if (bytes.length > maximumBytes) {
+      throw const FormatException(
+        'Die Einstellungsdatei mit Zweitmonitor-Layouts ist zu groß.',
+      );
+    }
+    return bytes;
   }
 
   Future<void> importBytes(List<int> bytes) async {
@@ -103,6 +145,14 @@ class DefaultsTransferService {
     final director = DirectorModeDefaults.fromJson(directorJson);
     final planning = _parsePlanning(defaults['planning']);
     final tieBreakers = _parseTieBreakers(defaults['tieBreakers']);
+    final kratzer = defaults.containsKey('kratzer')
+        ? KratzerDefaults.fromJson(_object(defaults['kratzer'], 'Kratzer'))
+        : const KratzerDefaults();
+    final layoutDefaults = defaults.containsKey('secondScreenLayouts')
+        ? SecondScreenLayoutDefaults.fromJson(
+            _object(defaults['secondScreenLayouts'], 'Zweitmonitor-Layouts'),
+          )
+        : const SecondScreenLayoutDefaults();
 
     await generalStorage.save(general);
     await AppPresentationPreferences.load().then(
@@ -121,6 +171,8 @@ class DefaultsTransferService {
     await directorStorage.save(director);
     await planningStorage.save(planning);
     await tieBreakerPreferences.save(tieBreakers);
+    await kratzerStorage.save(kratzer);
+    await layoutDefaultsStorage.save(layoutDefaults);
   }
 
   AppPresentationPreferences _parsePresentation(Object? value) {

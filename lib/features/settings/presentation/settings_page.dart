@@ -16,6 +16,7 @@ import 'tournament_trash_panel.dart';
 import 'defaults_transfer_panel.dart';
 import 'app_presentation_settings.dart';
 import 'director_mode_defaults_dialog.dart';
+import 'kratzer_defaults_panel.dart';
 
 import '../../tournaments/domain/tournament_planning_parameters.dart';
 import 'appearance_panel.dart';
@@ -121,6 +122,7 @@ class _DefaultsPanel extends StatelessWidget {
       Text('Standardwerte', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       const GeneralDefaultsPanel(),
+      const KratzerDefaultsPanel(),
       const AppPresentationSettings(),
       const Card(child: PlayerInsightDefaultsPanel()),
       Card(
