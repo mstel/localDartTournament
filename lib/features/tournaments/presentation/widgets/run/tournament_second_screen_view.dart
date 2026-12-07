@@ -39,6 +39,7 @@ import '../../../domain/engines/group_advancement_forecast_engine.dart';
 import '../../../modes/kratzer/kratzer_engine.dart';
 import 'standings_table.dart';
 import 'kratzer_life_indicator.dart';
+import 'kratzer_elimination_popup.dart';
 import 'recommended_matches_table.dart';
 import 'global_waitlist_panel.dart';
 import 'player_insight_badges.dart';
@@ -100,6 +101,11 @@ enum _BoardAnimationKind { preparing, finished }
 typedef _BoardAnimation = ({_BoardAnimationKind kind});
 
 typedef _BestPerformanceNotice = ({String key, String label});
+typedef _KratzerEliminationNotice = ({
+  String key,
+  List<String> playerNames,
+  KratzerLifeDisplayStyle displayStyle,
+});
 
 class _LeaguePlayerStanding {
   _LeaguePlayerStanding(this.name);
@@ -274,6 +280,11 @@ class _TournamentSecondScreenViewState
   _BestPerformanceNotice? _activePerformancePopup;
   Timer? _performancePopupTimer;
   bool _tournamentStartNoticeShown = false;
+  final Map<String, String> _previousKratzerEliminatedPlayers = {};
+  int? _previousKratzerStageIndex;
+  _KratzerEliminationNotice? _activeKratzerEliminationNotice;
+  Timer? _kratzerEliminationPopupTimer;
+  int _kratzerEliminationNoticeSequence = 0;
 
   TournamentStorage get _storage => widget.storage ?? TournamentStorage();
   LocalAppDatabase get _database => widget.database ?? LocalAppDatabase();
@@ -787,6 +798,10 @@ class _TournamentSecondScreenViewState
           match.finishedAt != null ||
           match.hasResult,
     );
+    _previousKratzerStageIndex = tournament.activeStageIndex;
+    _previousKratzerEliminatedPlayers.addAll(
+      _eliminatedKratzerPlayers(tournament),
+    );
   }
 
   void _syncLiveAnimations(CreatedTournament current) {
@@ -839,6 +854,58 @@ class _TournamentSecondScreenViewState
     _previousBestPerformanceCounts
       ..clear()
       ..addAll(counts);
+
+    final eliminatedPlayers = _eliminatedKratzerPlayers(current);
+    if (_previousKratzerStageIndex != current.activeStageIndex) {
+      _previousKratzerStageIndex = current.activeStageIndex;
+      _previousKratzerEliminatedPlayers
+        ..clear()
+        ..addAll(eliminatedPlayers);
+      return;
+    }
+    final newlyEliminated = eliminatedPlayers.entries
+        .where(
+          (entry) => !_previousKratzerEliminatedPlayers.containsKey(entry.key),
+        )
+        .map((entry) => entry.value)
+        .toList();
+    _previousKratzerEliminatedPlayers
+      ..clear()
+      ..addAll(eliminatedPlayers);
+    if (newlyEliminated.isNotEmpty) {
+      final stageIndex = current.activeStageIndex.clamp(
+        0,
+        current.runStages.length - 1,
+      );
+      final stage = current.runStages[stageIndex];
+      if (stage is KnockoutTournamentRunStage && stage.isKratzer) {
+        _showKratzerEliminationPopup(
+          newlyEliminated,
+          stage.kratzerLifeDisplayStyle,
+        );
+      }
+    }
+  }
+
+  Map<String, String> _eliminatedKratzerPlayers(CreatedTournament tournament) {
+    if (tournament.runStages.isEmpty) return const {};
+    final stageIndex = tournament.activeStageIndex.clamp(
+      0,
+      tournament.runStages.length - 1,
+    );
+    final stage = tournament.runStages[stageIndex];
+    if (stage is! KnockoutTournamentRunStage || !stage.isKratzer) {
+      return const {};
+    }
+    final scratches = const KratzerEngine().scratchCounts(
+      stage.matches.where((match) => match.isResolved),
+    );
+    return {
+      for (final player in stage.participants)
+        if ((scratches[player] ?? player.kratzerStartingScratches) >=
+            stage.eliminationLossLimit)
+          player.profileId ?? player.name: player.name,
+    };
   }
 
   String _performanceLabel(BestPerformance performance) =>
@@ -858,6 +925,24 @@ class _TournamentSecondScreenViewState
     _performancePopupTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       setState(() => _activePerformancePopup = null);
+    });
+    if (mounted) setState(() {});
+  }
+
+  void _showKratzerEliminationPopup(
+    List<String> playerNames,
+    KratzerLifeDisplayStyle displayStyle,
+  ) {
+    final key = 'kratzer-elimination-${_kratzerEliminationNoticeSequence++}';
+    _activeKratzerEliminationNotice = (
+      key: key,
+      playerNames: List.unmodifiable(playerNames),
+      displayStyle: displayStyle,
+    );
+    _kratzerEliminationPopupTimer?.cancel();
+    _kratzerEliminationPopupTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      setState(() => _activeKratzerEliminationNotice = null);
     });
     if (mounted) setState(() {});
   }
@@ -1002,6 +1087,7 @@ class _TournamentSecondScreenViewState
       timer.cancel();
     }
     _performancePopupTimer?.cancel();
+    _kratzerEliminationPopupTimer?.cancel();
     _leagueStandingsScrollController.dispose();
     _recentResultsController.dispose();
     _kratzerLossFilterController.dispose();
@@ -1587,8 +1673,59 @@ class _TournamentSecondScreenViewState
       ),
     );
 
+    final eliminationNotice = _activeKratzerEliminationNotice;
     final performanceNotice = _activePerformancePopup;
-    final content = widget.isStandaloneWindow && performanceNotice != null
+    final content = widget.isStandaloneWindow && eliminationNotice != null
+        ? Stack(
+            key: const ValueKey('second-screen-elimination-overlay'),
+            children: [
+              ColorFiltered(
+                colorFilter:
+                    eliminationNotice.displayStyle ==
+                        KratzerLifeDisplayStyle.scratches
+                    ? const ColorFilter.matrix([
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                      ])
+                    : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
+                child: viewWidget,
+              ),
+              Positioned.fill(
+                child: KratzerEliminationPopup(
+                  key: ValueKey(
+                    'second-screen-elimination-popup-${eliminationNotice.key}',
+                  ),
+                  displayStyle: eliminationNotice.displayStyle,
+                  playerNames: eliminationNotice.playerNames,
+                  onDismiss: () {
+                    _kratzerEliminationPopupTimer?.cancel();
+                    if (mounted) {
+                      setState(() => _activeKratzerEliminationNotice = null);
+                    }
+                  },
+                ),
+              ),
+            ],
+          )
+        : widget.isStandaloneWindow && performanceNotice != null
         ? Stack(
             key: const ValueKey('second-screen-performance-overlay'),
             children: [

@@ -153,7 +153,7 @@ class RecentMatchResultLogEntry extends StatelessWidget {
                     match.isAnnulled
                         ? 'annulliert'
                         : match.isKratzer
-                        ? match.scoreLabel
+                        ? _recentKratzerScoreLabel(match)
                         : winnerFirstScore(match),
                     style: TextStyle(
                       color: match.isKratzer
@@ -295,6 +295,24 @@ class RecentMatchResultLogEntry extends StatelessWidget {
       ),
     );
   }
+}
+
+String _recentKratzerScoreLabel(GroupMatch match) {
+  if (match.manualScratchAdjustment != 0) {
+    final amount = match.manualScratchAdjustment;
+    return 'Manuelle Kratzerkorrektur: '
+        '${amount > 0 ? '+' : ''}$amount Kratzer';
+  }
+  if (match.kratzerLifeChanges.isNotEmpty) {
+    return match.kratzerLifeChanges
+        .map((change) {
+          final amount = change.amount;
+          return '${change.player.name} '
+              '(${amount > 0 ? '+' : ''}$amount Kratzer)';
+        })
+        .join(' · ');
+  }
+  return match.scoreLabel;
 }
 
 String? _recentPlayerStatus(

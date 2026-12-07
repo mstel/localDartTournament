@@ -1799,6 +1799,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   void _reinitializeFixedSchedule() {
     if (widget.tournament.directorPlayOrderMode != 'fixed_schedule') return;
+    final activeStage = _activeStageIndex < widget.tournament.runStages.length
+        ? widget.tournament.runStages[_activeStageIndex]
+        : null;
+    if (activeStage is KnockoutTournamentRunStage && activeStage.isKratzer) {
+      for (final match in activeStage.matches) {
+        match.fixedScheduleOrder = null;
+      }
+      widget.tournament.fixedScheduleManuallyAdjusted = false;
+      return;
+    }
     final controller = const OrderOfPlayController();
     for (final entry in controller.entries(widget.tournament)) {
       entry.match.fixedScheduleOrder = null;
@@ -2028,10 +2038,22 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     _restoreCompletedGroupDrawForActiveStage();
     _advanceKnockoutWinners();
     _ensureGroupDeciders();
-    if (widget.tournament.directorPlayOrderMode == 'fixed_schedule') {
-      const OrderOfPlayController().initializeFixedSchedule(widget.tournament);
+    final activeStage = _activeStageIndex < widget.tournament.runStages.length
+        ? widget.tournament.runStages[_activeStageIndex]
+        : null;
+    if (activeStage is KnockoutTournamentRunStage && activeStage.isKratzer) {
+      for (final match in activeStage.matches) {
+        match.fixedScheduleOrder = null;
+      }
+      widget.tournament.fixedScheduleManuallyAdjusted = false;
     } else {
-      _initializeGlobalWaitlist();
+      if (widget.tournament.directorPlayOrderMode == 'fixed_schedule') {
+        const OrderOfPlayController().initializeFixedSchedule(
+          widget.tournament,
+        );
+      } else {
+        _initializeGlobalWaitlist();
+      }
     }
     _lastAchievementResultSignature = _achievementResultSignature();
     unawaited(_loadTieBreakEloRatings());
@@ -4139,6 +4161,31 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           previousManuallyAdjusted;
       setState(() {});
     }
+  }
+
+  Future<void> _recomputeKratzerEncounters() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Neue Kratzer-Begegnungen automatisch erstellen?'),
+        content: const Text(
+          'Bereits gespielte und laufende Partien bleiben erhalten. '
+          'Freie Teilnehmende werden anhand des aktuellen Lebensstands neu gepaart.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Begegnungen erstellen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _createKratzerEncounters(automaticOnly: true);
   }
 
   Future<void> _openFixedScheduleEditor(FixedScheduleEditorScope scope) async {
@@ -7639,7 +7686,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     _continueKratzerRoundAdvance(stage, lastRound);
   }
 
-  Future<void> _createKratzerEncounters() async {
+  Future<void> _createKratzerEncounters({bool automaticOnly = false}) async {
     if (_savingKratzerHandicapSettings) return;
     final stageIndex = _activeStageIndex;
     if (stageIndex >= widget.tournament.runStages.length) return;
@@ -7684,99 +7731,103 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       return;
     }
 
-    final selection =
-        await showDialog<
-          ({bool automatic, Map<int, List<TournamentPlayer>> assignments})
-        >(
-          context: context,
-          builder: (context) {
-            final selected = <int, Set<TournamentPlayer>>{
-              for (final board in availableBoards) board: <TournamentPlayer>{},
-            };
-            return StatefulBuilder(
-              builder: (context, setDialogState) => AlertDialog(
-                title: const Text('Neue Kratzer-Begegnungen'),
-                content: SizedBox(
-                  width: 640,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height * 0.62,
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Freie Teilnehmer: ${freePlayers.length}. Wähle je Board 2 bis 6 Spieler; eine Person kann nur auf einem Board stehen.',
-                          ),
-                          for (final board in availableBoards) ...[
-                            const Divider(),
+    final selection = automaticOnly
+        ? (automatic: true, assignments: <int, List<TournamentPlayer>>{})
+        : await showDialog<
+            ({bool automatic, Map<int, List<TournamentPlayer>> assignments})
+          >(
+            context: context,
+            builder: (context) {
+              final selected = <int, Set<TournamentPlayer>>{
+                for (final board in availableBoards)
+                  board: <TournamentPlayer>{},
+              };
+              return StatefulBuilder(
+                builder: (context, setDialogState) => AlertDialog(
+                  title: const Text('Neue Kratzer-Begegnungen'),
+                  content: SizedBox(
+                    width: 640,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.62,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                             Text(
-                              widget.tournament.boardDisplayName(board),
-                              style: Theme.of(context).textTheme.titleSmall,
+                              'Freie Teilnehmer: ${freePlayers.length}. Wähle je Board 2 bis 6 Spieler; eine Person kann nur auf einem Board stehen.',
                             ),
-                            for (final player in freePlayers)
-                              CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                dense: true,
-                                title: Text(player.name),
-                                value: selected[board]!.contains(player),
-                                onChanged: (checked) {
-                                  setDialogState(() {
-                                    if (checked == true) {
-                                      for (final group in selected.values) {
-                                        group.remove(player);
-                                      }
-                                      selected[board]!.add(player);
-                                    } else {
-                                      selected[board]!.remove(player);
-                                    }
-                                  });
-                                },
+                            for (final board in availableBoards) ...[
+                              const Divider(),
+                              Text(
+                                widget.tournament.boardDisplayName(board),
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
+                              for (final player in freePlayers)
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  title: Text(player.name),
+                                  value: selected[board]!.contains(player),
+                                  onChanged: (checked) {
+                                    setDialogState(() {
+                                      if (checked == true) {
+                                        for (final group in selected.values) {
+                                          group.remove(player);
+                                        }
+                                        selected[board]!.add(player);
+                                      } else {
+                                        selected[board]!.remove(player);
+                                      }
+                                    });
+                                  },
+                                ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Abbrechen'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(context, (
+                        automatic: true,
+                        assignments: <int, List<TournamentPlayer>>{},
+                      )),
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Automatisch paaren'),
+                    ),
+                    FilledButton(
+                      onPressed:
+                          selected.values.any(
+                                (players) =>
+                                    players.isNotEmpty &&
+                                    (players.length < 2 || players.length > 6),
+                              ) ||
+                              selected.values.every(
+                                (players) => players.isEmpty,
+                              )
+                          ? null
+                          : () => Navigator.pop(context, (
+                              automatic: false,
+                              assignments: {
+                                for (final entry in selected.entries)
+                                  if (entry.value.isNotEmpty)
+                                    entry.key: entry.value.toList(),
+                              },
+                            )),
+                      child: const Text('Begegnungen erstellen'),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Abbrechen'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.pop(context, (
-                      automatic: true,
-                      assignments: <int, List<TournamentPlayer>>{},
-                    )),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Automatisch paaren'),
-                  ),
-                  FilledButton(
-                    onPressed:
-                        selected.values.any(
-                              (players) =>
-                                  players.isNotEmpty &&
-                                  (players.length < 2 || players.length > 6),
-                            ) ||
-                            selected.values.every((players) => players.isEmpty)
-                        ? null
-                        : () => Navigator.pop(context, (
-                            automatic: false,
-                            assignments: {
-                              for (final entry in selected.entries)
-                                if (entry.value.isNotEmpty)
-                                  entry.key: entry.value.toList(),
-                            },
-                          )),
-                    child: const Text('Begegnungen erstellen'),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
+              );
+            },
+          );
     if (selection == null || !mounted) return;
 
     final previousMatches = current.rounds.expand((round) => round).toList();
@@ -8992,6 +9043,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                             key: const ValueKey(
                                               'kratzer-pairing-mode',
                                             ),
+                                            isExpanded: true,
                                             initialValue:
                                                 kratzerStage!
                                                     .kratzerPlayUntilElimination
@@ -9005,25 +9057,25 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   'Kratzer-Spielplanmodus',
                                               border: OutlineInputBorder(),
                                               helperText:
-                                                  'Der gewählte Modus gilt für alle folgenden Begegnungen.',
+                                                  'Automatisch werden neue Begegnungen erst erstellt, wenn alle Partien der Runde beendet sind. Für freie Teilnehmende kannst du vorher manuell neue Begegnungen starten.',
                                             ),
                                             items: const [
                                               DropdownMenuItem(
                                                 value: 'dynamic',
                                                 child: Text(
-                                                  'Dynamisch mischen (abwechslungsreiche Begegnungen)',
+                                                  'Dynamisch mischen (abwechslungsreiche Begegnungen) · wartet auf alle Partien der Runde',
                                                 ),
                                               ),
                                               DropdownMenuItem(
                                                 value: 'same_scratch_count',
                                                 child: Text(
-                                                  'Teilnehmer mit gleichem Lebensstand bevorzugen (ausbalancierte Begegnungen)',
+                                                  'Teilnehmer mit gleichem Lebensstand bevorzugen (ausbalancierte Begegnungen) · wartet auf alle Partien der Runde',
                                                 ),
                                               ),
                                               DropdownMenuItem(
                                                 value: 'play_until_elimination',
                                                 child: Text(
-                                                  'Gruppen bis zum Ausscheiden eines Spielers beibehalten (weniger Boardwechsel und neue Begegnungen)',
+                                                  'Gruppen bis zum Ausscheiden eines Spielers beibehalten (weniger Boardwechsel und neue Begegnungen) · Runde abwarten, Gruppen beibehalten',
                                                 ),
                                               ),
                                             ],
@@ -9240,10 +9292,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               },
                                             ),
                                           ),
-                                        if (widget
-                                                .tournament
-                                                .directorPlayOrderMode ==
-                                            'fixed_schedule')
+                                        if (isKratzerStage ||
+                                            widget
+                                                    .tournament
+                                                    .directorPlayOrderMode ==
+                                                'fixed_schedule')
                                           Padding(
                                             padding: const EdgeInsets.only(
                                               top: 8,
@@ -9252,9 +9305,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                if (widget
-                                                    .tournament
-                                                    .fixedScheduleManuallyAdjusted)
+                                                if (!isKratzerStage &&
+                                                    widget
+                                                        .tournament
+                                                        .fixedScheduleManuallyAdjusted)
                                                   const Padding(
                                                     padding: EdgeInsets.only(
                                                       bottom: 8,
@@ -9272,8 +9326,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   runSpacing: 8,
                                                   children: [
                                                     OutlinedButton.icon(
-                                                      onPressed:
-                                                          _recomputeFixedSchedule,
+                                                      onPressed: isKratzerStage
+                                                          ? _recomputeKratzerEncounters
+                                                          : _recomputeFixedSchedule,
                                                       icon: const Icon(
                                                         Icons.replay_outlined,
                                                       ),
@@ -9285,11 +9340,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                       key: const ValueKey(
                                                         'edit-fixed-schedule-per-board',
                                                       ),
-                                                      onPressed: () =>
-                                                          _openFixedScheduleEditor(
-                                                            FixedScheduleEditorScope
-                                                                .perBoard,
-                                                          ),
+                                                      onPressed: isKratzerStage
+                                                          ? _createKratzerEncounters
+                                                          : () => _openFixedScheduleEditor(
+                                                              FixedScheduleEditorScope
+                                                                  .perBoard,
+                                                            ),
                                                       icon: const Icon(
                                                         Icons
                                                             .grid_view_outlined,
@@ -9298,22 +9354,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                         'Spielplan je Board bearbeiten',
                                                       ),
                                                     ),
-                                                    OutlinedButton.icon(
-                                                      key: const ValueKey(
-                                                        'edit-fixed-schedule-overall',
+                                                    if (!isKratzerStage)
+                                                      OutlinedButton.icon(
+                                                        key: const ValueKey(
+                                                          'edit-fixed-schedule-overall',
+                                                        ),
+                                                        onPressed: () =>
+                                                            _openFixedScheduleEditor(
+                                                              FixedScheduleEditorScope
+                                                                  .overall,
+                                                            ),
+                                                        icon: const Icon(
+                                                          Icons.list_alt,
+                                                        ),
+                                                        label: const Text(
+                                                          'Gesamten Spielplan bearbeiten',
+                                                        ),
                                                       ),
-                                                      onPressed: () =>
-                                                          _openFixedScheduleEditor(
-                                                            FixedScheduleEditorScope
-                                                                .overall,
-                                                          ),
-                                                      icon: const Icon(
-                                                        Icons.list_alt,
-                                                      ),
-                                                      label: const Text(
-                                                        'Gesamten Spielplan bearbeiten',
-                                                      ),
-                                                    ),
                                                   ],
                                                 ),
                                               ],
@@ -9324,6 +9381,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                 .directorModeEnabled &&
                                             widget.tournament.leagueMatch ==
                                                 null &&
+                                            !isKratzerStage &&
                                             widget
                                                     .tournament
                                                     .directorPlayOrderMode ==
@@ -9386,6 +9444,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                 .directorModeEnabled &&
                                             widget.tournament.leagueMatch ==
                                                 null &&
+                                            !isKratzerStage &&
                                             widget
                                                     .tournament
                                                     .directorPlayOrderMode ==
@@ -9440,6 +9499,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                 .directorModeEnabled &&
                                             widget.tournament.leagueMatch ==
                                                 null &&
+                                            !isKratzerStage &&
                                             widget
                                                     .tournament
                                                     .directorSchedulingStrategy ==
@@ -9459,7 +9519,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                 null &&
                                             widget
                                                 .tournament
-                                                .directorModeEnabled)
+                                                .directorModeEnabled &&
+                                            !isKratzerStage)
                                           SwitchListTile(
                                             contentPadding: EdgeInsets.zero,
                                             title: const Text(
@@ -10268,8 +10329,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               const SizedBox(height: 12),
                               _achievementSettingsCard(),
                             ],
-                            const SizedBox(height: 12),
-                            _hintSettingsCard(),
+                            if (!widget.tournament.isKratzerTournament) ...[
+                              const SizedBox(height: 12),
+                              _hintSettingsCard(),
+                            ],
                             const SizedBox(height: 12),
                             _tournamentTimingSettingsCard(),
                             const SizedBox(height: 12),

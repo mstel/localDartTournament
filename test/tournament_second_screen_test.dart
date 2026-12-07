@@ -1542,6 +1542,92 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Kratzer elimination notices follow the selected life display', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final style in KratzerLifeDisplayStyle.values) {
+      final players = [
+        TournamentPlayer.generated(1).copyWith(name: 'Marvin'),
+        TournamentPlayer.generated(2).copyWith(name: 'Alex'),
+      ];
+      final match = GroupMatch(
+        players: players,
+        scratchEligiblePlayers: players,
+        isKratzer: true,
+        round: 1,
+      );
+      final tournament = CreatedTournament(
+        name: 'Kratzer',
+        players: players,
+        stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+        runStages: [
+          KnockoutTournamentRunStage(
+            name: 'Kratzer',
+            rounds: [
+              [match],
+            ],
+            isKratzer: true,
+            eliminationLossLimit: 1,
+            kratzerLifeDisplayStyle: style,
+            participants: players,
+          ),
+        ],
+      );
+
+      Widget buildView() => MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            key: const ValueKey('tv'),
+            tournament: tournament,
+            isStandaloneWindow: true,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildView());
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('second-screen-elimination-overlay')),
+        findsNothing,
+      );
+
+      match.kratzerLifeChanges = [
+        KratzerLifeChange(player: players.first, amount: 1),
+      ];
+      await tester.pumpWidget(buildView());
+      await tester.pump();
+
+      final overlay = find.byKey(
+        const ValueKey('second-screen-elimination-overlay'),
+      );
+      expect(overlay, findsOneWidget);
+      expect(find.text('Marvin'), findsAtLeastNWidgets(1));
+      expect(
+        find.descendant(
+          of: overlay,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                widget.data ==
+                    (style == KratzerLifeDisplayStyle.hearts
+                        ? 'GAME OVER'
+                        : 'Ausgeschieden') &&
+                widget.style?.fontSize == 56,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+  });
+
   testWidgets('four active matches use a two-column board layout', (
     tester,
   ) async {

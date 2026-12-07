@@ -165,6 +165,118 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Kratzer run settings offer only dynamic encounter controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+    final tournament = _tournament(hasResult: false)
+      ..directorModeEnabled = true
+      ..directorPlayOrderMode = 'fixed_schedule';
+    final players = tournament.players;
+    tournament
+      ..stages = [TournamentStage(name: 'Kratzer', type: 'kratzer')]
+      ..runStages = [
+        KnockoutTournamentRunStage(
+          name: 'Kratzer',
+          rounds: [
+            [
+              GroupMatch(
+                players: players,
+                scratchEligiblePlayers: players,
+                isKratzer: true,
+                round: 1,
+              ),
+            ],
+          ],
+          isKratzer: true,
+          eliminationLossLimit: 2,
+          participants: players,
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          tournamentStorage: storage,
+          runController: TournamentRunController(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (tournament.runStages.single as KnockoutTournamentRunStage).matches.every(
+        (match) => match.fixedScheduleOrder == null,
+      ),
+      isTrue,
+      reason:
+          'fixed order values: ${(tournament.runStages.single as KnockoutTournamentRunStage).matches.map((match) => match.fixedScheduleOrder).toList()}',
+    );
+
+    await tester.tap(find.text('Einstellungen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('director-settings')));
+    await tester.pumpAndSettle();
+
+    final perBoardButton = find.byKey(
+      const ValueKey('edit-fixed-schedule-per-board'),
+    );
+    await tester.scrollUntilVisible(
+      perBoardButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(perBoardButton, findsOneWidget);
+    expect(find.text('Gesamten Spielplan bearbeiten'), findsNothing);
+    expect(find.text('Board Zuweisung'), findsNothing);
+    expect(find.text('Player Insights anzeigen'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('tournament-hint-settings')),
+      findsNothing,
+    );
+    final pairingMode = find.byKey(const ValueKey('kratzer-pairing-mode'));
+    await tester.ensureVisible(pairingMode);
+    await tester.pumpAndSettle();
+    await tester.tap(pairingMode);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('wartet auf alle Partien der Runde'),
+      findsAtLeastNWidgets(2),
+    );
+    await tester.tap(find.textContaining('Dynamisch mischen').last);
+    await tester.pumpAndSettle();
+
+    final recomputeButton = find.widgetWithText(
+      OutlinedButton,
+      'Spielplan neu berechnen',
+    );
+    await tester.ensureVisible(recomputeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(recomputeButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Neue Kratzer-Begegnungen automatisch erstellen?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Begegnungen erstellen'));
+    await tester.pumpAndSettle();
+    final updatedStage =
+        tournament.runStages.single as KnockoutTournamentRunStage;
+    expect(updatedStage.matches, hasLength(1));
+    expect(updatedStage.matches.single.boardNumber, 1);
+
+    await tester.ensureVisible(perBoardButton);
+    await tester.pumpAndSettle();
+    await tester.tap(perBoardButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Neue Kratzer-Begegnungen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('director settings persist when the page is reopened', (
     tester,
   ) async {

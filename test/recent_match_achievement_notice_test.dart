@@ -113,4 +113,41 @@ void main() {
     expect(find.textContaining('Maximum'), findsNothing);
     expect(match.achievementNotifications, hasLength(1));
   });
+
+  testWidgets('recent Kratzer results label life changes explicitly', (
+    tester,
+  ) async {
+    final player = TournamentPlayer(
+      profileId: 'player-1',
+      name: 'Marvin',
+      isGenerated: false,
+    );
+    final tournament = CreatedTournament(
+      name: 'Kratzer',
+      players: [player],
+      stages: const [],
+      runStages: const [],
+    );
+    final match = GroupMatch(
+      isKratzer: true,
+      players: [player],
+      kratzerLifeChanges: [KratzerLifeChange(player: player, amount: 1)],
+      round: 1,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentMatchResultLogEntry(
+            tournament: tournament,
+            match: match,
+            eloChanges: const [],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Marvin (+1 Kratzer)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
