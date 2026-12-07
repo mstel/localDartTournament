@@ -4,6 +4,22 @@ import 'package:dart_tournament_manager/features/tournaments/domain/tournament_m
 import 'package:dart_tournament_manager/features/tournaments/modes/kratzer/kratzer_engine.dart';
 
 void main() {
+  test('Kratzer matches do not count as player statistics', () {
+    final player = TournamentPlayer(name: 'Testspieler', isGenerated: false);
+    final match = GroupMatch(
+      players: [
+        player,
+        const TournamentPlayer(name: 'Gegner', isGenerated: false),
+      ],
+      isKratzer: true,
+      round: 1,
+      scratchedPlayer: player,
+    );
+
+    expect(match.hasResult, isTrue);
+    expect(match.countsForStatistics, isFalse);
+  });
+
   TournamentPlayer player(int number) => TournamentPlayer.generated(number);
 
   test('round assignment balances 2–6 players across usable boards', () {

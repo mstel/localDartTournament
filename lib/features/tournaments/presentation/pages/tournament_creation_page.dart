@@ -130,7 +130,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   String _knockoutSeedingMode = 'cross';
   bool get _hasTeamParticipants => _players.any((player) => player.isTeam);
   bool get _effectiveCountsForRanking =>
-      _countsForRanking && !_hasTeamParticipants;
+      _countsForRanking && !_hasTeamParticipants && !_hasKratzerStage;
   List<String> get _effectiveRankingIds =>
       _effectiveCountsForRanking ? _localRankingIds : const [];
   bool _groupDrawOnStart = false;

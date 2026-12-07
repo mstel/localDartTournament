@@ -39,6 +39,8 @@ class TournamentSummaryCard extends StatelessWidget {
         ? league.variant == LeagueMatchVariant.traditional
               ? 'Ligaspiel'
               : 'Angepasstes Freundschafts-/Ligaspiel'
+        : tournament.isKratzerTournament
+        ? 'Kratzer Turnier'
         : tournament.countsForRanking && tournament.rankingIds.isNotEmpty
         ? 'Ranglistenturnier'
         : 'Normales Turnier';

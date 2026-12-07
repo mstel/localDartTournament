@@ -1,3 +1,15 @@
+# 4.4.6+166
+
+- **Kratzer-Paarungen**: Der feste Spielplan und seine Bearbeitungsaktionen
+  entfallen. In der Übersicht werden nur die Begegnungen der aktuellen Runde
+  angezeigt; manuelles Erstellen und automatisches Neu-Paaren sind direkt
+  erreichbar. Die Leitungsansicht blendet den separaten Spielplan aus.
+- **Live-Ticker**: Kratzer-Neuigkeiten stehen gemeinsam mit den beendeten
+  Matches in einem Ticker statt in einem zweiten, separaten Bereich.
+- **Turnierliste**: Kratzer-Turniere sind als eigene Turnierart bezeichnet
+  und filterbar. Sie zählen nicht zu Ranglisten oder Spielerstatistiken;
+  die Veröffentlichung auf der Website bleibt möglich.
+
 # 4.4.5+165
 
 - **Kratzer-Live-Ticker**: Lebensänderungen werden mit „Kratzer“ ausgeschrieben.

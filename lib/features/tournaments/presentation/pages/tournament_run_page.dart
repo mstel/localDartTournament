@@ -1798,7 +1798,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   }
 
   void _reinitializeFixedSchedule() {
-    if (widget.tournament.directorPlayOrderMode != 'fixed_schedule') return;
     final activeStage = _activeStageIndex < widget.tournament.runStages.length
         ? widget.tournament.runStages[_activeStageIndex]
         : null;
@@ -1806,9 +1805,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       for (final match in activeStage.matches) {
         match.fixedScheduleOrder = null;
       }
+      widget.tournament.directorPlayOrderMode = 'dynamic';
       widget.tournament.fixedScheduleManuallyAdjusted = false;
       return;
     }
+    if (widget.tournament.directorPlayOrderMode != 'fixed_schedule') return;
     final controller = const OrderOfPlayController();
     for (final entry in controller.entries(widget.tournament)) {
       entry.match.fixedScheduleOrder = null;
@@ -2045,6 +2046,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       for (final match in activeStage.matches) {
         match.fixedScheduleOrder = null;
       }
+      widget.tournament.directorPlayOrderMode = 'dynamic';
       widget.tournament.fixedScheduleManuallyAdjusted = false;
     } else {
       if (widget.tournament.directorPlayOrderMode == 'fixed_schedule') {
@@ -3777,6 +3779,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           : 'Traditionelles Ligaspiel';
     }
     if (tournament.importedArchive != null) return 'Challonge-Turnier';
+    if (tournament.isKratzerTournament) return 'Kratzer Turnier';
     if (tournament.countsForRanking && tournament.rankingIds.isNotEmpty) {
       return 'Ranglistenturnier';
     }
@@ -4161,31 +4164,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           previousManuallyAdjusted;
       setState(() {});
     }
-  }
-
-  Future<void> _recomputeKratzerEncounters() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Neue Kratzer-Begegnungen automatisch erstellen?'),
-        content: const Text(
-          'Bereits gespielte und laufende Partien bleiben erhalten. '
-          'Freie Teilnehmende werden anhand des aktuellen Lebensstands neu gepaart.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Begegnungen erstellen'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await _createKratzerEncounters(automaticOnly: true);
   }
 
   Future<void> _openFixedScheduleEditor(FixedScheduleEditorScope scope) async {
@@ -8793,6 +8771,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                       .isKratzer
                               ? _createKratzerEncounters
                               : null,
+                          onAutomaticallyCreateKratzerEncounters:
+                              _simulation == null &&
+                                  displayedStageIndex == _activeStageIndex &&
+                                  displayedTournament
+                                          .runStages[displayedStageIndex]
+                                      is KnockoutTournamentRunStage &&
+                                  (displayedTournament
+                                              .runStages[displayedStageIndex]
+                                          as KnockoutTournamentRunStage)
+                                      .isKratzer
+                              ? () => _createKratzerEncounters(
+                                  automaticOnly: true,
+                                )
+                              : null,
                           onFinishEarly: _simulation == null
                               ? _finishCurrentStageEarly
                               : null,
@@ -9292,7 +9284,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               },
                                             ),
                                           ),
-                                        if (isKratzerStage ||
+                                        if (!isKratzerStage &&
                                             widget
                                                     .tournament
                                                     .directorPlayOrderMode ==
@@ -9305,10 +9297,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                if (!isKratzerStage &&
-                                                    widget
-                                                        .tournament
-                                                        .fixedScheduleManuallyAdjusted)
+                                                if (widget
+                                                    .tournament
+                                                    .fixedScheduleManuallyAdjusted)
                                                   const Padding(
                                                     padding: EdgeInsets.only(
                                                       bottom: 8,
@@ -9326,9 +9317,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   runSpacing: 8,
                                                   children: [
                                                     OutlinedButton.icon(
-                                                      onPressed: isKratzerStage
-                                                          ? _recomputeKratzerEncounters
-                                                          : _recomputeFixedSchedule,
+                                                      onPressed:
+                                                          _recomputeFixedSchedule,
                                                       icon: const Icon(
                                                         Icons.replay_outlined,
                                                       ),
@@ -9340,12 +9330,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                       key: const ValueKey(
                                                         'edit-fixed-schedule-per-board',
                                                       ),
-                                                      onPressed: isKratzerStage
-                                                          ? _createKratzerEncounters
-                                                          : () => _openFixedScheduleEditor(
-                                                              FixedScheduleEditorScope
-                                                                  .perBoard,
-                                                            ),
+                                                      onPressed: () =>
+                                                          _openFixedScheduleEditor(
+                                                            FixedScheduleEditorScope
+                                                                .perBoard,
+                                                          ),
                                                       icon: const Icon(
                                                         Icons
                                                             .grid_view_outlined,
@@ -9354,23 +9343,22 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                         'Spielplan je Board bearbeiten',
                                                       ),
                                                     ),
-                                                    if (!isKratzerStage)
-                                                      OutlinedButton.icon(
-                                                        key: const ValueKey(
-                                                          'edit-fixed-schedule-overall',
-                                                        ),
-                                                        onPressed: () =>
-                                                            _openFixedScheduleEditor(
-                                                              FixedScheduleEditorScope
-                                                                  .overall,
-                                                            ),
-                                                        icon: const Icon(
-                                                          Icons.list_alt,
-                                                        ),
-                                                        label: const Text(
-                                                          'Gesamten Spielplan bearbeiten',
-                                                        ),
+                                                    OutlinedButton.icon(
+                                                      key: const ValueKey(
+                                                        'edit-fixed-schedule-overall',
                                                       ),
+                                                      onPressed: () =>
+                                                          _openFixedScheduleEditor(
+                                                            FixedScheduleEditorScope
+                                                                .overall,
+                                                          ),
+                                                      icon: const Icon(
+                                                        Icons.list_alt,
+                                                      ),
+                                                      label: const Text(
+                                                        'Gesamten Spielplan bearbeiten',
+                                                      ),
+                                                    ),
                                                   ],
                                                 ),
                                               ],

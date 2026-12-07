@@ -166,7 +166,7 @@ enum TournamentSortOption {
   final String label;
 }
 
-enum _TournamentListingKind { all, ranking, normal }
+enum _TournamentListingKind { all, ranking, normal, kratzer }
 
 class TournamentHomePage extends StatefulWidget {
   const TournamentHomePage({
@@ -316,7 +316,11 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
         return false;
       }
       if (_listingKind == _TournamentListingKind.normal &&
-          tournament.countsForRanking) {
+          (tournament.countsForRanking || tournament.isKratzerTournament)) {
+        return false;
+      }
+      if (_listingKind == _TournamentListingKind.kratzer &&
+          !tournament.isKratzerTournament) {
         return false;
       }
       if (_rankingFilter != null &&
@@ -764,6 +768,10 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
                                 DropdownMenuItem(
                                   value: _TournamentListingKind.normal,
                                   child: Text('Nur normale Turniere'),
+                                ),
+                                DropdownMenuItem(
+                                  value: _TournamentListingKind.kratzer,
+                                  child: Text('Nur Kratzer-Turniere'),
                                 ),
                               ],
                               onChanged: (value) => setState(

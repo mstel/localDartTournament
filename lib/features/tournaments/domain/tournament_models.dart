@@ -2005,7 +2005,10 @@ class GroupMatch {
   final int manualScratchAdjustment;
   int? fixedScheduleOrder;
   bool get countsForStatistics =>
-      hasResult && !withdrawalIgnored && manualScratchAdjustment == 0;
+      hasResult &&
+      !isKratzer &&
+      !withdrawalIgnored &&
+      manualScratchAdjustment == 0;
 
   bool get hasPlayers => isKratzer
       ? players.length >= 2 && players.length <= 6

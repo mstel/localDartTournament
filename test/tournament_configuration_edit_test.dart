@@ -221,16 +221,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('director-settings')));
     await tester.pumpAndSettle();
 
-    final perBoardButton = find.byKey(
-      const ValueKey('edit-fixed-schedule-per-board'),
-    );
-    await tester.scrollUntilVisible(
-      perBoardButton,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(perBoardButton, findsOneWidget);
+    expect(tournament.directorPlayOrderMode, 'dynamic');
+    expect(find.text('Spielplan neu berechnen'), findsNothing);
+    expect(find.text('Spielplan je Board bearbeiten'), findsNothing);
     expect(find.text('Gesamten Spielplan bearbeiten'), findsNothing);
     expect(find.text('Board Zuweisung'), findsNothing);
     expect(find.text('Player Insights anzeigen'), findsNothing);
@@ -250,30 +243,9 @@ void main() {
     await tester.tap(find.textContaining('Dynamisch mischen').last);
     await tester.pumpAndSettle();
 
-    final recomputeButton = find.widgetWithText(
-      OutlinedButton,
-      'Spielplan neu berechnen',
-    );
-    await tester.ensureVisible(recomputeButton);
-    await tester.pumpAndSettle();
-    await tester.tap(recomputeButton);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Neue Kratzer-Begegnungen automatisch erstellen?'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Begegnungen erstellen'));
-    await tester.pumpAndSettle();
-    final updatedStage =
-        tournament.runStages.single as KnockoutTournamentRunStage;
-    expect(updatedStage.matches, hasLength(1));
-    expect(updatedStage.matches.single.boardNumber, 1);
-
-    await tester.ensureVisible(perBoardButton);
-    await tester.pumpAndSettle();
-    await tester.tap(perBoardButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Neue Kratzer-Begegnungen'), findsOneWidget);
+    expect(find.text('Spielplan neu berechnen'), findsNothing);
+    expect(find.text('Spielplan je Board bearbeiten'), findsNothing);
+    expect(find.text('Gesamten Spielplan bearbeiten'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -228,10 +228,7 @@ void main() {
       );
       expect(infoToggle, findsOneWidget);
       expect(tester.widget<FilledButton>(infoToggle).onPressed, isNull);
-      expect(
-        find.text('Turnierinfos einblenden (2. Monitor)'),
-        findsOneWidget,
-      );
+      expect(find.text('Turnierinfos einblenden (2. Monitor)'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('second-screen-groups-toggle')),
         findsOneWidget,
@@ -497,6 +494,46 @@ void main() {
 
     expect(find.text('Ranglistencup 2025'), findsOneWidget);
     expect(find.text('Normales Turnier 2026'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Kratzer tournaments have their own kind filter and card label', (
+    tester,
+  ) async {
+    storage.tournaments
+      ..add(
+        CreatedTournament(
+          id: 'kratzer-event',
+          name: 'Kratzerabend',
+          players: const [],
+          stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+          runStages: const [],
+          countsForRanking: true,
+          rankingIds: const ['legacy-ranking'],
+        ),
+      )
+      ..add(
+        CreatedTournament(
+          id: 'regular-event',
+          name: 'Normales Turnier',
+          players: const [],
+          stages: const [],
+          runStages: const [],
+        ),
+      );
+    await showPage(tester);
+
+    expect(find.text('Kratzerabend'), findsOneWidget);
+    expect(find.text('Kratzer Turnier'), findsOneWidget);
+    expect(find.text('Normales Turnier'), findsAtLeastNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('tournament-kind-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nur Kratzer-Turniere').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kratzerabend'), findsOneWidget);
+    expect(find.text('Normales Turnier'), findsNothing);
+    expect(find.text('Kratzer Turnier'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

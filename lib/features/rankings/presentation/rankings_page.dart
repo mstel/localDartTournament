@@ -2256,10 +2256,11 @@ class _RankingTournamentsPageState extends State<_RankingTournamentsPage> {
         final tournaments = snapshot.data!
             .where(
               (tournament) =>
-                  !tournament.countsForRanking ||
-                  tournament.rankingIds.isEmpty ||
-                  tournament.rankingIds.length == 1 &&
-                      tournament.rankingIds.single == widget.ranking.id,
+                  !tournament.isKratzerTournament &&
+                  (!tournament.countsForRanking ||
+                      tournament.rankingIds.isEmpty ||
+                      tournament.rankingIds.length == 1 &&
+                          tournament.rankingIds.single == widget.ranking.id),
             )
             .toList();
         if (!_ready) {

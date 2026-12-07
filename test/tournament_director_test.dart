@@ -77,7 +77,113 @@ class _DirectorPreviewState extends State<DirectorPreview> {
   );
 }
 
+CreatedTournament kratzerFixture() {
+  const players = [
+    TournamentPlayer(name: 'Kratzer A', isGenerated: false),
+    TournamentPlayer(name: 'Kratzer B', isGenerated: false),
+  ];
+  final tournament = CreatedTournament(
+    name: 'Kratzer Runde',
+    players: players,
+    stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+    runStages: [
+      KnockoutTournamentRunStage(
+        name: 'Kratzer',
+        rounds: [
+          [
+            GroupMatch(
+              players: players,
+              isKratzer: true,
+              round: 1,
+              boardNumber: 1,
+            ),
+          ],
+        ],
+        isKratzer: true,
+        eliminationLossLimit: 3,
+        participants: players,
+      ),
+    ],
+    boardCount: 2,
+    directorModeEnabled: true,
+  );
+  tournament.addActivity(
+    'kratzer_encounters_created',
+    'Neue Kratzer-Begegnungen erstellt',
+  );
+  return tournament;
+}
+
+class KratzerDirectorPreview extends StatelessWidget {
+  const KratzerDirectorPreview({this.directorModeEnabled = false, super.key});
+
+  final bool directorModeEnabled;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: TournamentDirectorDashboard(
+        tournament: kratzerFixture(),
+        activeStage: 0,
+        directorModeEnabled: directorModeEnabled,
+        onChange: () async {},
+        onResult: (_) async {},
+        onBlock: (_) async {},
+        onCreateKratzerEncounters: () async {},
+        onAutomaticallyCreateKratzerEncounters: () async {},
+      ),
+    ),
+  );
+}
+
 void main() {
+  testWidgets(
+    'Kratzer rounds expose only current pairings and pairing actions',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: KratzerDirectorPreview()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Spielplan'), findsOneWidget);
+      expect(
+        find.text('Noch keine Begegnungen für die aktuelle Runde erstellt.'),
+        findsNothing,
+      );
+      expect(find.text('Neue Begegnungen erstellen'), findsOneWidget);
+      expect(find.text('Automatisch neu paaren'), findsOneWidget);
+      expect(
+        find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
+        findsOneWidget,
+      );
+      expect(find.text('Neuigkeiten'), findsOneWidget);
+      expect(find.text('Änderungen & Neuigkeiten'), findsNothing);
+      expect(find.text('Spielplan neu berechnen'), findsNothing);
+      expect(find.text('Spielplan je Board bearbeiten'), findsNothing);
+      expect(find.text('Gesamten Spielplan bearbeiten'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Kratzer Leitung omits the Spielplan panel but keeps pairing actions',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: KratzerDirectorPreview(directorModeEnabled: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Spielplan'), findsNothing);
+      expect(find.text('Neue Begegnungen erstellen'), findsOneWidget);
+      expect(find.text('Automatisch neu paaren'), findsOneWidget);
+      expect(find.text('Spielplan neu berechnen'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('dashboard shows the reduced open-match table', (tester) async {
     tester.view.physicalSize = const Size(800, 600);
     tester.view.devicePixelRatio = 1;

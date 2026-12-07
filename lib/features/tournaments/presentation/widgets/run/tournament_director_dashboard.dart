@@ -51,6 +51,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.canOperate = true,
     this.onCompleteStage,
     this.onCreateKratzerEncounters,
+    this.onAutomaticallyCreateKratzerEncounters,
     this.onFinishEarly,
     this.canCompleteStage = false,
     this.isLastStage = false,
@@ -95,6 +96,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
   final bool canOperate;
   final VoidCallback? onCompleteStage;
   final Future<void> Function()? onCreateKratzerEncounters;
+  final Future<void> Function()? onAutomaticallyCreateKratzerEncounters;
   final VoidCallback? onFinishEarly;
   final bool canCompleteStage;
   final bool isLastStage;
@@ -137,9 +139,11 @@ class _TournamentDirectorDashboardState
       TournamentDisplayPalette.forColorScheme(Theme.of(context).colorScheme);
 
   bool get _canRecomputeSchedule =>
+      !widget.tournament.isKratzerTournament &&
       widget.tournament.directorPlayOrderMode == 'fixed_schedule' &&
       widget.onRecomputeSchedule != null;
   bool get _canEditFixedSchedule =>
+      !widget.tournament.isKratzerTournament &&
       widget.tournament.directorPlayOrderMode == 'fixed_schedule' &&
       (widget.onEditFixedSchedulePerBoard != null ||
           widget.onEditFixedScheduleOverall != null);
@@ -434,6 +438,7 @@ class _TournamentDirectorDashboardState
   bool get _hideScheduleBoardLabels {
     final t = widget.tournament;
     return t.leagueMatch == null &&
+        !t.isKratzerTournament &&
         t.directorModeEnabled &&
         t.directorPlayOrderMode == 'fixed_schedule' &&
         t.directorSchedulingStrategy == 'global';
@@ -608,6 +613,7 @@ class _TournamentDirectorDashboardState
     bool hideBoardLabels = false,
     bool showTitle = true,
     VoidCallback? onUndoLastMatch,
+    List<Widget> extraContent = const [],
   }) => _box([
     if (showTitle)
       Wrap(
@@ -686,6 +692,7 @@ class _TournamentDirectorDashboardState
           final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
           final canReorder =
               title == 'Spielplan' &&
+              !widget.tournament.isKratzerTournament &&
               widget.tournament.directorPlayOrderMode == 'fixed_schedule' &&
               (widget.onReorderScheduleMatch != null ||
                   widget.onDeferScheduleMatch != null ||
@@ -728,7 +735,29 @@ class _TournamentDirectorDashboardState
           );
         },
       ),
+    if (extraContent.isNotEmpty) ...[
+      if (entries.isNotEmpty) const Divider(height: 24),
+      ...extraContent,
+    ],
   ]);
+
+  List<Widget> _kratzerEncounterButtons(String suffix) => [
+    if (widget.onCreateKratzerEncounters != null)
+      OutlinedButton.icon(
+        key: ValueKey('kratzer-create-encounters-$suffix'),
+        onPressed: () => unawaited(widget.onCreateKratzerEncounters!()),
+        icon: const Icon(Icons.groups_outlined),
+        label: const Text('Neue Begegnungen erstellen'),
+      ),
+    if (widget.onAutomaticallyCreateKratzerEncounters != null)
+      OutlinedButton.icon(
+        key: ValueKey('kratzer-auto-pair-$suffix'),
+        onPressed: () =>
+            unawaited(widget.onAutomaticallyCreateKratzerEncounters!()),
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('Automatisch neu paaren'),
+      ),
+  ];
 
   Widget _recentMatchLogEntry(
     GroupMatch match,
@@ -974,6 +1003,8 @@ class _TournamentDirectorDashboardState
 
   Widget _build(BuildContext context) {
     final t = widget.tournament;
+    final effectiveDynamicOrder =
+        t.isKratzerTournament || t.directorPlayOrderMode == 'dynamic';
     final isCustomLeague =
         t.leagueMatch?.variant == LeagueMatchVariant.adjusted;
     final state = TournamentDirectorSnapshot(t, widget.activeStage);
@@ -1024,7 +1055,7 @@ class _TournamentDirectorDashboardState
       tournament: t,
     );
     pendingMatches.sort((a, b) {
-      if (t.directorPlayOrderMode != 'dynamic') {
+      if (!effectiveDynamicOrder) {
         return pendingOrder[a]!.compareTo(pendingOrder[b]!);
       }
       final aIsPriority = flowPriority.prioritizedMatches.contains(a);
@@ -1037,7 +1068,7 @@ class _TournamentDirectorDashboardState
       if (priorityComparison != 0) return priorityComparison;
       return pendingOrder[a]!.compareTo(pendingOrder[b]!);
     });
-    if (t.directorPlayOrderMode != 'dynamic') {
+    if (!effectiveDynamicOrder) {
       directorPlan.sort((a, b) {
         final aRunning = runningMatches.contains(a.match);
         final bRunning = runningMatches.contains(b.match);
@@ -1047,6 +1078,7 @@ class _TournamentDirectorDashboardState
     }
     final fixedGlobalSchedule =
         t.directorModeEnabled &&
+        !t.isKratzerTournament &&
         t.directorPlayOrderMode == 'fixed_schedule' &&
         t.directorSchedulingStrategy == 'global';
     final fixedGlobalEntries = directorPlan
@@ -1300,7 +1332,7 @@ class _TournamentDirectorDashboardState
                                     ).textTheme.bodySmall,
                                   ),
                                   if (_prioritySettings.enabled &&
-                                      t.directorPlayOrderMode == 'dynamic' &&
+                                      effectiveDynamicOrder &&
                                       t.leagueMatch == null)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 2),
@@ -1406,6 +1438,8 @@ class _TournamentDirectorDashboardState
     final recommendedGroups = <RecommendedMatchGroup>[];
     final configuredBoards = state.configuredBoardsByGroup();
     final stage = t.runStages[widget.activeStage];
+    final isKratzerStage =
+        stage is KnockoutTournamentRunStage && stage.isKratzer;
     final orderedEntries = const OrderOfPlayController().orderedEntriesForStage(
       t,
       widget.activeStage,
@@ -1479,6 +1513,33 @@ class _TournamentDirectorDashboardState
             );
           });
     final latestResults = recentResults;
+    final kratzerActivity = isKratzerStage
+        ? t.activityLog.reversed
+              .where(
+                (entry) => {
+                  'kratzer_scratch_adjusted',
+                  'kratzer_settings_changed',
+                  'kratzer_encounters_created',
+                }.contains(entry.type),
+              )
+              .take(8)
+              .toList()
+        : const [];
+    final kratzerActivityWidgets = [
+      if (kratzerActivity.isNotEmpty)
+        Text('Neuigkeiten', style: Theme.of(context).textTheme.titleSmall),
+      for (final entry in kratzerActivity)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.info_outline),
+          title: Text(entry.message),
+          subtitle: Text(
+            '${entry.timestamp.hour.toString().padLeft(2, '0')}:'
+            '${entry.timestamp.minute.toString().padLeft(2, '0')}',
+          ),
+        ),
+    ];
     final flowNotices = flowPriority.notices;
     _observeNotices(flowNotices);
     String? tieBreakNotice;
@@ -1529,7 +1590,9 @@ class _TournamentDirectorDashboardState
         .length;
 
     final hasStageActions =
-        widget.onCreateKratzerEncounters != null ||
+        (widget.directorModeEnabled &&
+            (widget.onCreateKratzerEncounters != null ||
+                widget.onAutomaticallyCreateKratzerEncounters != null)) ||
         widget.onCompleteStage != null ||
         widget.onFinishEarly != null ||
         (widget.onReopenPreviousStage != null &&
@@ -1540,14 +1603,8 @@ class _TournamentDirectorDashboardState
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (widget.onCreateKratzerEncounters != null)
-                OutlinedButton.icon(
-                  key: const ValueKey('kratzer-create-encounters'),
-                  onPressed: () =>
-                      unawaited(widget.onCreateKratzerEncounters!()),
-                  icon: const Icon(Icons.groups_outlined),
-                  label: const Text('Neue Begegnungen erstellen'),
-                ),
+              if (widget.directorModeEnabled)
+                ..._kratzerEncounterButtons('director'),
               if (widget.onReopenPreviousStage != null &&
                   widget.canReopenPreviousStage)
                 OutlinedButton.icon(
@@ -1885,7 +1942,7 @@ class _TournamentDirectorDashboardState
             kratzerLivesPanel,
             const SizedBox(height: 12),
           ],
-          if (state.usesGlobalWaitlist) ...[
+          if (!isKratzerStage && state.usesGlobalWaitlist) ...[
             _box([
               GlobalWaitlistPanel(
                 snapshot: state,
@@ -1903,7 +1960,9 @@ class _TournamentDirectorDashboardState
               clock,
               const SizedBox(height: 12),
             ],
-          if (state.usesGlobalWaitlist)
+          if (isKratzerStage)
+            const SizedBox.shrink()
+          else if (state.usesGlobalWaitlist)
             _box([
               ExpansionTile(
                 key: const ValueKey('dynamic-director-schedule-expansion'),
@@ -1954,19 +2013,39 @@ class _TournamentDirectorDashboardState
                   'Spielplan',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                if (_canRecomputeSchedule || _canEditFixedSchedule)
+                if (isKratzerStage)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _kratzerEncounterButtons('overview'),
+                  )
+                else if (_canRecomputeSchedule || _canEditFixedSchedule)
                   _fixedScheduleActions('overview'),
               ],
             ),
             const SizedBox(height: 8),
-            RecommendedMatchesTable(
-              groups: recommendedGroups,
-              prioritizedMatches: flowPriority.prioritizedMatches,
-              deprioritizedMatches: flowPriority.deprioritizedMatches,
-              prioritizeForDisplay: false,
-              emptyMessage: 'Keine weiteren Paarungen in der aktiven Phase.',
-              dense: true,
-            ),
+            if (isKratzerStage)
+              _matchQueue(
+                'Spielplan',
+                directorPlan,
+                showTitle: false,
+                plannedBoards: {
+                  for (final assignment in upcoming)
+                    assignment.entry.match: assignment.board,
+                },
+                lockedMatches: runningMatches,
+                emptyMessage:
+                    'Noch keine Begegnungen für die aktuelle Runde erstellt.',
+              )
+            else
+              RecommendedMatchesTable(
+                groups: recommendedGroups,
+                prioritizedMatches: flowPriority.prioritizedMatches,
+                deprioritizedMatches: flowPriority.deprioritizedMatches,
+                prioritizeForDisplay: false,
+                emptyMessage: 'Keine weiteren Paarungen in der aktiven Phase.',
+                dense: true,
+              ),
           ]),
         ],
         const SizedBox(height: 12),
@@ -1978,42 +2057,8 @@ class _TournamentDirectorDashboardState
             showResult: true,
             maxColumns: 4,
             onUndoLastMatch: widget.onUndoLastMatch,
+            extraContent: kratzerActivityWidgets,
           ),
-        if (stage is KnockoutTournamentRunStage &&
-            stage.isKratzer &&
-            widget.tournament.activityLog.any(
-              (entry) => {
-                'kratzer_scratch_adjusted',
-                'kratzer_settings_changed',
-                'kratzer_encounters_created',
-              }.contains(entry.type),
-            ))
-          _box([
-            Text(
-              'Änderungen & Neuigkeiten',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final entry
-                in widget.tournament.activityLog.reversed
-                    .where(
-                      (entry) => {
-                        'kratzer_scratch_adjusted',
-                        'kratzer_settings_changed',
-                        'kratzer_encounters_created',
-                      }.contains(entry.type),
-                    )
-                    .take(8))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: const Icon(Icons.info_outline),
-                title: Text(entry.message),
-                subtitle: Text(
-                  '${entry.timestamp.hour.toString().padLeft(2, '0')}:'
-                  '${entry.timestamp.minute.toString().padLeft(2, '0')}',
-                ),
-              ),
-          ]),
       ],
     );
   }

@@ -1331,6 +1331,7 @@ String _tournamentTypeLabel(CreatedTournament tournament) {
         : 'Traditionelles Ligaspiel';
   }
   if (tournament.importedArchive != null) return 'Challonge-Turnier';
+  if (tournament.isKratzerTournament) return 'Kratzer Turnier';
   if (tournament.countsForRanking && tournament.rankingIds.isNotEmpty) {
     return 'Ranglistenturnier';
   }
