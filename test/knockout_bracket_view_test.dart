@@ -190,6 +190,18 @@ void main() {
         );
         expect(verticalState.position.maxScrollExtent, greaterThan(0));
         expect(
+          tester
+              .widget<Scrollbar>(
+                find.byKey(
+                  const ValueKey(
+                    'double-elimination-bracket-vertical-scrollbar',
+                  ),
+                ),
+              )
+              .controller,
+          isNotNull,
+        );
+        expect(
           tester.getTopLeft(find.text('Losers Bracket')).dy,
           greaterThan(
             tester

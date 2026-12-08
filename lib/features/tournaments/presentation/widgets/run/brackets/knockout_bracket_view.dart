@@ -1076,99 +1076,95 @@ class _DoubleEliminationBracketView extends StatelessWidget {
       ..._matchesWithLabel(stage.rounds, _doubleResetFinalLabel),
     ];
 
-    return Scrollbar(
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        key: const PageStorageKey('double-elimination-bracket-vertical'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _BracketBandTitle(title: 'Winners Bracket'),
-            const SizedBox(height: 8),
-            _BracketTreeLayout(
-              totalRounds: winnersRounds.length,
-              columnWidth: 260,
-              cardHeight: _compactBracketCardHeight(context),
-              firstRoundGap: 12,
-              useBalancedColumnLayout: true,
-              allowVerticalScroll: false,
-              viewportKey: 'double-winners-bracket',
-              roundMatches: winnersRounds,
-              sourceMatches: sourceMatches,
-              roundTitles: [
-                for (var index = 0; index < winnersRounds.length; index++)
-                  _bracketRoundTitle(index, winnersRounds.length),
-              ],
-              roundCards: [
-                for (
-                  var roundIndex = 0;
-                  roundIndex < winnersRounds.length;
-                  roundIndex++
-                )
-                  _matchCards(
-                    winnersRounds[roundIndex],
-                    roundIndex,
-                    winnersRounds.length,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _BracketBandTitle(title: 'Losers Bracket'),
-            const SizedBox(height: 8),
-            _BracketTreeLayout(
-              totalRounds: losersRounds.length,
-              columnWidth: 260,
-              cardHeight: _compactBracketCardHeight(context),
-              firstRoundGap: 12,
-              useBalancedColumnLayout: true,
-              allowVerticalScroll: false,
-              viewportKey: 'double-losers-bracket',
-              roundMatches: losersRounds,
-              sourceMatches: sourceMatches,
-              roundTitles: [
-                for (var index = 0; index < losersRounds.length; index++)
-                  _bracketRoundTitle(index, losersRounds.length),
-              ],
-              roundCards: [
-                for (
-                  var roundIndex = 0;
-                  roundIndex < losersRounds.length;
-                  roundIndex++
-                )
-                  _matchCards(
-                    losersRounds[roundIndex],
-                    roundIndex,
-                    losersRounds.length,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _BracketBandTitle(title: 'Finale'),
-            const SizedBox(height: 8),
-            _BracketTreeLayout(
-              totalRounds: finalMatches.length,
-              columnWidth: 260,
-              cardHeight: _compactBracketCardHeight(context),
-              firstRoundGap: 12,
-              useBalancedColumnLayout: true,
-              allowVerticalScroll: false,
-              viewportKey: 'double-final-bracket',
-              roundMatches: [
-                for (final match in finalMatches) [match],
-              ],
-              sourceMatches: sourceMatches,
-              // Jedes Finale (inklusive Reset-Finale) bekommt eine eigene Spalte,
-              // damit die Spaltentitel zur Anzahl der Runden passt.
-              roundTitles: [
-                for (var i = 0; i < finalMatches.length; i++) 'Finale',
-              ],
-              roundCards: [
-                for (var i = 0; i < finalMatches.length; i++)
-                  _matchCards([finalMatches[i]], i, finalMatches.length),
-              ],
-            ),
-          ],
-        ),
+    return _DoubleEliminationBracketViewport(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _BracketBandTitle(title: 'Winners Bracket'),
+          const SizedBox(height: 8),
+          _BracketTreeLayout(
+            totalRounds: winnersRounds.length,
+            columnWidth: 260,
+            cardHeight: _compactBracketCardHeight(context),
+            firstRoundGap: 12,
+            useBalancedColumnLayout: true,
+            allowVerticalScroll: false,
+            viewportKey: 'double-winners-bracket',
+            roundMatches: winnersRounds,
+            sourceMatches: sourceMatches,
+            roundTitles: [
+              for (var index = 0; index < winnersRounds.length; index++)
+                _bracketRoundTitle(index, winnersRounds.length),
+            ],
+            roundCards: [
+              for (
+                var roundIndex = 0;
+                roundIndex < winnersRounds.length;
+                roundIndex++
+              )
+                _matchCards(
+                  winnersRounds[roundIndex],
+                  roundIndex,
+                  winnersRounds.length,
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _BracketBandTitle(title: 'Losers Bracket'),
+          const SizedBox(height: 8),
+          _BracketTreeLayout(
+            totalRounds: losersRounds.length,
+            columnWidth: 260,
+            cardHeight: _compactBracketCardHeight(context),
+            firstRoundGap: 12,
+            useBalancedColumnLayout: true,
+            allowVerticalScroll: false,
+            viewportKey: 'double-losers-bracket',
+            roundMatches: losersRounds,
+            sourceMatches: sourceMatches,
+            roundTitles: [
+              for (var index = 0; index < losersRounds.length; index++)
+                _bracketRoundTitle(index, losersRounds.length),
+            ],
+            roundCards: [
+              for (
+                var roundIndex = 0;
+                roundIndex < losersRounds.length;
+                roundIndex++
+              )
+                _matchCards(
+                  losersRounds[roundIndex],
+                  roundIndex,
+                  losersRounds.length,
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _BracketBandTitle(title: 'Finale'),
+          const SizedBox(height: 8),
+          _BracketTreeLayout(
+            totalRounds: finalMatches.length,
+            columnWidth: 260,
+            cardHeight: _compactBracketCardHeight(context),
+            firstRoundGap: 12,
+            useBalancedColumnLayout: true,
+            allowVerticalScroll: false,
+            viewportKey: 'double-final-bracket',
+            roundMatches: [
+              for (final match in finalMatches) [match],
+            ],
+            sourceMatches: sourceMatches,
+            // Jedes Finale (inklusive Reset-Finale) bekommt eine eigene Spalte,
+            // damit die Spaltentitel zur Anzahl der Runden passt.
+            roundTitles: [
+              for (var i = 0; i < finalMatches.length; i++) 'Finale',
+            ],
+            roundCards: [
+              for (var i = 0; i < finalMatches.length; i++)
+                _matchCards([finalMatches[i]], i, finalMatches.length),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1208,6 +1204,39 @@ class _DoubleEliminationBracketView extends StatelessWidget {
         ),
     ];
   }
+}
+
+class _DoubleEliminationBracketViewport extends StatefulWidget {
+  const _DoubleEliminationBracketViewport({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DoubleEliminationBracketViewport> createState() =>
+      _DoubleEliminationBracketViewportState();
+}
+
+class _DoubleEliminationBracketViewportState
+    extends State<_DoubleEliminationBracketViewport> {
+  final _verticalController = ScrollController();
+
+  @override
+  void dispose() {
+    _verticalController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    key: const ValueKey('double-elimination-bracket-vertical-scrollbar'),
+    controller: _verticalController,
+    thumbVisibility: true,
+    child: SingleChildScrollView(
+      key: const PageStorageKey('double-elimination-bracket-vertical'),
+      controller: _verticalController,
+      child: widget.child,
+    ),
+  );
 }
 
 class _TripleEliminationBracketView extends StatefulWidget {
