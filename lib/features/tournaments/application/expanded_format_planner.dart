@@ -295,7 +295,9 @@ class ExpandedFormatPlanner {
                   (request.preferredFinalStage == 'groups:round_robin' &&
                       mode == 'groups:round_robin') ||
                   (request.preferredFinalStage == 'groups:double_round_robin' &&
-                      mode == 'groups:double_round_robin'));
+                      mode == 'groups:double_round_robin') ||
+                  (request.preferredFinalStage == 'groups' &&
+                      mode.startsWith('groups:')));
           if (request.enabledModes != null &&
               !request.enabledModes!.contains(mode) &&
               !isPreferredFinal) {

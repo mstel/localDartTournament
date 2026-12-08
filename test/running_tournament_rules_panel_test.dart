@@ -348,7 +348,7 @@ Future<void> _expandRulesPanel(WidgetTester tester) async {
 
 void main() {
   for (final ranking in [false, true]) {
-    testWidgets('settings show the exact rules title above tie breakers '
+    testWidgets('single group phase hides irrelevant running rules '
         '(ranking=$ranking)', (tester) async {
       final tournament = _groupTournament(ranking: ranking);
       final storage = _MemoryTournamentStorage();
@@ -360,12 +360,9 @@ void main() {
       await tester.ensureVisible(tieBreakers);
       await tester.pumpAndSettle();
 
-      expect(title, findsOneWidget);
+      expect(title, findsNothing);
+      expect(find.byKey(_panelKey), findsNothing);
       expect(tieBreakers, findsOneWidget);
-      expect(
-        tester.getTopLeft(title).dy,
-        lessThan(tester.getTopLeft(tieBreakers).dy),
-      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -504,9 +501,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('last group phase hides qualifier count controls', (
-    tester,
-  ) async {
+  testWidgets('last group phase omits the empty rules panel', (tester) async {
     final tournament = _groupTournament();
     await _pumpRunPage(
       tester,
@@ -515,16 +510,9 @@ void main() {
       size: const Size(1440, 1400),
     );
     await _openSettings(tester);
-    await _expandRulesPanel(tester);
 
-    final panel = find.byKey(_panelKey);
-    expect(
-      find.descendant(
-        of: panel,
-        matching: find.byKey(const ValueKey('group-qualifier-count-field')),
-      ),
-      findsNothing,
-    );
+    expect(find.byKey(_panelKey), findsNothing);
+    expect(find.text(_rulesTitle), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -674,30 +662,9 @@ void main() {
       size: const Size(1440, 1400),
     );
     await _openSettings(tester);
-    await _expandRulesPanel(tester);
 
-    final panel = find.byKey(_panelKey);
-    final rulesWidget = find
-        .ancestor(of: panel, matching: find.byType(RunningTournamentRulesPanel))
-        .first;
-    expect(
-      tester.widget<RunningTournamentRulesPanel>(rulesWidget).enabled,
-      isFalse,
-    );
-    expect(
-      find.descendant(
-        of: panel,
-        matching: find.textContaining('kann nicht mehr geändert werden'),
-      ),
-      findsOneWidget,
-    );
-    final qualifierField = find.byKey(
-      const ValueKey('group-qualifier-count-field'),
-    );
-    expect(qualifierField, findsNothing);
-    final save = find.byKey(_saveKey);
-    await tester.ensureVisible(save);
-    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(find.byKey(_panelKey), findsNothing);
+    expect(find.text(_rulesTitle), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

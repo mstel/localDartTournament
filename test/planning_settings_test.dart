@@ -51,6 +51,28 @@ void main() {
       expect(defaults.minutes301SingleOut, 2);
       expect(defaults.minutes501SingleOut, 4);
       expect(defaults.boardIdleMinutes, 4);
+      final searchDefaults = await storage.loadSearchDefaults();
+      expect(searchDefaults.enabledModes, {
+        'groups:round_robin',
+        'groups:double_round_robin',
+      });
+      expect(searchDefaults.minimumDurationMinutes, 120);
+      expect(searchDefaults.maximumDurationMinutes, 240);
+      expect(searchDefaults.targetDurationMinutes, 180);
+      expect(searchDefaults.requireGroupPhase, isFalse);
+      expect(searchDefaults.maximumStages, 2);
+      expect(searchDefaults.preferredFinalStage, isNull);
+      await storage.saveSearchDefaults(
+        const TournamentPlanningSearchDefaults(
+          enabledModes: {'groups:swiss', 'single_knockout'},
+          minimumDurationMinutes: 150,
+          maximumDurationMinutes: 300,
+          targetDurationMinutes: 210,
+          requireGroupPhase: true,
+          maximumStages: 4,
+          preferredFinalStage: 'groups',
+        ),
+      );
       await storage.save(
         TournamentPlanningParameters.fromValues({
           PlanningParameter.minutes501DoubleOut: 15,
@@ -60,46 +82,53 @@ void main() {
         (await PlanningSettingsStorage(file: file).load()).minutes501DoubleOut,
         15,
       );
+      expect(
+        (await PlanningSettingsStorage(
+          file: file,
+        ).loadSearchDefaults()).preferredFinalStage,
+        'groups',
+      );
       await storage.save(const TournamentPlanningParameters());
       expect((await storage.load()).minutes501DoubleOut, 5);
+      expect((await storage.loadSearchDefaults()).enabledModes, {
+        'groups:swiss',
+        'single_knockout',
+      });
       await file.writeAsString('{"schemaVersion":99,"parameters":{}}');
       await expectLater(storage.load(), throwsFormatException);
       expect(await file.readAsString(), '{"schemaVersion":99,"parameters":{}}');
     },
   );
 
-  test(
-    'schema 3 settings load without rewriting and remain schema 3 on save',
-    () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'planning_settings_schema3_test_',
-      );
-      addTearDown(() => directory.delete(recursive: true));
-      final file = File('${directory.path}/settings.json');
-      const original =
-          '{"schemaVersion":3,"parameters":{"minutes501DoubleOut":17,'
-          '"maximumSuggestions":7}}';
-      await file.writeAsString(original);
+  test('schema 3 settings load and upgrade to schema 4 on save', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'planning_settings_schema3_test_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/settings.json');
+    const original =
+        '{"schemaVersion":3,"parameters":{"minutes501DoubleOut":17,'
+        '"maximumSuggestions":7}}';
+    await file.writeAsString(original);
 
-      final storage = PlanningSettingsStorage(file: file);
-      final parameters = await storage.load();
-      expect(parameters.minutes501DoubleOut, 17);
-      expect(parameters.maximumSuggestions, 7);
-      expect(await file.readAsString(), original);
+    final storage = PlanningSettingsStorage(file: file);
+    final parameters = await storage.load();
+    expect(parameters.minutes501DoubleOut, 17);
+    expect(parameters.maximumSuggestions, 7);
+    expect(await file.readAsString(), original);
 
-      await storage.save(parameters);
-      final backup = File('${file.path}.bak');
-      expect(await backup.readAsString(), original);
-      final saved =
-          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      expect(saved['schemaVersion'], 3);
-      final roundTripped = TournamentPlanningParameters.fromJson(
-        saved['parameters'] as Map<String, dynamic>,
-      );
-      expect(roundTripped.minutes501DoubleOut, 17);
-      expect(roundTripped.maximumSuggestions, 7);
-    },
-  );
+    await storage.save(parameters);
+    final backup = File('${file.path}.bak');
+    expect(await backup.readAsString(), original);
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['schemaVersion'], 4);
+    final roundTripped = TournamentPlanningParameters.fromJson(
+      saved['parameters'] as Map<String, dynamic>,
+    );
+    expect(roundTripped.minutes501DoubleOut, 17);
+    expect(roundTripped.maximumSuggestions, 7);
+    expect(saved['searchDefaults'], isA<Map<String, dynamic>>());
+  });
 
   test('legacy settings schemas 1 and 2 retain parameter values', () async {
     final directory = await Directory.systemTemp.createTemp(

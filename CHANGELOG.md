@@ -1,3 +1,16 @@
+# 5.0.2+170
+
+- **Suchvorgaben für passende Turnierformen**: Berücksichtigte Turnierformen,
+  Mindest-, Höchst- und Wunschdauer, Gruppenphasenpflicht, maximale Phasenzahl
+  und gewünschte letzte Phase sind unter Standardwerte konfigurierbar.
+- **Voreinstellung der Finalphase**: „Egal – Alle Finalformen zulassen“ ist
+  vorausgewählt. KO, Doppel-KO, Triple-KO und Gruppenphase bleiben filterbar;
+  Kratzer ist keine mögliche finale Phase.
+- **Datenübernahme**: Die Vorgaben werden im Einstellungs-Export gespeichert
+  und beim Import wiederhergestellt. Ältere Einstellungsdateien bleiben lesbar.
+- **Turniereinstellungen**: Der Bereich Weiterkommensregeln wird bei
+  einphasigen Turnieren ohne passende Optionen ausgeblendet.
+
 # 5.0.1+169
 
 - **Zweitmonitor-Layouts**: Kleine Widgets fließen unabhängig neben langen

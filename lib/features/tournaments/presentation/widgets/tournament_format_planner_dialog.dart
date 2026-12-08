@@ -11,9 +11,10 @@ class TournamentFormatPlannerDialog extends StatefulWidget {
     this.initialMaximumDurationMinutes,
     this.initialEnabledModes,
     this.initialMaximumStages,
-    this.initialRequireGroupPhase = false,
+    this.initialRequireGroupPhase,
+    this.initialSearchDefaults,
     this.lockBoardCount = false,
-    this.initialPreferredFinalStage = 'single_knockout',
+    this.initialPreferredFinalStage,
     this.initialAllowEloSeeding = false,
     this.initialGameFormat,
   });
@@ -26,7 +27,8 @@ class TournamentFormatPlannerDialog extends StatefulWidget {
   final int? initialMaximumDurationMinutes;
   final Set<String>? initialEnabledModes;
   final int? initialMaximumStages;
-  final bool initialRequireGroupPhase;
+  final bool? initialRequireGroupPhase;
+  final TournamentPlanningSearchDefaults? initialSearchDefaults;
   final bool lockBoardCount;
   final String? initialPreferredFinalStage;
   final bool initialAllowEloSeeding;
@@ -81,7 +83,7 @@ class _TournamentFormatPlannerDialogState
   int _maximumStages = 2;
   int _maximumLives = 5;
   int _suggestionPageSize = 3;
-  String? _preferredFinalStage = 'single_knockout';
+  String? _preferredFinalStage;
   bool _allowEloSeeding = false;
   String _knockoutSeedingMode = 'cross';
   final Set<int> _knockoutPlacementPlaces = {};
@@ -120,8 +122,6 @@ class _TournamentFormatPlannerDialogState
   void _activateDurationRange() {
     setState(() {
       _useTargetDuration = false;
-      _targetHours.text = '3';
-      _targetMinutes.text = '0';
       _targetError = null;
       _suggestions = null;
     });
@@ -131,10 +131,6 @@ class _TournamentFormatPlannerDialogState
     setState(() {
       _useTargetDuration = true;
       _considerBestWorstCase = false;
-      _minHours.text = '2';
-      _minMinutes.text = '0';
-      _maxHours.text = '4';
-      _maxMinutes.text = '0';
       _durationError = null;
       _suggestions = null;
     });
@@ -275,6 +271,9 @@ class _TournamentFormatPlannerDialogState
   void initState() {
     super.initState();
     final widget = this.widget;
+    final searchDefaults =
+        widget.initialSearchDefaults ??
+        const TournamentPlanningSearchDefaults();
     if (widget.initialPlayerCount != null) {
       _players.text = '${widget.initialPlayerCount}';
     }
@@ -294,31 +293,50 @@ class _TournamentFormatPlannerDialogState
     if (minDurationMinutes != null && minDurationMinutes >= 0) {
       _minHours.text = '${minDurationMinutes ~/ 60}';
       _minMinutes.text = '${minDurationMinutes % 60}';
+    } else {
+      _setDurationFields(
+        searchDefaults.minimumDurationMinutes,
+        _minHours,
+        _minMinutes,
+      );
     }
     final maxDurationMinutes = widget.initialMaximumDurationMinutes;
     if (maxDurationMinutes != null && maxDurationMinutes >= 0) {
       _maxHours.text = '${maxDurationMinutes ~/ 60}';
       _maxMinutes.text = '${maxDurationMinutes % 60}';
+    } else {
+      _setDurationFields(
+        searchDefaults.maximumDurationMinutes,
+        _maxHours,
+        _maxMinutes,
+      );
     }
-    if (_useTargetDuration) {
-      _minHours.text = '2';
-      _minMinutes.text = '0';
-      _maxHours.text = '4';
-      _maxMinutes.text = '0';
+    if (targetMinutes == null) {
+      _setDurationFields(
+        searchDefaults.targetDurationMinutes,
+        _targetHours,
+        _targetMinutes,
+      );
     }
-    if (widget.initialEnabledModes != null &&
-        widget.initialEnabledModes!.isNotEmpty) {
+    if (widget.initialEnabledModes != null) {
       _enabledModes
         ..clear()
         ..addAll(widget.initialEnabledModes!);
+    } else {
+      _enabledModes
+        ..clear()
+        ..addAll(searchDefaults.enabledModes);
     }
-    _maximumStages = (widget.initialMaximumStages ?? _maximumStages).clamp(
-      1,
-      4,
-    );
-    _preferredFinalStage = widget.initialPreferredFinalStage;
+    _maximumStages =
+        (widget.initialMaximumStages ?? searchDefaults.maximumStages).clamp(
+          1,
+          4,
+        );
+    _preferredFinalStage =
+        widget.initialPreferredFinalStage ?? searchDefaults.preferredFinalStage;
+    _requireGroupPhase =
+        widget.initialRequireGroupPhase ?? searchDefaults.requireGroupPhase;
     _allowEloSeeding = widget.initialAllowEloSeeding;
-    _requireGroupPhase = widget.initialRequireGroupPhase;
     final gameFormat = widget.initialGameFormat;
     if (gameFormat != null) {
       _bestOfLegs = gameFormat.bestOfLegs;
@@ -353,6 +371,15 @@ class _TournamentFormatPlannerDialogState
     if (widget.initialBoardCount == null) {
       unawaited(_loadBoardDefault());
     }
+  }
+
+  void _setDurationFields(
+    int totalMinutes,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    hours.text = '${totalMinutes ~/ 60}';
+    minutes.text = '${totalMinutes % 60}';
   }
 
   Future<void> _loadBoardDefault() async {
@@ -628,8 +655,6 @@ class _TournamentFormatPlannerDialogState
                         _considerBestWorstCase = val ?? false;
                         if (_considerBestWorstCase) {
                           _useTargetDuration = false;
-                          _targetHours.text = '3';
-                          _targetMinutes.text = '0';
                           _targetError = null;
                         }
                         _suggestions = null;
@@ -794,32 +819,24 @@ class _TournamentFormatPlannerDialogState
                     ),
                     items: const [
                       DropdownMenuItem(
-                        value: 'single_knockout',
-                        child: Text('KO-Phase (Standard)'),
+                        value: null,
+                        child: Text('Egal - Alle Finalformen zulassen'),
                       ),
                       DropdownMenuItem(
-                        value: null,
-                        child: Text('Egal (alle Finalformen zulassen)'),
+                        value: 'single_knockout',
+                        child: Text('KO-Phase'),
                       ),
                       DropdownMenuItem(
                         value: 'double_knockout',
-                        child: Text('Doppel-KO-Phase'),
+                        child: Text('Doppel KO Phase'),
                       ),
                       DropdownMenuItem(
                         value: 'triple_knockout',
-                        child: Text('Triple-KO-Phase'),
+                        child: Text('Trippel KO Phase'),
                       ),
                       DropdownMenuItem(
-                        value: 'kratzer',
-                        child: Text('Kratzer'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'groups:round_robin',
-                        child: Text('Gruppen: Jeder gegen jeden (einmal)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'groups:double_round_robin',
-                        child: Text('Gruppen: Jeder gegen jeden (zweimal)'),
+                        value: 'groups',
+                        child: Text('Gruppenphase'),
                       ),
                     ],
                     onChanged: _calculating
@@ -1073,18 +1090,17 @@ class _TournamentFormatPlannerDialogState
                   ),
                 ],
               ),
-              ExpansionTile(
-                title: const Text(
+              const ExpansionTile(
+                title: Text(
                   'So entsteht die Schätzung',
                   style: TextStyle(fontSize: 14),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Spieldistanz, Zeitansatz und weitere Phasen',
                   style: TextStyle(fontSize: 12),
                 ),
-                leading: const Icon(Icons.info_outline, size: 20),
-                initiallyExpanded: false,
-                children: const [
+                leading: Icon(Icons.info_outline, size: 20),
+                children: [
                   Padding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: Text(

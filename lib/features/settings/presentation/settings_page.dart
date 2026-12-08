@@ -19,6 +19,7 @@ import 'director_mode_defaults_dialog.dart';
 import 'kratzer_defaults_panel.dart';
 
 import '../../tournaments/domain/tournament_planning_parameters.dart';
+import '../../tournaments/domain/tournament_format_planner.dart';
 import 'appearance_panel.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -277,6 +278,18 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
     for (final parameter in PlanningParameter.values)
       parameter: TextEditingController(text: '${parameter.defaultValue}'),
   };
+  final _minimumDurationHours = TextEditingController();
+  final _minimumDurationMinutes = TextEditingController();
+  final _maximumDurationHours = TextEditingController();
+  final _maximumDurationMinutes = TextEditingController();
+  final _targetDurationHours = TextEditingController();
+  final _targetDurationMinutes = TextEditingController();
+  Set<String> _enabledModes = TournamentPlanningSearchDefaults().enabledModes
+      .toSet();
+  bool _requireGroupPhase = false;
+  int _maximumStages = 2;
+  String? _preferredFinalStage;
+  String? _durationError;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -294,6 +307,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
     });
     try {
       final parameters = await _storage.load();
+      final searchDefaults = await _storage.loadSearchDefaults();
       if (!mounted) return;
       for (final entry in _controllers.entries) {
         final value = parameters.value(entry.key);
@@ -301,6 +315,25 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
             ? formatPlanningMinutes(value)
             : value.toInt().toString();
       }
+      _setDurationFields(
+        searchDefaults.minimumDurationMinutes,
+        _minimumDurationHours,
+        _minimumDurationMinutes,
+      );
+      _setDurationFields(
+        searchDefaults.maximumDurationMinutes,
+        _maximumDurationHours,
+        _maximumDurationMinutes,
+      );
+      _setDurationFields(
+        searchDefaults.targetDurationMinutes,
+        _targetDurationHours,
+        _targetDurationMinutes,
+      );
+      _enabledModes = searchDefaults.enabledModes.toSet();
+      _requireGroupPhase = searchDefaults.requireGroupPhase;
+      _maximumStages = searchDefaults.maximumStages;
+      _preferredFinalStage = searchDefaults.preferredFinalStage;
     } catch (_) {
       if (!mounted) return;
       _error = 'Einstellungen konnten nicht geladen werden.';
@@ -309,7 +342,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) {
+    if (!_form.currentState!.validate() || !_validateDurationRange()) {
       for (final section in _sections.values) {
         section.currentState?.expand();
       }
@@ -324,6 +357,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
                 ? double.parse(entry.value.text.trim().replaceAll(',', '.'))
                 : int.parse(entry.value.text.trim()),
         }),
+        searchDefaults: _searchDefaultsFromFields(),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -373,13 +407,169 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
           ? formatPlanningMinutes(entry.key.defaultValue)
           : entry.key.defaultValue.toInt().toString();
     }
+    final searchDefaults = const TournamentPlanningSearchDefaults();
+    _setDurationFields(
+      searchDefaults.minimumDurationMinutes,
+      _minimumDurationHours,
+      _minimumDurationMinutes,
+    );
+    _setDurationFields(
+      searchDefaults.maximumDurationMinutes,
+      _maximumDurationHours,
+      _maximumDurationMinutes,
+    );
+    _setDurationFields(
+      searchDefaults.targetDurationMinutes,
+      _targetDurationHours,
+      _targetDurationMinutes,
+    );
+    _enabledModes = searchDefaults.enabledModes.toSet();
+    _requireGroupPhase = searchDefaults.requireGroupPhase;
+    _maximumStages = searchDefaults.maximumStages;
+    _preferredFinalStage = searchDefaults.preferredFinalStage;
+    _durationError = null;
     _form.currentState?.validate();
     setState(() {});
   }
 
+  void _setDurationFields(
+    int totalMinutes,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    hours.text = '${totalMinutes ~/ 60}';
+    minutes.text = '${totalMinutes % 60}';
+  }
+
+  int? _durationInMinutes(
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    final hourValue = int.tryParse(hours.text.trim());
+    final minuteValue = int.tryParse(minutes.text.trim());
+    if (hourValue == null ||
+        minuteValue == null ||
+        hourValue < 0 ||
+        minuteValue < 0 ||
+        minuteValue > 59) {
+      return null;
+    }
+    final total = hourValue * 60 + minuteValue;
+    return total <= 525600 ? total : null;
+  }
+
+  bool _validateDurationRange() {
+    final minimum = _durationInMinutes(
+      _minimumDurationHours,
+      _minimumDurationMinutes,
+    );
+    final maximum = _durationInMinutes(
+      _maximumDurationHours,
+      _maximumDurationMinutes,
+    );
+    final target = _durationInMinutes(
+      _targetDurationHours,
+      _targetDurationMinutes,
+    );
+    setState(() {
+      _durationError =
+          minimum == null ||
+              maximum == null ||
+              target == null ||
+              target == 0 ||
+              maximum == 0 ||
+              minimum > maximum
+          ? 'Bitte gültige Dauern eingeben. Die Maximaldauer muss mindestens der Mindestdauer entsprechen.'
+          : null;
+    });
+    return _durationError == null;
+  }
+
+  TournamentPlanningSearchDefaults _searchDefaultsFromFields() =>
+      TournamentPlanningSearchDefaults(
+        enabledModes: _enabledModes,
+        minimumDurationMinutes: _durationInMinutes(
+          _minimumDurationHours,
+          _minimumDurationMinutes,
+        )!,
+        maximumDurationMinutes: _durationInMinutes(
+          _maximumDurationHours,
+          _maximumDurationMinutes,
+        )!,
+        targetDurationMinutes: _durationInMinutes(
+          _targetDurationHours,
+          _targetDurationMinutes,
+        )!,
+        requireGroupPhase: _requireGroupPhase,
+        maximumStages: _maximumStages,
+        preferredFinalStage: _preferredFinalStage,
+      );
+
+  Widget _durationFields(
+    String title,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: hours,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Stunden',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final parsed = int.tryParse((value ?? '').trim());
+                  return parsed != null && parsed >= 0 && parsed <= 8760
+                      ? null
+                      : '0–8760';
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                controller: minutes,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Minuten',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final parsed = int.tryParse((value ?? '').trim());
+                  return parsed != null && parsed >= 0 && parsed <= 59
+                      ? null
+                      : '0–59';
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   @override
   void dispose() {
     for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    for (final controller in [
+      _minimumDurationHours,
+      _minimumDurationMinutes,
+      _maximumDurationHours,
+      _maximumDurationMinutes,
+      _targetDurationHours,
+      _targetDurationMinutes,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -421,6 +611,123 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
             'durchschnittliche Legs pro Match, gleichzeitig belegbare Boards '
             'und abhängige KO-/Swiss-Runden. Leerstand wird je Boardwechsel '
             'zwischen zwei belegten Zeitblöcken addiert.',
+          ),
+          const SizedBox(height: 16),
+          SportSettingsSection(
+            title: 'Suchvorgaben',
+            summary:
+                '${_enabledModes.length} Turnierformen · bis zu $_maximumStages Phasen',
+            icon: Icons.search,
+            children: [
+              const Text(
+                'Diese Werte sind in „Turnier erstellen → Passende Turnierform finden“ vorbelegt.',
+              ),
+              const SizedBox(height: 8),
+              for (final mode in TournamentPlanningRequest.modeLabels.entries)
+                CheckboxListTile(
+                  key: ValueKey('planner-default-mode-${mode.key}'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(mode.value),
+                  value: _enabledModes.contains(mode.key),
+                  onChanged: _saving
+                      ? null
+                      : (selected) => setState(() {
+                          if (selected == true) {
+                            _enabledModes.add(mode.key);
+                          } else {
+                            _enabledModes.remove(mode.key);
+                          }
+                        }),
+                ),
+              _durationFields(
+                'Voreingestellte Mindestdauer',
+                _minimumDurationHours,
+                _minimumDurationMinutes,
+              ),
+              _durationFields(
+                'Voreingestellte Maximaldauer',
+                _maximumDurationHours,
+                _maximumDurationMinutes,
+              ),
+              _durationFields(
+                'Voreingestellte Wunschdauer',
+                _targetDurationHours,
+                _targetDurationMinutes,
+              ),
+              if (_durationError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _durationError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 12),
+              SwitchListTile(
+                key: const ValueKey('planner-default-require-groups'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Gruppenphase erforderlich'),
+                value: _requireGroupPhase,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _requireGroupPhase = value),
+              ),
+              DropdownButtonFormField<int>(
+                key: const ValueKey('planner-default-maximum-stages'),
+                initialValue: _maximumStages,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Maximale Phasen',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (var stages = 1; stages <= 4; stages++)
+                    DropdownMenuItem(value: stages, child: Text('$stages')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setState(() => _maximumStages = value);
+                        }
+                      },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('planner-default-final-stage'),
+                initialValue: _preferredFinalStage,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Gewünschte letzte Phase',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: null,
+                    child: Text('Egal - Alle Finalformen zulassen'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'single_knockout',
+                    child: Text('KO-Phase'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'double_knockout',
+                    child: Text('Doppel KO Phase'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'triple_knockout',
+                    child: Text('Trippel KO Phase'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'groups',
+                    child: Text('Gruppenphase'),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _preferredFinalStage = value),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           for (final category

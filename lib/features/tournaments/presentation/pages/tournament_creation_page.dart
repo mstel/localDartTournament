@@ -2299,6 +2299,19 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   Future<void> _openFormatPlanner() async {
     await _refreshEloRankingAvailability();
     if (!mounted) return;
+    late final TournamentPlanningSearchDefaults searchDefaults;
+    try {
+      searchDefaults = await PlanningSettingsStorage().loadSearchDefaults();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Suchvorgaben konnten nicht geladen werden: $error'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     final suggestion = await showDialog<TournamentFormatSuggestion>(
       context: context,
       builder: (_) => TournamentFormatPlannerDialog(
@@ -2306,6 +2319,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             ? _players.length
             : int.tryParse(_playerCountController.text),
         initialAllowEloSeeding: _hasSelectedEloRanking,
+        initialSearchDefaults: searchDefaults,
       ),
     );
     if (suggestion == null || !mounted) return;

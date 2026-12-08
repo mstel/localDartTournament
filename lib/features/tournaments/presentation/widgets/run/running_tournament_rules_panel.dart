@@ -765,6 +765,9 @@ class _RunningTournamentRulesPanelState
   Widget build(BuildContext context) {
     final isGroup = widget.stage.isGroupStage;
     final followUp = widget.followUpKnockoutStage;
+    if (isGroup && widget.isLastStage && followUp == null) {
+      return const SizedBox.shrink();
+    }
     final hasChanges = widget.draft.hasChanges(
       widget.stage,
       knockoutStage: followUp,

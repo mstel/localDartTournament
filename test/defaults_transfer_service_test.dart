@@ -84,6 +84,15 @@ void main() {
               ? 3.5
               : parameter.defaultValue,
       });
+      const searchDefaults = TournamentPlanningSearchDefaults(
+        enabledModes: {'groups:swiss', 'single_knockout'},
+        minimumDurationMinutes: 75,
+        maximumDurationMinutes: 210,
+        targetDurationMinutes: 160,
+        requireGroupPhase: true,
+        maximumStages: 4,
+        preferredFinalStage: 'groups',
+      );
 
       await general.save(const GeneralDefaults(defaultBoardCount: 6));
       await AppPresentationPreferences.load().then(
@@ -107,7 +116,7 @@ void main() {
           tournamentPlayerInsights: true,
         ),
       );
-      await planning.save(planningValues);
+      await planning.save(planningValues, searchDefaults: searchDefaults);
       await tieBreakers.save(defaultGroupTieBreakers.reversed.toList());
       final exported = await service.exportBytes();
       final json = jsonDecode(utf8.decode(exported)) as Map<String, dynamic>;
@@ -116,6 +125,10 @@ void main() {
       expect(
         (json['defaults'] as Map)['planning'],
         containsPair('minutes501DoubleOut', 3.5),
+      );
+      expect(
+        (json['defaults'] as Map)['planningSearchDefaults'],
+        containsPair('preferredFinalStage', 'groups'),
       );
       expect(
         (json['defaults'] as Map)['kratzer'],
@@ -165,6 +178,23 @@ void main() {
         isFalse,
       );
       expect((await planning.load()).minutes501DoubleOut, 3.5);
+      final restoredSearchDefaults = await planning.loadSearchDefaults();
+      expect(restoredSearchDefaults.enabledModes, searchDefaults.enabledModes);
+      expect(
+        restoredSearchDefaults.minimumDurationMinutes,
+        searchDefaults.minimumDurationMinutes,
+      );
+      expect(
+        restoredSearchDefaults.maximumDurationMinutes,
+        searchDefaults.maximumDurationMinutes,
+      );
+      expect(
+        restoredSearchDefaults.targetDurationMinutes,
+        searchDefaults.targetDurationMinutes,
+      );
+      expect(restoredSearchDefaults.requireGroupPhase, isTrue);
+      expect(restoredSearchDefaults.maximumStages, 4);
+      expect(restoredSearchDefaults.preferredFinalStage, 'groups');
       expect(
         await tieBreakers.load(),
         defaultGroupTieBreakers.reversed.toList(),

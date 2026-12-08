@@ -2034,6 +2034,16 @@ void main() {
       () => Future<void>.delayed(const Duration(seconds: 1)),
     );
     await tester.pumpAndSettle();
+    for (
+      var attempt = 0;
+      attempt < 20 && find.text('Vorschläge berechnen').evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 250)),
+      );
+      await tester.pump();
+    }
 
     await tester.tap(find.text('Vorschläge berechnen'));
     for (

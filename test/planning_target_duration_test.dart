@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
     show TournamentFormatPlannerDialog;
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_format_planner.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
 
 void main() {
   const planner = TournamentFormatPlanner();
@@ -34,6 +35,94 @@ void main() {
       ),
     );
     expect(preference.initialValue, isNull);
+  });
+
+  testWidgets('planner applies saved search defaults when opened', (
+    tester,
+  ) async {
+    const defaults = TournamentPlanningSearchDefaults(
+      enabledModes: {'single_knockout'},
+      minimumDurationMinutes: 90,
+      maximumDurationMinutes: 330,
+      targetDurationMinutes: 210,
+      requireGroupPhase: true,
+      maximumStages: 4,
+      preferredFinalStage: 'triple_knockout',
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TournamentFormatPlannerDialog(initialSearchDefaults: defaults),
+      ),
+    );
+
+    expect(find.text('1 Std. 30 Min.'), findsOneWidget);
+    expect(find.text('5 Std. 30 Min.'), findsOneWidget);
+    expect(
+      find.textContaining('3 Std. 30 Min. · Ähnliche Vorschläge'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Turnierformen'));
+    await tester.tap(find.text('Turnierformen'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('planner-mode-single_knockout')),
+          )
+          .value,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('planner-mode-kratzer')),
+          )
+          .value,
+      isFalse,
+    );
+    await tester.ensureVisible(find.text('Aufbau & Gruppen'));
+    await tester.tap(find.text('Aufbau & Gruppen'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const ValueKey('planner-require-groups')),
+          )
+          .value,
+      isTrue,
+    );
+    final stages = tester.widget<DropdownButtonFormField<int>>(
+      find.byType(DropdownButtonFormField<int>),
+    );
+    expect(stages.initialValue, 4);
+    final finalStage = tester.widget<DropdownButtonFormField<String?>>(
+      find.byKey(const ValueKey('planner-preferred-final-stage')),
+    );
+    expect(finalStage.initialValue, 'triple_knockout');
+  });
+
+  testWidgets('planner offers a group final filter but not Kratzer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: TournamentFormatPlannerDialog()),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Aufbau & Gruppen'));
+    await tester.tap(find.text('Aufbau & Gruppen'));
+    await tester.pumpAndSettle();
+
+    final preference = tester.widget<DropdownButton<String?>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('planner-preferred-final-stage')),
+        matching: find.byType(DropdownButton<String?>),
+      ),
+    );
+    final options = preference.items!.map((item) => item.value).toList();
+    expect(options, contains(null));
+    expect(options, contains('groups'));
+    expect(options, isNot(contains('kratzer')));
+    expect(find.text('Egal - Alle Finalformen zulassen'), findsOneWidget);
   });
 
   testWidgets('Kratzer life setting is only shown when Kratzer is enabled', (
@@ -143,7 +232,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('best/worst case resets an active target duration', (
+  testWidgets('best/worst case keeps the configured target duration', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -166,7 +255,7 @@ void main() {
           .value,
       isTrue,
     );
-    expect(find.textContaining('3 Std. 00 Min.'), findsOneWidget);
+    expect(find.textContaining('2 Std. 30 Min.'), findsOneWidget);
     expect(find.textContaining('2 Std. 00 Min.'), findsOneWidget);
     expect(find.textContaining('4 Std. 00 Min.'), findsOneWidget);
     final targetButton = tester.widget<OutlinedButton>(

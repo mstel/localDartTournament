@@ -109,6 +109,98 @@ enum PlanningParameter {
   }
 }
 
+class TournamentPlanningSearchDefaults {
+  const TournamentPlanningSearchDefaults({
+    this.enabledModes = const {
+      'groups:round_robin',
+      'groups:double_round_robin',
+    },
+    this.minimumDurationMinutes = 120,
+    this.maximumDurationMinutes = 240,
+    this.targetDurationMinutes = 180,
+    this.requireGroupPhase = false,
+    this.maximumStages = 2,
+    this.preferredFinalStage,
+  });
+
+  static const modeIds = {
+    'single_knockout',
+    'double_knockout',
+    'triple_knockout',
+    'kratzer',
+    'groups:round_robin',
+    'groups:double_round_robin',
+    'groups:limited_round_robin',
+    'groups:swiss',
+  };
+  static const finalStageIds = {
+    'single_knockout',
+    'double_knockout',
+    'triple_knockout',
+    'groups',
+  };
+
+  final Set<String> enabledModes;
+  final int minimumDurationMinutes;
+  final int maximumDurationMinutes;
+  final int targetDurationMinutes;
+  final bool requireGroupPhase;
+  final int maximumStages;
+  final String? preferredFinalStage;
+
+  Map<String, dynamic> toJson() => {
+    'enabledModes': enabledModes.toList()..sort(),
+    'minimumDurationMinutes': minimumDurationMinutes,
+    'maximumDurationMinutes': maximumDurationMinutes,
+    'targetDurationMinutes': targetDurationMinutes,
+    'requireGroupPhase': requireGroupPhase,
+    'maximumStages': maximumStages,
+    'preferredFinalStage': preferredFinalStage,
+  };
+
+  factory TournamentPlanningSearchDefaults.fromJson(Map<String, dynamic> json) {
+    final modes = json['enabledModes'];
+    final minimum = json['minimumDurationMinutes'];
+    final maximum = json['maximumDurationMinutes'];
+    final target = json['targetDurationMinutes'];
+    final requireGroups = json['requireGroupPhase'];
+    final stages = json['maximumStages'];
+    final finalStage = json['preferredFinalStage'];
+    if (modes is! List ||
+        modes.any((mode) => mode is! String || !modeIds.contains(mode)) ||
+        modes.toSet().length != modes.length ||
+        minimum is! int ||
+        minimum < 0 ||
+        minimum > 525600 ||
+        maximum is! int ||
+        maximum < 1 ||
+        maximum > 525600 ||
+        minimum > maximum ||
+        target is! int ||
+        target < 1 ||
+        target > 525600 ||
+        requireGroups is! bool ||
+        stages is! int ||
+        stages < 1 ||
+        stages > 4 ||
+        (finalStage != null &&
+            (finalStage is! String || !finalStageIds.contains(finalStage)))) {
+      throw const FormatException(
+        'Ungültige Standardwerte für die Turnierformsuche.',
+      );
+    }
+    return TournamentPlanningSearchDefaults(
+      enabledModes: Set<String>.from(modes),
+      minimumDurationMinutes: minimum,
+      maximumDurationMinutes: maximum,
+      targetDurationMinutes: target,
+      requireGroupPhase: requireGroups,
+      maximumStages: stages,
+      preferredFinalStage: finalStage as String?,
+    );
+  }
+}
+
 /// Immutable, validated values shared by settings and the planning engine.
 class TournamentPlanningParameters {
   const TournamentPlanningParameters() : _values = const {};

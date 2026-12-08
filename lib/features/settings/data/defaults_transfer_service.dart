@@ -55,6 +55,7 @@ class DefaultsTransferService {
     final insights = await insightStorage.load();
     final director = await directorStorage.load();
     final planning = await planningStorage.load();
+    final planningSearchDefaults = await planningStorage.loadSearchDefaults();
     final tieBreakers = await tieBreakerPreferences.load();
     final kratzer = await kratzerStorage.load();
     final storedLayouts = await layoutDefaultsStorage.load();
@@ -99,6 +100,7 @@ class DefaultsTransferService {
         },
         'directorMode': director.toJson(),
         'planning': planning.toJson(),
+        'planningSearchDefaults': planningSearchDefaults.toJson(),
         'tieBreakers': tieBreakers,
         'kratzer': kratzer.toJson(),
         'secondScreenLayouts': SecondScreenLayoutDefaults(
@@ -144,6 +146,12 @@ class DefaultsTransferService {
     _validateDirector(directorJson);
     final director = DirectorModeDefaults.fromJson(directorJson);
     final planning = _parsePlanning(defaults['planning']);
+    final planningSearchDefaults =
+        defaults.containsKey('planningSearchDefaults')
+        ? TournamentPlanningSearchDefaults.fromJson(
+            _object(defaults['planningSearchDefaults'], 'Turnierformsuche'),
+          )
+        : const TournamentPlanningSearchDefaults();
     final tieBreakers = _parseTieBreakers(defaults['tieBreakers']);
     final kratzer = defaults.containsKey('kratzer')
         ? KratzerDefaults.fromJson(_object(defaults['kratzer'], 'Kratzer'))
@@ -169,7 +177,10 @@ class DefaultsTransferService {
     );
     await insightStorage.save(insights);
     await directorStorage.save(director);
-    await planningStorage.save(planning);
+    await planningStorage.save(
+      planning,
+      searchDefaults: planningSearchDefaults,
+    );
     await tieBreakerPreferences.save(tieBreakers);
     await kratzerStorage.save(kratzer);
     await layoutDefaultsStorage.save(layoutDefaults);
