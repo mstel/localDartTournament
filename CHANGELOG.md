@@ -1,3 +1,17 @@
+# 5.0.1+169
+
+- **Zweitmonitor-Layouts**: Kleine Widgets fließen unabhängig neben langen
+  Tabellen weiter und belegen den freien Platz direkt unterhalb ihrer Inhalte.
+  Gelöschte Layouts verschwinden sofort aus der geöffneten Auswahlliste.
+- **Doppel-KO-Bracket**: Winners- und Losers-Bracket teilen einen
+  durchgängigen vertikalen Scrollbereich; horizontales Scrollen ist sichtbar
+  und funktioniert auch bei breiten Teilnehmerfeldern.
+- **Kratzer-Konfiguration**: Nach dem Bearbeiten wird die Kratzer-Phase mit
+  der aktuellen Teilnehmerzahl und den aktualisierten Matchmaking-Paarungen
+  neu aufgebaut.
+- **Lebenstabelle**: Im minimalistischen Anzeige-Modus werden Leben und
+  Kratzer nur einmal pro Teilnehmer angezeigt.
+
 # 5.0.0+168
 
 - **Kratzer-Gruppenmodus**: Wenn eine Gruppe einen Spieler verliert, werden

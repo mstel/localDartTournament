@@ -2527,10 +2527,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     final kratzerStages = _stages.where((stage) => stage.type == 'kratzer');
     if (kratzerStages.isNotEmpty) {
       final stage = kratzerStages.single;
-      final participantCount =
-          (stage.knockoutParticipantCount ?? _players.length)
-              .clamp(0, _players.length)
-              .toInt();
+      final participantCount = _players.length;
       final activeParticipantCount = _players
           .take(participantCount)
           .where((player) => player.kratzerStartingScratches < stage.lossLimit)
@@ -2572,10 +2569,12 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ? 'Neues Turnier'
           : _tournamentNameController.text.trim();
       final existing = widget.existingTournament;
-      final preparedStages = _preserveExistingGroupAssignment(
-        existing,
-        _stages,
-      );
+      final preparedStages = [
+        for (final stage in _preserveExistingGroupAssignment(existing, _stages))
+          stage.type == 'kratzer'
+              ? stage.copyWith(knockoutParticipantCount: _players.length)
+              : stage,
+      ];
       final needsMatchmakingRatings = preparedStages.any(
         (stage) => stage.groupSizes.asMap().entries.any(
           (entry) =>
@@ -2838,9 +2837,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             .take(stage.qualifiedParticipantCount ?? incomingPlayers.length)
             .toList();
       } else if (stage.type == 'kratzer') {
-        final participantCount =
-            stage.knockoutParticipantCount ?? incomingPlayers.length;
-        final participants = incomingPlayers.take(participantCount).toList();
+        final participants = List<TournamentPlayer>.of(incomingPlayers);
         final activeParticipants = participants
             .where(
               (player) => player.kratzerStartingScratches < stage.lossLimit,

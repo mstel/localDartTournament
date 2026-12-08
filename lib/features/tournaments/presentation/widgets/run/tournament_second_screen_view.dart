@@ -2759,58 +2759,67 @@ class _TournamentSecondScreenViewState
       for (var index = 0; index < _monitorPlacements.length; index++)
         if (_monitorPlacements[index].columnIndex == column) index,
     ];
-    final rows = <List<int>>[[]];
+    final columnWidth = unitWidth * 2 + spacing;
+    final laneHeights = [0.0, 0.0];
+    final children = <Widget>[];
     for (final index in indexes) {
-      if (index != indexes.first && _monitorPlacements[index].startsNewRow) {
-        rows.add([]);
+      final placement = _monitorPlacements[index];
+      if (placement.startsNewRow) {
+        final nextTop = max(laneHeights[0], laneHeights[1]);
+        laneHeights[0] = nextTop;
+        laneHeights[1] = nextTop;
       }
-      rows.last.add(index);
-    }
-    return SizedBox(
-      width: unitWidth * 2 + spacing,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
-            if (rowIndex > 0) SizedBox(height: spacing),
-            Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (final index in rows[rowIndex])
-                  Builder(
-                    builder: (context) {
-                      final placement = _monitorPlacements[index];
-                      final widthUnits = placement.widthUnits.clamp(1, 2);
-                      final width =
-                          unitWidth * widthUnits + spacing * (widthUnits - 1);
-                      final height = unitHeight * placement.heightUnits;
-                      return _buildMonitorWidgetDropTarget(
-                        context,
-                        placement.widgetId,
-                        width: width,
-                        height: height,
-                        columnLayout: true,
-                        child: _buildMonitorWidgetCard(
-                          context,
-                          placement,
-                          index,
-                          width: width,
-                          height: height,
-                          tournament: tournament,
-                          activeIndex: activeIndex,
-                          activeStage: activeStage,
-                          playedMatches: playedMatches,
-                          isEditing: _isEditingLayout,
-                        ),
-                      );
-                    },
-                  ),
-              ],
+
+      final widthUnits = placement.widthUnits.clamp(1, 2);
+      final spansColumn = widthUnits == 2;
+      final lane = spansColumn || laneHeights[0] <= laneHeights[1] ? 0 : 1;
+      final top = spansColumn
+          ? max(laneHeights[0], laneHeights[1])
+          : laneHeights[lane];
+      final width = spansColumn ? columnWidth : unitWidth;
+      final height = unitHeight * placement.heightUnits;
+      if (spansColumn) {
+        laneHeights[0] = top + height + spacing;
+        laneHeights[1] = top + height + spacing;
+      } else {
+        laneHeights[lane] = top + height + spacing;
+      }
+
+      children.add(
+        Positioned(
+          left: spansColumn || lane == 0 ? 0 : unitWidth + spacing,
+          top: top,
+          width: width,
+          height: height,
+          child: _buildMonitorWidgetDropTarget(
+            context,
+            placement.widgetId,
+            width: width,
+            height: height,
+            columnLayout: true,
+            child: _buildMonitorWidgetCard(
+              context,
+              placement,
+              index,
+              width: width,
+              height: height,
+              tournament: tournament,
+              activeIndex: activeIndex,
+              activeStage: activeStage,
+              playedMatches: playedMatches,
+              isEditing: _isEditingLayout,
             ),
-          ],
-        ],
-      ),
+          ),
+        ),
+      );
+    }
+    final contentHeight = indexes.isEmpty
+        ? 0.0
+        : max(laneHeights[0], laneHeights[1]) - spacing;
+    return SizedBox(
+      width: columnWidth,
+      height: contentHeight,
+      child: Stack(clipBehavior: Clip.none, children: children),
     );
   }
 
@@ -4018,7 +4027,10 @@ class _TournamentSecondScreenViewState
                         );
                         if (confirmed != true || !mounted) return;
                         final deleted = await _deleteMonitorLayout(name);
-                        if (deleted) updateDialog(() {});
+                        if (deleted) {
+                          names.remove(name);
+                          updateDialog(() {});
+                        }
                       },
                       icon: const Icon(Icons.delete_outline),
                     ),
@@ -5198,21 +5210,27 @@ class _TournamentSecondScreenViewState
                 cells: [
                   DataCell(Text(players[index].name)),
                   DataCell(
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        KratzerLifeIndicator(
-                          lives: stage.livesRemainingFor(players[index]),
-                          maximumLives: stage.eliminationLossLimit,
-                          style: stage.kratzerLifeDisplayStyle,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${stage.livesRemainingFor(players[index])} Leben / '
-                          '${stage.scratchesFor(players[index])} Kratzer',
-                        ),
-                      ],
-                    ),
+                    stage.kratzerLifeDisplayStyle ==
+                            KratzerLifeDisplayStyle.minimalist
+                        ? Text(
+                            '${stage.livesRemainingFor(players[index])} Leben / '
+                            '${stage.scratchesFor(players[index])} Kratzer',
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              KratzerLifeIndicator(
+                                lives: stage.livesRemainingFor(players[index]),
+                                maximumLives: stage.eliminationLossLimit,
+                                style: stage.kratzerLifeDisplayStyle,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${stage.livesRemainingFor(players[index])} Leben / '
+                                '${stage.scratchesFor(players[index])} Kratzer',
+                              ),
+                            ],
+                          ),
                   ),
                   DataCell(
                     Text(

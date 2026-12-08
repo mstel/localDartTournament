@@ -5,7 +5,7 @@ import 'package:dart_tournament_manager/features/tournaments/application/tournam
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
-    show TournamentRunPage;
+    show TournamentCreationPage, TournamentRunPage;
 
 class _MemoryTournamentStorage extends TournamentStorage {
   CreatedTournament? saved;
@@ -246,6 +246,90 @@ void main() {
     expect(find.text('Spielplan neu berechnen'), findsNothing);
     expect(find.text('Spielplan je Board bearbeiten'), findsNothing);
     expect(find.text('Gesamten Spielplan bearbeiten'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('editing Kratzer participants rebuilds run-stage matchmaking', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+    final players = [
+      for (var index = 1; index <= 8; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final existing = CreatedTournament(
+      name: 'Kratzer Teilnehmer bearbeiten',
+      players: players,
+      boardCount: 4,
+      stages: const [
+        TournamentStage(
+          name: 'Kratzer',
+          type: 'kratzer',
+          knockoutParticipantCount: 8,
+        ),
+      ],
+      runStages: [
+        KnockoutTournamentRunStage(
+          name: 'Kratzer',
+          rounds: [
+            [
+              GroupMatch(
+                players: players.take(4).toList(),
+                scratchEligiblePlayers: players.take(4).toList(),
+                isKratzer: true,
+                round: 1,
+              ),
+            ],
+          ],
+          isKratzer: true,
+          eliminationLossLimit: 3,
+          participants: players,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentCreationPage(
+          existingTournament: existing,
+          tournamentStorage: storage,
+          skipEntryChoices: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('player-count-field')),
+      '16',
+    );
+    await tester.tap(find.text('Teilnehmer erzeugen'));
+    await tester.pumpAndSettle();
+    final summarySection = find.text('3 · Zusammenfassung & Start');
+    await tester.tap(summarySection);
+    await tester.pump(const Duration(milliseconds: 500));
+    final saveButton = find.widgetWithText(
+      FilledButton,
+      'Einstellungen speichern',
+    );
+    tester.widget<FilledButton>(saveButton).onPressed!.call();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Bestehendes Turnier aktualisieren'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final saved = storage.saved!;
+    final savedStage = saved.runStages.single as KnockoutTournamentRunStage;
+    expect(saved.players, hasLength(16));
+    expect(saved.stages.single.knockoutParticipantCount, 16);
+    expect(savedStage.participants, hasLength(16));
+    expect(
+      savedStage.matches.expand((match) => match.players).toSet(),
+      hasLength(16),
+    );
     expect(tester.takeException(), isNull);
   });
 

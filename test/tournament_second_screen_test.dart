@@ -4781,6 +4781,198 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('small monitor widgets flow beside the long Kratzer table', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final players = [
+      for (var index = 1; index <= 8; index++)
+        TournamentPlayer.generated(index).copyWith(name: 'Spieler $index'),
+    ];
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      isKratzer: true,
+      eliminationLossLimit: 3,
+      participants: players,
+      rounds: [
+        [
+          GroupMatch(
+            players: players.take(4).toList(),
+            scratchEligiblePlayers: players.take(4).toList(),
+            isKratzer: true,
+            round: 1,
+          ),
+        ],
+      ],
+    );
+    final tournament =
+        CreatedTournament(
+            name: 'Kratzer Layout',
+            players: players,
+            stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+            runStages: [stage],
+          )
+          ..secondScreenLayouts['kratzer::Dense'] = const [
+            SecondScreenWidgetPlacement(
+              widgetId: 'boards',
+              widthUnits: 2,
+              heightUnits: 2,
+              columnIndex: 0,
+            ),
+            SecondScreenWidgetPlacement(
+              widgetId: 'combined',
+              widthUnits: 1,
+              heightUnits: 2,
+              columnIndex: 1,
+            ),
+            SecondScreenWidgetPlacement(
+              widgetId: 'stageProgress',
+              widthUnits: 1,
+              columnIndex: 1,
+            ),
+            SecondScreenWidgetPlacement(
+              widgetId: 'kratzerLives',
+              widthUnits: 1,
+              columnIndex: 1,
+            ),
+          ]
+          ..secondScreenActiveLayout = 'kratzer::Dense';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final table = tester.getRect(
+      find.byKey(const ValueKey('monitor-widget-combined')),
+    );
+    final progress = tester.getRect(
+      find.byKey(const ValueKey('monitor-widget-stageProgress')),
+    );
+    final lives = tester.getRect(
+      find.byKey(const ValueKey('monitor-widget-kratzerLives')),
+    );
+    expect(progress.top, lessThan(table.bottom));
+    expect(lives.top, greaterThan(progress.top));
+    expect(lives.top, lessThan(table.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('minimalist Kratzer standings show lives only once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final players = [
+      TournamentPlayer.generated(1).copyWith(name: 'Spieler 1'),
+      TournamentPlayer.generated(2).copyWith(name: 'Spieler 2'),
+      TournamentPlayer.generated(3).copyWith(name: 'Spieler 3'),
+    ];
+    final stage = KnockoutTournamentRunStage(
+      name: 'Kratzer',
+      isKratzer: true,
+      eliminationLossLimit: 3,
+      kratzerLifeDisplayStyle: KratzerLifeDisplayStyle.minimalist,
+      participants: players,
+      rounds: const [],
+    );
+    final tournament =
+        CreatedTournament(
+            name: 'Minimalistische Leben',
+            players: players,
+            stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+            runStages: [stage],
+          )
+          ..secondScreenLayouts['Standard'] = const [
+            SecondScreenWidgetPlacement(widgetId: 'combined', widthUnits: 4),
+          ]
+          ..secondScreenActiveLayout = 'Standard';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final standings = find.byKey(
+      const ValueKey('second-screen-kratzer-standings'),
+    );
+    expect(
+      find.descendant(
+        of: standings,
+        matching: find.text('3 Leben / 0 Kratzer'),
+      ),
+      findsNWidgets(3),
+    );
+    expect(
+      find.descendant(of: standings, matching: find.text('3 Leben')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('deleted layout disappears immediately from the load dialog', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tournament = _tournament()
+      ..secondScreenLayouts['Zu löschen'] = const [
+        SecondScreenWidgetPlacement(widgetId: 'boards'),
+      ]
+      ..secondScreenLayouts['Aktiv'] = const [
+        SecondScreenWidgetPlacement(widgetId: 'combined'),
+      ]
+      ..secondScreenActiveLayout = 'Aktiv';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Layout laden'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Layout "Zu löschen" löschen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zu löschen'), findsNothing);
+    expect(tournament.secondScreenLayouts, isNot(contains('Zu löschen')));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('active layout cannot be deleted from layout loading', (
     tester,
   ) async {

@@ -118,5 +118,91 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'double knockout has continuous vertical and visible horizontal scrolling',
+      (tester) async {
+        tester.view.physicalSize = const Size(640, 480);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        List<GroupMatch> matches(String label, int round, int count) => [
+          for (var index = 0; index < count; index++)
+            GroupMatch(round: round, label: label),
+        ];
+
+        final doubleKo = KnockoutTournamentRunStage(
+          name: 'Doppel-KO',
+          eliminationLossLimit: 2,
+          rounds: [
+            matches('Winners Runde 1', 1, 8),
+            [
+              ...matches('Winners Runde 2', 2, 4),
+              ...matches('Losers Runde 1', 2, 4),
+            ],
+            [
+              ...matches('Winners Runde 3', 3, 2),
+              ...matches('Losers Runde 2', 3, 2),
+            ],
+            [
+              ...matches('Winners Runde 4', 4, 1),
+              ...matches('Losers Runde 3', 4, 2),
+            ],
+            matches('Losers Runde 4', 5, 1),
+            matches('Losers Runde 5', 6, 1),
+            matches('Grand Final', 7, 1),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: KnockoutBracketView(
+                stage: doubleKo,
+                qualifyingRank: 1,
+                onEditResult: onEditResult,
+                canEditResults: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final winnersHorizontal = find.descendant(
+          of: find.byKey(
+            const PageStorageKey('double-winners-bracket-horizontal'),
+          ),
+          matching: find.byType(Scrollable),
+        );
+        final winnersHorizontalState = tester.state<ScrollableState>(
+          winnersHorizontal,
+        );
+        expect(winnersHorizontalState.position.maxScrollExtent, greaterThan(0));
+
+        final verticalScrollable = find.descendant(
+          of: find.byKey(
+            const PageStorageKey('double-elimination-bracket-vertical'),
+          ),
+          matching: find.byType(Scrollable),
+        );
+        final verticalState = tester.state<ScrollableState>(
+          verticalScrollable.first,
+        );
+        expect(verticalState.position.maxScrollExtent, greaterThan(0));
+        expect(
+          tester.getTopLeft(find.text('Losers Bracket')).dy,
+          greaterThan(
+            tester
+                .getRect(
+                  find.byKey(
+                    const PageStorageKey('double-winners-bracket-horizontal'),
+                  ),
+                )
+                .bottom,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
