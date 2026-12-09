@@ -28,6 +28,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Ensure unzip is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+          }
+          $chocolateyBin = Join-Path $env:ProgramData 'chocolatey\bin'
+          $env:PATH = "$chocolateyBin;$env:PATH"
+          Add-Content -Path $env:GITHUB_PATH -Value $chocolateyBin
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw 'Unable to provide unzip for Flutter setup.'
+          }
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -76,6 +89,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
+
+      - name: Ensure unzip is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+          }
+          $chocolateyBin = Join-Path $env:ProgramData 'chocolatey\bin'
+          $env:PATH = "$chocolateyBin;$env:PATH"
+          Add-Content -Path $env:GITHUB_PATH -Value $chocolateyBin
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw 'Unable to provide unzip for Flutter setup.'
+          }
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
