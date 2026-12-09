@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
@@ -145,11 +144,14 @@ function Write-UpdateFailure([string]\$message) {
 try {
   Write-UpdateLog 'Update-Hilfsprogramm wurde gestartet.'
   Set-Content -LiteralPath ${quote(startedFile)} -Value ([DateTime]::UtcNow.ToString('o')) -Encoding UTF8
+  Write-UpdateLog 'Warte auf das Beenden der ursprünglichen App.'
   \$parentProcess = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
   if (\$null -ne \$parentProcess -and -not \$parentProcess.WaitForExit(120000)) {
     throw 'Die ursprüngliche App wurde nicht beendet; Update nicht gestartet.'
   }
+  Write-UpdateLog 'Ursprüngliche App wurde beendet; starte die neue Version.'
   \$updatedProcess = Start-Process -FilePath ${quote(exe)} -WorkingDirectory ${quote(p.dirname(exe))} -ArgumentList '--desktop-update-activate=$id' -WindowStyle Normal -PassThru
+  Write-UpdateLog "Neue App gestartet (PID: \$(\$updatedProcess.Id)); warte auf Aktivierung."
   \$deadline = [DateTime]::UtcNow.AddSeconds(120)
   \$exitDeadline = \$null
   while ([DateTime]::UtcNow -lt \$deadline) {
@@ -172,6 +174,7 @@ try {
     Start-Sleep -Milliseconds 250
   }
   if (-not \$updatedProcess.HasExited) {
+    Write-UpdateLog 'Aktivierungsfrist abgelaufen; beende die nicht bestätigte neue App.'
     Stop-Process -Id \$updatedProcess.Id -Force
     \$updatedProcess.WaitForExit(10000) | Out-Null
   }
@@ -187,6 +190,10 @@ try {
 }
 ''';
   }
+
+  static String windowsLauncherScript() => r'''@echo off
+start "" /b "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1"
+''';
 
   static String linuxScript(
     String exe,
@@ -227,6 +234,7 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     final script = File(
       p.join(base.path, id, Platform.isWindows ? 'restart.ps1' : 'restart.sh'),
     );
+    final windowsLauncher = File(p.join(base.path, id, 'restart.cmd'));
     final activeFile = p.join(base.path, 'active.json');
     final originalExe = Platform.resolvedExecutable;
     final scriptContents = Platform.isWindows
@@ -247,29 +255,25 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
       flush: true,
     );
     if (Platform.isWindows) {
-      final shell = p.join(
-        Platform.environment['SystemRoot'] ?? r'C:\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
+      await windowsLauncher.writeAsString(
+        windowsLauncherScript(),
+        encoding: ascii,
+        flush: true,
       );
       await failureFile.writeAsString(
         'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}',
         flush: true,
       );
-      late final Process updater;
       try {
-        updater = await Process.start(shell, [
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          script.path,
-        ], workingDirectory: p.dirname(script.path));
+        await Process.start(
+          p.join(
+            Platform.environment['SystemRoot'] ?? r'C:\Windows',
+            'explorer.exe',
+          ),
+          [windowsLauncher.path],
+          mode: ProcessStartMode.detached,
+          workingDirectory: p.dirname(windowsLauncher.path),
+        );
       } catch (error) {
         const message = 'Update-Hilfsprogramm konnte nicht gestartet werden.';
         await logFile.writeAsString(
@@ -283,83 +287,27 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
         );
         throw FileSystemException('$message $error Log: ${logFile.path}');
       }
-      final stdout = StringBuffer();
-      final stderr = StringBuffer();
-      void capture(StringBuffer buffer, String text) {
-        buffer.write(text);
-        if (buffer.length > 4000) {
-          final recent = buffer.toString();
-          buffer
-            ..clear()
-            ..write(recent.substring(recent.length - 4000));
-        }
-      }
-
-      updater.stdout
-          .transform(utf8.decoder)
-          .listen(
-            (text) => capture(stdout, text),
-            onError: (Object error) => capture(stdout, '$error'),
-          );
-      updater.stderr
-          .transform(utf8.decoder)
-          .listen(
-            (text) => capture(stderr, text),
-            onError: (Object error) => capture(stderr, '$error'),
-          );
-      var processExited = false;
-      var processExitCode = -1;
-      unawaited(
-        updater.exitCode.then((code) {
-          processExitCode = code;
-          processExited = true;
-        }),
-      );
 
       final deadline = DateTime.now().add(const Duration(seconds: 120));
       while (DateTime.now().isBefore(deadline)) {
         if (await startedFile.exists()) return;
-        if (processExited) {
-          final details = [
-            if (stdout.isNotEmpty) 'stdout: ${stdout.toString().trim()}',
-            if (stderr.isNotEmpty) 'stderr: ${stderr.toString().trim()}',
-          ].join('\n');
-          const message =
-              'Update-Hilfsprogramm wurde vor dem Startmarker beendet.';
-          final diagnostic =
-              '$message Exitcode: $processExitCode. '
-              'PID: ${updater.pid}.${details.isEmpty ? '' : '\n$details'}';
-          await logFile.writeAsString(
-            '${DateTime.now().toUtc().toIso8601String()} $diagnostic\n',
-            mode: FileMode.append,
-            flush: true,
-          );
-          await failureFile.writeAsString(
-            '$diagnostic\nLog: ${logFile.path}',
-            flush: true,
-          );
-          throw FileSystemException('$diagnostic Log: ${logFile.path}');
-        }
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      updater.kill();
       const message =
           'Update-Hilfsprogramm hat den Start innerhalb von 120 Sekunden nicht bestätigt.';
       await logFile.writeAsString(
-        '${DateTime.now().toUtc().toIso8601String()} $message '
-        'PID: ${updater.pid}.'
-        '${stdout.isEmpty ? '' : '\nstdout: ${stdout.toString().trim()}'}'
-        '${stderr.isEmpty ? '' : '\nstderr: ${stderr.toString().trim()}'}\n',
+        '${DateTime.now().toUtc().toIso8601String()} $message Starter: ${windowsLauncher.path}.\n',
         mode: FileMode.append,
         flush: true,
       );
       await failureFile.writeAsString(
-        '$message\nPID: ${updater.pid}'
-        '${stderr.isEmpty ? '' : '\nstderr: ${stderr.toString().trim()}'}'
-        '\nLog: ${logFile.path}',
+        '$message\nStarter: ${windowsLauncher.path}\nLog: ${logFile.path}',
         flush: true,
       );
-      throw FileSystemException('$message Log: ${logFile.path}', script.path);
+      throw FileSystemException(
+        '$message Log: ${logFile.path}',
+        windowsLauncher.path,
+      );
     } else {
       await Process.start('/bin/sh', [
         script.path,

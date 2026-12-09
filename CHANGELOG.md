@@ -1,3 +1,9 @@
+# 5.0.4+172
+
+- **Windows-Desktop-Update**: Der Neustart wird über den Windows-Explorer
+  gestartet, damit das Update-Hilfsprogramm nicht zusammen mit der alten App
+  beendet wird. Der Ablauf protokolliert jetzt die einzelnen Aktivierungsschritte.
+
 # 5.0.3+171
 
 - **Gruppenauslosung**: Das Auslosungsrad ist jetzt nach der Turniererstellung

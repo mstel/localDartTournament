@@ -513,6 +513,45 @@ void main() {
     );
     expect(linux, contains(r"'/home/O'\''Brien/$app/dart'"));
     expect(linux, contains('kill -0 4321'));
+    expect(
+      DesktopUpdateLauncher.windowsLauncherScript(),
+      contains(r'-File "%~dp0restart.ps1"'),
+    );
+  });
+
+  test('Windows launcher runs the restart script through Explorer', () async {
+    if (!Platform.isWindows) return;
+
+    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+    final explorer = p.join(systemRoot, 'explorer.exe');
+    final marker = File(p.join(temp.path, 'broker-launched.txt'));
+    final restartScript = File(p.join(temp.path, 'restart.ps1'))
+      ..writeAsStringSync(
+        "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
+      );
+    final launcher = File(p.join(temp.path, 'restart.cmd'))
+      ..writeAsStringSync(
+        DesktopUpdateLauncher.windowsLauncherScript(),
+        encoding: ascii,
+      );
+    expect(await restartScript.exists(), isTrue);
+
+    await Process.start(
+      explorer,
+      [launcher.path],
+      mode: ProcessStartMode.detached,
+      workingDirectory: temp.path,
+    );
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    String? markerContents;
+    while (markerContents == null && DateTime.now().isBefore(deadline)) {
+      try {
+        markerContents = await marker.readAsString();
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+    expect(markerContents, contains('started'));
   });
 
   test(
@@ -594,6 +633,11 @@ void main() {
       );
       expect(await File(startedFile).exists(), isTrue);
       final log = await File(logFile).readAsString();
+      expect(
+        log,
+        contains('Ursprüngliche App wurde beendet; starte die neue Version.'),
+      );
+      expect(log, contains('Neue App gestartet (PID:'));
       expect(log, contains('Update wurde erfolgreich aktiviert'));
       expect(log, isNot(contains('Fallback gestartet')));
     },
