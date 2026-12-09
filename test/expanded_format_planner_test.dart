@@ -168,6 +168,43 @@ void main() {
       swiss.estimatedMinutes,
     );
   });
+  test('Swiss suggestions use a single group at every stage', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 12,
+        boards: 4,
+        minimumMatchesPerPlayer: 1,
+        minimumMinutes: 0,
+        maximumMinutes: 1000,
+        targetMinutes: 1,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 4,
+        maximumStages: 2,
+        requireGroupPhase: true,
+        enabledModes: {'groups:swiss', 'single_knockout'},
+      ),
+      allResults: true,
+    );
+    final swissSuggestions = results
+        .where(
+          (suggestion) => suggestion.configurations.any(
+            (stage) => stage.groupPlayType == 'swiss',
+          ),
+        )
+        .toList();
+
+    expect(swissSuggestions, isNotEmpty);
+    for (final suggestion in swissSuggestions) {
+      for (final stage in suggestion.configurations.where(
+        (stage) => stage.groupPlayType == 'swiss',
+      )) {
+        expect(stage.groupCount, 1);
+        expect(stage.groupSizes, hasLength(1));
+        expect(stage.groupSizes.single, greaterThanOrEqualTo(8));
+      }
+    }
+  });
   test(
     'elimination and Swiss suggestions respect minimum field sizes',
     () async {

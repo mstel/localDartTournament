@@ -7,6 +7,8 @@
 - **Team Game**: Teamspiele lassen sich nun beim Erstellen eines Freundschafts-
   oder Ligaspiels über eine vereinfachte Teamaufstellung starten.
 - **Einstellungen**: Der globale Tools-Reiter wurde entfernt.
+- **Turnierform-Suche**: Schweizer-System-Vorschläge verwenden ausschließlich
+  eine einzelne Gruppe; mehrgruppige Swiss-Phasen werden nicht mehr angeboten.
 
 # 5.0.2+170
 

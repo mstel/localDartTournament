@@ -69,18 +69,19 @@ void main() {
     expect(tester.widget<TextFormField>(field).controller?.text, '7');
   });
 
-  testWidgets('settings has Standardwerte and Tools sections', (tester) async {
+  testWidgets('settings omits the removed Tools section', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
     await tester.pumpAndSettle();
 
     final chips = find.byType(ChoiceChip);
-    expect(chips, findsNWidgets(5));
+    expect(chips, findsNWidgets(4));
     final labels = chips
         .evaluate()
         .map((element) => (element.widget as ChoiceChip).label as Text)
         .map((label) => label.data)
         .toList();
-    expect(labels, ['Daten', 'Updates', 'Darstellung', 'Standardwerte', 'Tools']);
+    expect(labels, ['Daten', 'Updates', 'Darstellung', 'Standardwerte']);
+    expect(find.text('Tools'), findsNothing);
     expect(find.text('Sonstige Einstellungen'), findsNothing);
 
     await tester.tap(chips.at(3));
@@ -102,10 +103,8 @@ void main() {
       );
     }
 
-    await tester.tap(find.byType(ChoiceChip).at(4));
-    await tester.pumpAndSettle();
-    expect(find.text('Auslosungsrad'), findsOneWidget);
-    expect(find.text('Team Game'), findsOneWidget);
+    expect(find.text('Auslosungsrad'), findsNothing);
+    expect(find.text('Team Game'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

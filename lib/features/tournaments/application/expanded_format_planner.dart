@@ -424,7 +424,7 @@ class ExpandedFormatPlanner {
         'round_robin',
         'double_round_robin',
         if (sizes.any((size) => size > 6)) 'limited_round_robin',
-        if (n >= 8) 'swiss',
+        if (groups == 1 && n >= 8) 'swiss',
       ]) {
         final List<(int, List<int>)> qualifierPlans;
         if (manualQualifiers != null) {
