@@ -16,6 +16,7 @@ class TeamGamePage extends StatefulWidget {
     TeamGameSignalRepository? repository,
     TeamGameDisplayLauncher? displayLauncher,
     TeamGameState? initialState,
+    this.simpleCreation = false,
   }) : _repository = repository,
        _displayLauncher = displayLauncher,
        _initialState = initialState;
@@ -23,6 +24,7 @@ class TeamGamePage extends StatefulWidget {
   final TeamGameSignalRepository? _repository;
   final TeamGameDisplayLauncher? _displayLauncher;
   final TeamGameState? _initialState;
+  final bool simpleCreation;
 
   @override
   State<TeamGamePage> createState() => _TeamGamePageState();
@@ -118,7 +120,10 @@ class _TeamGamePageState extends State<TeamGamePage> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(key: const ValueKey('team-game-validation'), content: Text(message)),
+      SnackBar(
+        key: const ValueKey('team-game-validation'),
+        content: Text(message),
+      ),
     );
   }
 
@@ -160,10 +165,8 @@ class _TeamGamePageState extends State<TeamGamePage> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TeamGameRunPage(
-          initialState: state,
-          repository: _repository,
-        ),
+        builder: (_) =>
+            TeamGameRunPage(initialState: state, repository: _repository),
       ),
     );
   }
@@ -184,20 +187,25 @@ class _TeamGamePageState extends State<TeamGamePage> {
     final editing = widget._initialState != null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(editing ? 'Namen bearbeiten' : 'Team Game'),
+        title: Text(
+          editing
+              ? 'Namen bearbeiten'
+              : widget.simpleCreation
+              ? 'Team Game erstellen'
+              : 'Team Game',
+        ),
       ),
       body: AdaptiveContentList(
         children: [
-          Text(
-            'Team Game',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Ein Leg 1001 Double out. Die Punkteingabe erfolgt über Scolia; '
-            'hier werden nur die Mannschaften und die Reihenfolge der Spieler '
-            'verwaltet.',
-          ),
+          if (!widget.simpleCreation) ...[
+            Text('Team Game', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            const Text(
+              'Ein Leg 1001 Double out. Die Punkteingabe erfolgt über Scolia; '
+              'hier werden nur die Mannschaften und die Reihenfolge der Spieler '
+              'verwaltet.',
+            ),
+          ],
           const SizedBox(height: 16),
           AdaptiveTileLayout(
             minTileWidth: 330,
@@ -222,13 +230,15 @@ class _TeamGamePageState extends State<TeamGamePage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Reihenfolge: Heim 1, Gast 1, Heim 2, Gast 2, ... Das Heimteam '
-            'beginnt. Jedes Team rotiert durch sein eigenes Kader; nach dem '
-            'letzten Spieler geht es beim ersten Spieler dieses Teams weiter. '
-            'Die Anzahl der Wechsel ist nicht vorgegeben.',
-          ),
+          if (!widget.simpleCreation) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Reihenfolge: Heim 1, Gast 1, Heim 2, Gast 2, ... Das Heimteam '
+              'beginnt. Jedes Team rotiert durch sein eigenes Kader; nach dem '
+              'letzten Spieler geht es beim ersten Spieler dieses Teams weiter. '
+              'Die Anzahl der Wechsel ist nicht vorgegeben.',
+            ),
+          ],
           const SizedBox(height: 20),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -261,6 +271,7 @@ class _TeamGamePageState extends State<TeamGamePage> {
                         minimumSize: const Size.fromHeight(48),
                       ),
                     );
+              if (widget.simpleCreation) return primaryButton;
               if (wide) {
                 return Row(
                   children: [

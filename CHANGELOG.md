@@ -1,3 +1,13 @@
+# 5.0.3+171
+
+- **Gruppenauslosung**: Das Auslosungsrad ist jetzt nach der Turniererstellung
+  in der Gruppenverwaltung bei zufälliger Verteilung verfügbar. Die Gruppenzahl
+  und Teilnehmer stehen fest; Ziehungen können manuell oder zeitgesteuert
+  erfolgen und werden live auf dem Zweitmonitor angezeigt.
+- **Team Game**: Teamspiele lassen sich nun beim Erstellen eines Freundschafts-
+  oder Ligaspiels über eine vereinfachte Teamaufstellung starten.
+- **Einstellungen**: Der globale Tools-Reiter wurde entfernt.
+
 # 5.0.2+170
 
 - **Suchvorgaben für passende Turnierformen**: Berücksichtigte Turnierformen,

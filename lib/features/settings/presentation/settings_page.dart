@@ -5,10 +5,6 @@ import '../../backups/application/local_app_reset_service.dart';
 import '../../updates/presentation/android_updates_panel.dart';
 import 'package:flutter/material.dart';
 import '../data/planning_settings_storage.dart';
-import '../../notifications/presentation/push_sender_menu.dart';
-import '../../notifications/presentation/push_device_menu.dart';
-import '../../random_draw/presentation/random_draw_tool_page.dart';
-import '../../team_game/presentation/team_game_page.dart';
 import 'general_defaults_panel.dart';
 import 'tie_breaker_defaults_panel.dart';
 import 'player_insight_defaults_panel.dart';
@@ -32,13 +28,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   int _selected = 0;
 
-  static const _sections = [
-    'Daten',
-    'Updates',
-    'Darstellung',
-    'Standardwerte',
-    'Tools',
-  ];
+  static const _sections = ['Daten', 'Updates', 'Darstellung', 'Standardwerte'];
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -61,7 +51,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         Icons.system_update_outlined,
                         Icons.palette,
                         Icons.tune,
-                        Icons.construction_outlined,
                       ][i],
                     ),
                     selected: _selected == i,
@@ -75,8 +64,7 @@ class _SettingsPageState extends State<SettingsPage> {
               0 => _DataPanel(onReset: () => _resetLocalData(context)),
               1 => const AndroidUpdatesPanel(),
               2 => const AppearancePanel(),
-              3 => const _DefaultsPanel(),
-              _ => const _ToolsPanel(),
+              _ => const _DefaultsPanel(),
             },
           ),
         ],
@@ -151,46 +139,6 @@ class _DefaultsPanel extends StatelessWidget {
         ),
       ),
       const Card(child: TieBreakerDefaultsPanel()),
-    ],
-  );
-}
-
-class _ToolsPanel extends StatelessWidget {
-  const _ToolsPanel();
-
-  @override
-  Widget build(BuildContext context) => AdaptiveContentList(
-    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-    children: [
-      Text('Tools', style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 16),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.casino_outlined),
-          title: const Text('Auslosungsrad'),
-          subtitle: const Text(
-            'Unabhängige Ziehung mit manueller oder automatischer Gruppenzuordnung.',
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const RandomDrawToolPage()),
-          ),
-        ),
-      ),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.sports_score_outlined),
-          title: const Text('Team Game'),
-          subtitle: const Text(
-            'Casual Mannschaftsmodus mit Wechsel-Anzeige auf dem Zweitmonitor.',
-          ),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const TeamGamePage())),
-        ),
-      ),
-      const SizedBox(height: 12),
-      const PushSenderMenu(),
-      const PushDeviceMenu(),
     ],
   );
 }

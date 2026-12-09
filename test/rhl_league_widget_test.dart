@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/features/league/presentation/league_match_page.dart';
 import 'package:dart_tournament_manager/features/league/domain/league_match.dart';
+import 'package:dart_tournament_manager/features/team_game/presentation/team_game_page.dart';
 import 'package:dart_tournament_manager/features/league/presentation/league_team_dialogs.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_run_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
@@ -106,11 +107,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: LeagueMatchPage(storage: _MemoryStorage())),
     );
-    expect(find.text('Traditionell'), findsOneWidget);
-    expect(find.text('Angepasst'), findsOneWidget);
+    expect(find.text('Traditionelles Ligaspiel'), findsOneWidget);
+    expect(find.text('Angepasstes Freundschafts-/Ligaspiel'), findsOneWidget);
     expect(find.text('Geräte zuordnen'), findsNothing);
 
-    await tester.tap(find.text('Angepasst'));
+    await tester.tap(find.text('Angepasstes Freundschafts-/Ligaspiel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Angepasster Spielplan'));
     await tester.pumpAndSettle();
@@ -142,7 +143,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: LeagueMatchPage(storage: _MemoryStorage())),
     );
-    await tester.tap(find.text('Angepasst'));
+    await tester.tap(find.text('Angepasstes Freundschafts-/Ligaspiel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Angepasster Spielplan'));
     await tester.pumpAndSettle();
@@ -180,7 +181,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: LeagueMatchPage(storage: _MemoryStorage())),
     );
-    await tester.tap(find.text('Angepasst'));
+    await tester.tap(find.text('Angepasstes Freundschafts-/Ligaspiel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Angepasster Spielplan'));
     await tester.pumpAndSettle();
@@ -213,7 +214,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: LeagueMatchPage(storage: storage)),
     );
-    await tester.tap(find.text('Angepasst'));
+    await tester.tap(find.text('Angepasstes Freundschafts-/Ligaspiel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Angepasster Spielplan'));
     await tester.pumpAndSettle();
@@ -323,6 +324,26 @@ void main() {
     await tester.tap(find.text('Ergebnis entfernen'));
     await tester.pumpAndSettle();
     expect(storage.saved!.leagueMatch!.homePoints, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('new league-game creation offers a simple Team Game setup', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: LeagueMatchPage(storage: _MemoryStorage())),
+    );
+    expect(find.text('Traditionelles Ligaspiel'), findsOneWidget);
+    expect(find.text('Angepasstes Freundschafts-/Ligaspiel'), findsOneWidget);
+    expect(find.text('Team Game'), findsOneWidget);
+
+    await tester.tap(find.text('Team Game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TeamGamePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-game-start')), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-game-open-display')), findsNothing);
+    expect(find.text('Name des Ligaspiels'), findsNothing);
+    expect(find.text('Boards'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -674,13 +695,18 @@ void main() {
       );
       for (
         var scroll = 0;
-        scroll < 12 && find.text('Angepasst').hitTestable().evaluate().isEmpty;
+        scroll < 12 &&
+            find
+                .text('Angepasstes Freundschafts-/Ligaspiel')
+                .hitTestable()
+                .evaluate()
+                .isEmpty;
         scroll++
       ) {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('Angepasst'));
+      await tester.tap(find.text('Angepasstes Freundschafts-/Ligaspiel'));
       await tester.pumpAndSettle();
       for (
         var scroll = 0;

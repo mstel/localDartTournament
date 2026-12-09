@@ -1,7 +1,6 @@
 import 'package:dart_tournament_manager/features/settings/presentation/priority_notice_settings_panel.dart';
 import 'package:dart_tournament_manager/features/settings/presentation/tie_breaker_defaults_panel.dart';
 import 'package:dart_tournament_manager/features/settings/presentation/settings_page.dart';
-import 'package:dart_tournament_manager/features/team_game/presentation/team_game_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +23,7 @@ void main() {
     expect(find.text('Standardwerte'), findsNWidgets(2));
     expect(find.text('PDF-Spielplan Einstellungen'), findsOneWidget);
     expect(find.text('Auslosungsrad'), findsNothing);
+    expect(find.text('Tools'), findsNothing);
 
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -40,26 +40,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Team Game is listed below the drawing wheel and opens', (
+  testWidgets('global settings do not expose the tools section', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
-    await tester.tap(find.byType(ChoiceChip).last);
     await tester.pumpAndSettle();
-
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Auslosungsrad'), findsOneWidget);
-    expect(find.text('Team Game'), findsOneWidget);
-
-    final wheel = tester.getCenter(find.text('Auslosungsrad'));
-    final teamGame = tester.getCenter(find.text('Team Game'));
-    expect(teamGame.dy, greaterThan(wheel.dy));
-
-    await tester.tap(find.text('Team Game'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TeamGamePage), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNWidgets(4));
+    expect(find.text('Tools'), findsNothing);
+    expect(find.text('Auslosungsrad'), findsNothing);
+    expect(find.text('Team Game'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

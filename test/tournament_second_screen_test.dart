@@ -5312,6 +5312,70 @@ void main() {
     },
   );
 
+  testWidgets('group draw wheel follows main-screen progress and closes', (
+    tester,
+  ) async {
+    final request = SecondScreenGroupDrawRequest.create([
+      'Spieler 1',
+      'Spieler 2',
+      'Spieler 3',
+    ]);
+    final tournament = _tournament()..secondScreenGroupDraw = request;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Gruppenauslosung'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('second-screen-group-draw-wheel')),
+      findsOneWidget,
+    );
+
+    tournament.secondScreenGroupDraw = request.progress(
+      remainingNames: const ['Spieler 2', 'Spieler 3'],
+      selectedPlayer: 'Spieler 1',
+      rotation: 12.5,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Zuletzt gezogen: Spieler 1'), findsOneWidget);
+    expect(find.text('1 von 3 gezogen'), findsOneWidget);
+
+    tournament.secondScreenGroupDraw = tournament.secondScreenGroupDraw!.hide();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('second-screen-group-draw-wheel')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('group draw request round-trips its live wheel state', () {
+    final request =
+        SecondScreenGroupDrawRequest.create([
+          'Spieler 1',
+          'Spieler 2',
+        ]).progress(
+          remainingNames: const ['Spieler 2'],
+          selectedPlayer: 'Spieler 1',
+          rotation: 6.25,
+        );
+    final restored = SecondScreenGroupDrawRequest.fromJson(request.toJson());
+    expect(restored!.id, request.id);
+    expect(restored.remainingNames, ['Spieler 2']);
+    expect(restored.selectedPlayer, 'Spieler 1');
+    expect(restored.rotation, 6.25);
+    expect(restored.visible, isTrue);
+  });
+
   testWidgets('consumed group assignment is not shown after reopening', (
     tester,
   ) async {

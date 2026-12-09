@@ -24,6 +24,7 @@ import '../../settings/data/director_mode_defaults.dart';
 import '../../tournaments/domain/tournament_planning_parameters.dart';
 import 'league_pairing_dialog.dart';
 import 'league_team_dialogs.dart';
+import '../../team_game/presentation/team_game_page.dart';
 import '../../statistics/domain/tournament_player_statistics.dart';
 import '../../statistics/presentation/tournament_statistics_view.dart';
 
@@ -396,6 +397,7 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
 
   int _boards = 1;
   LeagueMatchVariant _variant = LeagueMatchVariant.traditional;
+  String _createMode = 'traditional';
   TournamentGameFormat _gameFormat = const TournamentGameFormat(bestOfLegs: 5);
   int _singlesPerPlayer = 4;
   int _doublesCount = 2;
@@ -426,6 +428,9 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
 
   void _setVariant(LeagueMatchVariant variant) {
     setState(() {
+      _createMode = variant == LeagueMatchVariant.traditional
+          ? 'traditional'
+          : 'adjusted';
       final oldDefaultName = _variant == LeagueMatchVariant.adjusted
           ? 'Angepasstes Liga-/Freundschaftsspiel'
           : 'Ligaspiel';
@@ -475,6 +480,22 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
       _singlesPerPlayerInput.text = '$_singlesPerPlayer';
       _doublesCountInput.text = '$_doublesCount';
     });
+  }
+
+  Future<void> _openTeamGameSetup() async {
+    setState(() => _createMode = 'team_game');
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const TeamGamePage(simpleCreation: true),
+      ),
+    );
+    if (mounted) {
+      setState(() {
+        _createMode = _variant == LeagueMatchVariant.adjusted
+            ? 'adjusted'
+            : 'traditional';
+      });
+    }
   }
 
   Future<void> _removeLastPlayer(int team) async {
@@ -1143,21 +1164,37 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
           onChanged: (date) => setState(() => _tournamentDate = date),
         ),
         const SizedBox(height: 16),
-        SegmentedButton<LeagueMatchVariant>(
+        SegmentedButton<String>(
           segments: const [
             ButtonSegment(
-              value: LeagueMatchVariant.traditional,
-              label: Text('Traditionell'),
+              value: 'traditional',
+              label: Text('Traditionelles Ligaspiel'),
               icon: Icon(Icons.format_list_numbered),
             ),
             ButtonSegment(
-              value: LeagueMatchVariant.adjusted,
-              label: Text('Angepasst'),
+              value: 'adjusted',
+              label: Text('Angepasstes Freundschafts-/Ligaspiel'),
               icon: Icon(Icons.tune),
             ),
+            ButtonSegment(
+              value: 'team_game',
+              label: Text('Team Game'),
+              icon: Icon(Icons.sports_score_outlined),
+            ),
           ],
-          selected: {_variant},
-          onSelectionChanged: (selection) => _setVariant(selection.single),
+          selected: {_createMode},
+          onSelectionChanged: (selection) {
+            final mode = selection.single;
+            if (mode == 'team_game') {
+              _openTeamGameSetup();
+            } else {
+              _setVariant(
+                mode == 'traditional'
+                    ? LeagueMatchVariant.traditional
+                    : LeagueMatchVariant.adjusted,
+              );
+            }
+          },
         ),
         if (_variant == LeagueMatchVariant.adjusted) ...[
           const SizedBox(height: 16),

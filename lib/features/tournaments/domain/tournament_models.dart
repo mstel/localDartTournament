@@ -1154,6 +1154,7 @@ class CreatedTournament {
     Map<String, String> secondScreenDefaultLayouts = const {},
     this.secondScreenActiveLayout,
     this.secondScreenGroupAssignment,
+    this.secondScreenGroupDraw,
     this.secondScreenGroupEndReview,
     this.secondScreenTournamentInfo,
     this.syncRevision = 0,
@@ -1339,6 +1340,9 @@ class CreatedTournament {
       secondScreenGroupAssignment: SecondScreenGroupAssignmentRequest.fromJson(
         json['secondScreenGroupAssignment'],
       ),
+      secondScreenGroupDraw: SecondScreenGroupDrawRequest.fromJson(
+        json['secondScreenGroupDraw'],
+      ),
       secondScreenGroupEndReview: SecondScreenGroupEndReviewRequest.fromJson(
         json['secondScreenGroupEndReview'],
       ),
@@ -1430,6 +1434,7 @@ class CreatedTournament {
   final Map<String, String> secondScreenDefaultLayouts;
   String? secondScreenActiveLayout;
   SecondScreenGroupAssignmentRequest? secondScreenGroupAssignment;
+  SecondScreenGroupDrawRequest? secondScreenGroupDraw;
   SecondScreenGroupEndReviewRequest? secondScreenGroupEndReview;
   SecondScreenTournamentInfoRequest? secondScreenTournamentInfo;
   int syncRevision;
@@ -1535,6 +1540,8 @@ class CreatedTournament {
         'secondScreenActiveLayout': secondScreenActiveLayout,
       if (secondScreenGroupAssignment != null)
         'secondScreenGroupAssignment': secondScreenGroupAssignment!.toJson(),
+      if (secondScreenGroupDraw != null)
+        'secondScreenGroupDraw': secondScreenGroupDraw!.toJson(),
       if (secondScreenGroupEndReview != null)
         'secondScreenGroupEndReview': secondScreenGroupEndReview!.toJson(),
       if (secondScreenTournamentInfo != null)

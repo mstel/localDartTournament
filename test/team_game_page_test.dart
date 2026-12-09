@@ -4,6 +4,7 @@ import 'package:dart_tournament_manager/features/team_game/domain/team_game_stat
 import 'package:dart_tournament_manager/features/team_game/presentation/team_game_display_view.dart';
 import 'package:dart_tournament_manager/features/team_game/presentation/team_game_page.dart';
 import 'package:dart_tournament_manager/features/team_game/presentation/team_game_run_page.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/tournament_date_picker_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,16 +43,16 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: TeamGamePage(
-          repository: repository,
-          displayLauncher: launcher,
-        ),
+        home: TeamGamePage(repository: repository, displayLauncher: launcher),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Team Game'), findsNWidgets(2));
-    expect(find.byKey(const ValueKey('team-game-open-display')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('team-game-open-display')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('team-game-start')), findsOneWidget);
     expect(find.byKey(const ValueKey('team-game-home-name')), findsOneWidget);
     expect(find.byKey(const ValueKey('team-game-away-name')), findsOneWidget);
@@ -92,16 +93,8 @@ void main() {
     expect(repository.state!.home.players, ['Johannes Rau']);
     expect(repository.state!.away.players, ['Mira Kern', 'Lena Vogt']);
     expect(
-      [
-        for (var i = 0; i < 4; i++)
-          repository.state!.turnAt(i)?.player,
-      ],
-      [
-        'Johannes Rau',
-        'Mira Kern',
-        'Johannes Rau',
-        'Lena Vogt',
-      ],
+      [for (var i = 0; i < 4; i++) repository.state!.turnAt(i)?.player],
+      ['Johannes Rau', 'Mira Kern', 'Johannes Rau', 'Lena Vogt'],
     );
 
     // Die Snackbar von "Zweitmonitor geöffnet" darf den Startbutton nicht verdecken.
@@ -117,16 +110,52 @@ void main() {
     expect(repository.state!.currentTurn?.player, 'Johannes Rau');
   });
 
+  testWidgets(
+    'simple creation hides the display launcher and starts directly',
+    (tester) async {
+      final repository = _MemorySignalRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TeamGamePage(repository: repository, simpleCreation: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Team Game erstellen'), findsOneWidget);
+      expect(find.byKey(const ValueKey('team-game-home-name')), findsOneWidget);
+      expect(find.byKey(const ValueKey('team-game-away-name')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('team-game-open-display')),
+        findsNothing,
+      );
+      expect(find.text('Zweitmonitor ansicht öffnen'), findsNothing);
+      expect(find.byType(TournamentDatePickerField), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('team-game-home-player-0')),
+        'Heimspieler',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('team-game-away-player-0')),
+        'Gastspieler',
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('team-game-start')));
+      await tester.tap(find.byKey(const ValueKey('team-game-start')));
+      await tester.pumpAndSettle();
+      expect(repository.state, isNotNull);
+      expect(repository.state!.status, TeamGameStatus.running);
+      expect(find.byType(TeamGameRunPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('validation blocks an empty team name', (tester) async {
     final repository = _MemorySignalRepository();
     final launcher = _FakeDisplayLauncher();
 
     await tester.pumpWidget(
       MaterialApp(
-        home: TeamGamePage(
-          repository: repository,
-          displayLauncher: launcher,
-        ),
+        home: TeamGamePage(repository: repository, displayLauncher: launcher),
       ),
     );
     await tester.pumpAndSettle();
@@ -142,24 +171,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('team-game-open-display')));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Bitte beide Mannschaftsnamen eingeben.'),
-      findsOneWidget,
-    );
+    expect(find.text('Bitte beide Mannschaftsnamen eingeben.'), findsOneWidget);
     expect(repository.state, isNull);
     expect(launcher.openCount, 0);
   });
 
-  testWidgets('mobile fallback shows the display inside the app', (tester) async {
+  testWidgets('mobile fallback shows the display inside the app', (
+    tester,
+  ) async {
     final repository = _MemorySignalRepository();
     final launcher = _FakeDisplayLauncher(shouldOpen: false);
 
     await tester.pumpWidget(
       MaterialApp(
-        home: TeamGamePage(
-          repository: repository,
-          displayLauncher: launcher,
-        ),
+        home: TeamGamePage(repository: repository, displayLauncher: launcher),
       ),
     );
     await tester.pumpAndSettle();
@@ -179,7 +204,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('team-game-open-display')));
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('team-game-display-player')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('team-game-display-player')),
+      findsOneWidget,
+    );
     expect(find.text('Johannes Rau'), findsWidgets);
     expect(launcher.openCount, 1);
   });

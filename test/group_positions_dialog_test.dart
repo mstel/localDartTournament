@@ -102,6 +102,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('random distribution offers the wheel and reports its progress', (
+    tester,
+  ) async {
+    final progress = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => GroupPositionsDialog(
+                  stage: fixture(),
+                  onGroupDrawProgress: (request) async {
+                    progress
+                      ..clear()
+                      ..addAll(request.remainingNames);
+                  },
+                ),
+              ),
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate((widget) => widget is DropdownButtonFormField),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zufällige Verteilung').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-draw-wheel')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('group-draw-wheel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('random-draw-wheel')), findsOneWidget);
+    expect(find.text('Anzahl der Gruppen'), findsNothing);
+    expect(find.text('Teilnehmernamen'), findsNothing);
+    expect(find.byKey(const ValueKey('random-draw-auto-spin')), findsOneWidget);
+    await tester.ensureVisible(find.text('Rad drehen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rad drehen'));
+    await tester.pumpAndSettle();
+    expect(progress, hasLength(3));
+    expect(
+      find.byKey(const ValueKey('random-draw-apply-groups')),
+      findsNothing,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Gruppen neu einteilen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keeps edits open until confirmation at large text sizes', (
     tester,
   ) async {

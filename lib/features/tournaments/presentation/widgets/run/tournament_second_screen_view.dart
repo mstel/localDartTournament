@@ -30,6 +30,7 @@ import '../../../application/tournament_info_summary.dart';
 import 'best_of_comparison_table.dart';
 import 'group_end_review_dialog.dart';
 import 'second_screen_group_assignment_dialog.dart';
+import 'second_screen_group_draw_dialog.dart';
 import 'tournament_info_second_screen_dialog.dart';
 import '../../../application/tournament_flow_priority.dart';
 import '../../../application/tournament_timing.dart';
@@ -258,6 +259,7 @@ class _TournamentSecondScreenViewState
   String? _shownGroupEndReviewRequestId;
   bool _groupEndReviewRequestOpen = false;
   String? _shownGroupAssignmentRequestId;
+  String? _shownGroupDrawRequestId;
   bool _groupAssignmentDialogOpen = false;
   String? _shownTournamentInfoRequestId;
   bool _tournamentInfoDialogOpen = false;
@@ -1252,8 +1254,30 @@ class _TournamentSecondScreenViewState
   void _checkSecondScreenDialogRequests() {
     if (!widget.isStandaloneWindow) return;
     _checkGroupEndReviewRequest();
+    _checkGroupDrawRequest();
     _checkGroupAssignmentRequest();
     _checkTournamentInfoRequest();
+  }
+
+  void _checkGroupDrawRequest() {
+    final request = widget.tournament.secondScreenGroupDraw;
+    if (request == null ||
+        !request.visible ||
+        request.id.isEmpty ||
+        request.id == _shownGroupDrawRequestId) {
+      return;
+    }
+    _shownGroupDrawRequestId = request.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        SecondScreenGroupDrawDialog.show(
+          context: context,
+          request: request,
+          currentRequest: () => widget.tournament.secondScreenGroupDraw,
+        ),
+      );
+    });
   }
 
   void _checkGroupEndReviewRequest() {

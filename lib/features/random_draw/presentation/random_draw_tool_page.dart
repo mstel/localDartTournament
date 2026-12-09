@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:dart_tournament_manager/features/random_draw/application/random_draw_image_generator.dart';
 import 'package:dart_tournament_manager/features/random_draw/domain/random_draw_assignment.dart';
+import 'package:dart_tournament_manager/features/random_draw/presentation/random_draw_wheel_painter.dart';
 import 'package:dart_tournament_manager/shared/utils/group_assignment_text.dart';
 import 'package:dart_tournament_manager/shared/utils/png_image_export.dart';
 import 'package:dart_tournament_manager/shared/widgets/adaptive_content.dart';
@@ -9,7 +11,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class RandomDrawToolPage extends StatefulWidget {
-  const RandomDrawToolPage({super.key});
+  const RandomDrawToolPage({
+    super.key,
+    this.initialPlayerNames,
+    this.fixedGroupCount,
+    this.fixedGroupSizes,
+    this.returnAssignment = false,
+    this.onDrawProgress,
+  });
+
+  final List<String>? initialPlayerNames;
+  final int? fixedGroupCount;
+  final List<int>? fixedGroupSizes;
+  final bool returnAssignment;
+  final Future<void> Function(
+    List<String> remaining,
+    String selected,
+    double rotation,
+  )?
+  onDrawProgress;
 
   @override
   State<RandomDrawToolPage> createState() => _RandomDrawToolPageState();
@@ -26,6 +46,9 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
   double _rotation = 0;
   int? _selectedPlayer;
   bool _spinning = false;
+  bool _autoSpinEnabled = false;
+  final _autoSpinSeconds = TextEditingController(text: '5');
+  Timer? _autoSpinTimer;
   String? _inputError;
   List<String>? _importedGroupNames;
   List<int>? _importedGroupSizes;
@@ -34,6 +57,14 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
   @override
   void initState() {
     super.initState();
+    final initialPlayers = widget.initialPlayerNames;
+    if (initialPlayers != null) {
+      _playersController.text = initialPlayers.join('\n');
+      _importedPlayers = List.of(initialPlayers);
+    }
+    if (widget.fixedGroupCount case final count?) {
+      _groupCountController.text = '$count';
+    }
     _spinController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3200),
@@ -45,6 +76,8 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
     _spinController.dispose();
     _groupCountController.dispose();
     _playersController.dispose();
+    _autoSpinTimer?.cancel();
+    _autoSpinSeconds.dispose();
     super.dispose();
   }
 
@@ -164,13 +197,43 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
       _drawnPlayers.add(selected);
       _spinning = false;
     });
+    await widget.onDrawProgress?.call(
+      _remainingPlayers,
+      _players[selected],
+      _rotation,
+    );
+    if (_drawComplete) _setAutoSpin(false);
+  }
+
+  void _setAutoSpin(bool enabled) {
+    _autoSpinTimer?.cancel();
+    _autoSpinTimer = null;
+    final seconds = int.tryParse(_autoSpinSeconds.text.trim());
+    if (enabled && (seconds == null || seconds < 1 || seconds > 3600)) {
+      setState(() {
+        _autoSpinEnabled = false;
+        _inputError =
+            'Bitte ein Intervall zwischen 1 und 3600 Sekunden eingeben.';
+      });
+      return;
+    }
+    setState(() {
+      _autoSpinEnabled = enabled;
+      _inputError = null;
+    });
+    if (enabled) {
+      _autoSpinTimer = Timer.periodic(
+        Duration(seconds: seconds!),
+        (_) => unawaited(_spin()),
+      );
+    }
   }
 
   List<List<String?>> _groupSlots() => RandomDrawAssignment.groupSlots(
     drawnPlayers: [for (final index in _drawnPlayers) _players[index]],
     groupCount: _groupCount ?? 1,
     totalPlayerCount: _players.length,
-    groupSizes: _importedGroupSizes,
+    groupSizes: widget.fixedGroupSizes ?? _importedGroupSizes,
   );
 
   List<List<String>> _assignedGroups() => [
@@ -264,13 +327,20 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Auslosungsrad')),
+    appBar: AppBar(
+      title: Text(
+        widget.returnAssignment ? 'Gruppenauslosung' : 'Auslosungsrad',
+      ),
+    ),
     body: AdaptiveContentList(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Ziehe die Namen zufällig. Jeder gezogene Name wird aus dem Rad '
-          'entfernt und der Reihe nach in die Gruppenplätze eingetragen.',
+        Text(
+          widget.returnAssignment
+              ? 'Die Teilnehmer werden nacheinander ausgelost und auf die '
+                    'feststehenden Gruppenplätze verteilt.'
+              : 'Ziehe die Namen zufällig. Jeder gezogene Name wird aus dem Rad '
+                    'entfernt und der Reihe nach in die Gruppenplätze eingetragen.',
         ),
         const SizedBox(height: 12),
         LayoutBuilder(
@@ -280,7 +350,7 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
                 key: const ValueKey('random-draw-workspace-stacked'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _configurationCard(),
+                  if (!widget.returnAssignment) _configurationCard(),
                   const SizedBox(height: 12),
                   _wheelCard(),
                   const SizedBox(height: 12),
@@ -300,7 +370,7 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
                   flex: 5,
                   child: Column(
                     children: [
-                      _configurationCard(),
+                      if (!widget.returnAssignment) _configurationCard(),
                       const SizedBox(height: 12),
                       _wheelCard(),
                     ],
@@ -333,19 +403,20 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 300,
-            child: TextField(
-              controller: _groupCountController,
-              enabled: _drawnPlayers.isEmpty && !_spinning,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Anzahl der Gruppen',
-                border: OutlineInputBorder(),
+          if (widget.fixedGroupCount == null)
+            SizedBox(
+              width: 300,
+              child: TextField(
+                controller: _groupCountController,
+                enabled: _drawnPlayers.isEmpty && !_spinning,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Anzahl der Gruppen',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: _onGroupCountChanged,
               ),
-              onChanged: _onGroupCountChanged,
             ),
-          ),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -358,22 +429,23 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _playersController,
-            enabled: _drawnPlayers.isEmpty && !_spinning,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              labelText: 'Teilnehmernamen',
-              hintText: 'Namen mit Kommas trennen',
-              helperText:
-                  'Kommas, Semikolons oder Zeilen trennen Namen. '
-                  'Nach der ersten Ziehung ist die Liste gesperrt.',
-              border: OutlineInputBorder(),
-              alignLabelWithHint: true,
+          if (widget.initialPlayerNames == null)
+            TextField(
+              controller: _playersController,
+              enabled: _drawnPlayers.isEmpty && !_spinning,
+              minLines: 3,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                labelText: 'Teilnehmernamen',
+                hintText: 'Namen mit Kommas trennen',
+                helperText:
+                    'Kommas, Semikolons oder Zeilen trennen Namen. '
+                    'Nach der ersten Ziehung ist die Liste gesperrt.',
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
+              ),
+              onChanged: _onPlayersChanged,
             ),
-            onChanged: _onPlayersChanged,
-          ),
           if (_inputError != null) ...[
             const SizedBox(height: 8),
             Text(
@@ -420,7 +492,7 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
                       dimension: size,
                       child: CustomPaint(
                         key: const ValueKey('random-draw-wheel'),
-                        painter: _DrawToolWheelPainter(
+                        painter: RandomDrawWheelPainter(
                           names: remaining,
                           selectedPlayer:
                               selectedWheelIndex == null ||
@@ -453,6 +525,37 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
               _drawnPlayers.isEmpty ? 'Rad drehen' : 'Nächsten ziehen',
             ),
           ),
+          if (widget.returnAssignment && _drawComplete) ...[
+            const SizedBox(height: 8),
+            FilledButton(
+              key: const ValueKey('random-draw-apply-groups'),
+              onPressed: () => Navigator.of(context).pop(_assignedGroups()),
+              child: const Text('Gruppen gemäß Auslosung übernehmen'),
+            ),
+          ],
+          if (widget.returnAssignment) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const ValueKey('random-draw-auto-spin'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Automatisch neu drehen'),
+              value: _autoSpinEnabled,
+              onChanged: _spinning || _drawComplete ? null : _setAutoSpin,
+            ),
+            TextField(
+              key: const ValueKey('random-draw-auto-spin-interval'),
+              controller: _autoSpinSeconds,
+              enabled: !_autoSpinEnabled && !_spinning,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Intervall in Sekunden',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) {
+                if (_autoSpinEnabled) _setAutoSpin(true);
+              },
+            ),
+          ],
         ],
       ),
     ),
@@ -555,109 +658,4 @@ class _RandomDrawToolPageState extends State<RandomDrawToolPage>
       ),
     ],
   );
-}
-
-class _DrawToolWheelPainter extends CustomPainter {
-  const _DrawToolWheelPainter({
-    required this.names,
-    required this.selectedPlayer,
-    required this.rotation,
-    required this.colors,
-  });
-
-  final List<String> names;
-  final int? selectedPlayer;
-  final double rotation;
-  final ColorScheme colors;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (names.isEmpty) {
-      canvas.drawCircle(
-        size.center(Offset.zero),
-        size.shortestSide / 2 - 8,
-        Paint()..color = colors.surfaceContainerHighest,
-      );
-      return;
-    }
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 8;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final segmentAngle = 2 * pi / names.length;
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(rotation);
-    canvas.translate(-center.dx, -center.dy);
-    for (var index = 0; index < names.length; index++) {
-      final selected = selectedPlayer == index;
-      final fill = Paint()
-        ..color = selected
-            ? colors.tertiaryContainer
-            : index.isEven
-            ? colors.primaryContainer
-            : colors.secondaryContainer;
-      canvas.drawArc(rect, index * segmentAngle, segmentAngle, true, fill);
-      canvas.drawArc(
-        rect,
-        index * segmentAngle,
-        segmentAngle,
-        true,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = colors.outlineVariant,
-      );
-      final angle = (index + 0.5) * segmentAngle;
-      final labelRadius = radius * 0.68;
-      final label = TextPainter(
-        text: TextSpan(
-          text: names[index],
-          style: TextStyle(
-            color: colors.onSurface,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            fontSize: names.length > 24
-                ? 8
-                : names.length > 14
-                ? 9
-                : 11,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: radius * 0.55);
-      canvas.save();
-      canvas.translate(
-        center.dx + cos(angle) * labelRadius,
-        center.dy + sin(angle) * labelRadius,
-      );
-      canvas.rotate(angle > pi / 2 && angle < 3 * pi / 2 ? angle + pi : angle);
-      label.paint(canvas, Offset(-label.width / 2, -label.height / 2));
-      canvas.restore();
-    }
-    canvas.restore();
-    canvas.drawCircle(center, radius * 0.2, Paint()..color = colors.surface);
-    canvas.drawCircle(
-      center,
-      radius * 0.2,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = colors.primary,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(center.dx - 14, 0)
-        ..lineTo(center.dx + 14, 0)
-        ..lineTo(center.dx, 20)
-        ..close(),
-      Paint()..color = colors.error,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _DrawToolWheelPainter oldDelegate) =>
-      oldDelegate.names != names ||
-      oldDelegate.selectedPlayer != selectedPlayer ||
-      oldDelegate.rotation != rotation ||
-      oldDelegate.colors != colors;
 }

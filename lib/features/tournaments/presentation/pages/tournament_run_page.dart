@@ -5338,6 +5338,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           stage: stage,
         ),
         loadCatalogProfiles: () => LocalAppDatabase().loadPlayerProfiles(),
+        onGroupDrawProgress: (request) async {
+          widget.tournament.secondScreenGroupDraw = request;
+          widget.tournament.updatedAt = DateTime.now();
+          await _saveTournamentProgress();
+        },
       ),
     );
     if (!mounted ||

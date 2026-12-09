@@ -97,6 +97,90 @@ class SecondScreenGroupAssignmentRequest {
   };
 }
 
+class SecondScreenGroupDrawRequest {
+  const SecondScreenGroupDrawRequest({
+    required this.id,
+    required this.visible,
+    required this.playerNames,
+    required this.remainingNames,
+    required this.selectedPlayer,
+    required this.rotation,
+    required this.updatedAt,
+  });
+
+  factory SecondScreenGroupDrawRequest.create(List<String> playerNames) =>
+      SecondScreenGroupDrawRequest(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        visible: true,
+        playerNames: List.of(playerNames),
+        remainingNames: List.of(playerNames),
+        selectedPlayer: null,
+        rotation: 0,
+        updatedAt: DateTime.now(),
+      );
+
+  final String id;
+  final bool visible;
+  final List<String> playerNames;
+  final List<String> remainingNames;
+  final String? selectedPlayer;
+  final double rotation;
+  final DateTime updatedAt;
+
+  SecondScreenGroupDrawRequest progress({
+    required List<String> remainingNames,
+    required String? selectedPlayer,
+    required double rotation,
+  }) => SecondScreenGroupDrawRequest(
+    id: id,
+    visible: visible,
+    playerNames: playerNames,
+    remainingNames: List.of(remainingNames),
+    selectedPlayer: selectedPlayer,
+    rotation: rotation,
+    updatedAt: DateTime.now(),
+  );
+
+  SecondScreenGroupDrawRequest hide() => SecondScreenGroupDrawRequest(
+    id: id,
+    visible: false,
+    playerNames: playerNames,
+    remainingNames: remainingNames,
+    selectedPlayer: selectedPlayer,
+    rotation: rotation,
+    updatedAt: DateTime.now(),
+  );
+
+  static SecondScreenGroupDrawRequest? fromJson(Object? value) {
+    if (value is! Map) return null;
+    return SecondScreenGroupDrawRequest(
+      id: value['id']?.toString() ?? '',
+      visible: value['visible'] as bool? ?? false,
+      playerNames: (value['playerNames'] as List? ?? const [])
+          .map((name) => name.toString())
+          .toList(),
+      remainingNames: (value['remainingNames'] as List? ?? const [])
+          .map((name) => name.toString())
+          .toList(),
+      selectedPlayer: value['selectedPlayer']?.toString(),
+      rotation: (value['rotation'] as num?)?.toDouble() ?? 0,
+      updatedAt:
+          _dateTimeFromJson(value['updatedAt']) ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'visible': visible,
+    'playerNames': playerNames,
+    'remainingNames': remainingNames,
+    'selectedPlayer': selectedPlayer,
+    'rotation': rotation,
+    'updatedAt': updatedAt.toUtc().toIso8601String(),
+  };
+}
+
 class SecondScreenGroupEndReviewRequest {
   const SecondScreenGroupEndReviewRequest({
     required this.id,

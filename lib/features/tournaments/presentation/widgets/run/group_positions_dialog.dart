@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../features/random_draw/presentation/random_draw_tool_page.dart';
 import '../../../../../shared/utils/group_assignment_text.dart';
 import '../../../data/app_database.dart';
 import '../../../domain/engines/group_player_allocation_engine.dart';
+import '../../../domain/second_screen_dialog_requests.dart';
 import '../../../domain/tournament_models.dart';
 
 class GroupPositionsDialog extends StatefulWidget {
@@ -15,12 +17,15 @@ class GroupPositionsDialog extends StatefulWidget {
     this.ratings = const {},
     this.loadRatings,
     this.loadCatalogProfiles,
+    this.onGroupDrawProgress,
   });
 
   final GroupTournamentRunStage stage;
   final Map<String, int> ratings;
   final Future<Map<String, int>> Function()? loadRatings;
   final Future<List<PlayerProfile>> Function()? loadCatalogProfiles;
+  final Future<void> Function(SecondScreenGroupDrawRequest request)?
+  onGroupDrawProgress;
 
   @override
   State<GroupPositionsDialog> createState() => _GroupPositionsDialogState();
@@ -84,6 +89,7 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
         _ratings = await widget.loadRatings!();
         if (!mounted) return;
       }
+
       final players = _groups.expand((group) => group).toList();
       final arranged = const GroupPlayerAllocationEngine().allocate(
         players: players,
@@ -103,6 +109,62 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
       _showError('Gruppen konnten nicht neu eingeteilt werden: $error');
     } finally {
       if (mounted) setState(() => _isAllocating = false);
+    }
+  }
+
+  Future<void> _drawGroupsWithWheel() async {
+    if (_isAllocating || _mode != GroupPlayerAllocationMode.random) return;
+    final players = _groups.expand((group) => group).toList();
+    final nameCounts = <String, int>{};
+    for (final player in players) {
+      nameCounts.update(player.name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final wheelNames = [
+      for (var index = 0; index < players.length; index++)
+        nameCounts[players[index].name] == 1
+            ? players[index].name
+            : '${players[index].name} · Teilnehmer ${index + 1}',
+    ];
+    var request = SecondScreenGroupDrawRequest.create(wheelNames);
+    try {
+      await widget.onGroupDrawProgress?.call(request);
+      if (!mounted) return;
+      final assignments = await Navigator.of(context).push<List<List<String>>>(
+        MaterialPageRoute(
+          builder: (_) => RandomDrawToolPage(
+            initialPlayerNames: wheelNames,
+            fixedGroupCount: _groups.length,
+            fixedGroupSizes: [for (final group in _groups) group.length],
+            returnAssignment: true,
+            onDrawProgress: (remaining, selected, rotation) async {
+              request = request.progress(
+                remainingNames: remaining,
+                selectedPlayer: selected,
+                rotation: rotation,
+              );
+              await widget.onGroupDrawProgress?.call(request);
+            },
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (assignments != null) {
+        final playersByName = {
+          for (var index = 0; index < players.length; index++)
+            wheelNames[index]: players[index],
+        };
+        setState(() {
+          _groups = [
+            for (final group in assignments)
+              [for (final name in group) playersByName[name]!],
+          ];
+          _mode = GroupPlayerAllocationMode.random;
+          _selected = null;
+        });
+      }
+    } finally {
+      request = request.hide();
+      await widget.onGroupDrawProgress?.call(request);
     }
   }
 
@@ -445,6 +507,18 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
                           )
                         : const Icon(Icons.shuffle),
                     label: const Text('Neu einteilen'),
+                  ),
+                ),
+              ],
+              if (_mode == GroupPlayerAllocationMode.random) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('group-draw-wheel'),
+                    onPressed: _isAllocating ? null : _drawGroupsWithWheel,
+                    icon: const Icon(Icons.casino_outlined),
+                    label: const Text('Mit Auslosungsrad einteilen'),
                   ),
                 ),
               ],
