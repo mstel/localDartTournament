@@ -1,3 +1,13 @@
+# 5.0.5+173
+
+- **Windows-Desktop-Update**: Der Updater wartet zuerst auf ein reguläres
+  Beenden, fordert danach das Schließen an und beendet einen weiterhin
+  laufenden Prozess nur nach Prüfung des ursprünglichen App-Pfads. Die
+  Datensicherung wird vor dem Neustart erstellt.
+- **Vorherige Änderungen enthalten**: Gruppenauslosungsrad, Team Game bei
+  Freundschafts- und Ligaspielen, Entfernung des globalen Tools-Reiters sowie
+  Swiss-Vorschläge mit genau einer Gruppe.
+
 # 5.0.4+172
 
 - **Windows-Desktop-Update**: Der Neustart wird über den Windows-Explorer

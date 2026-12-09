@@ -501,7 +501,9 @@ void main() {
       originalExe: r"C:\O'Brien\old\dart.exe",
     );
     expect(windows, contains(r"'C:\O''Brien\$app\dart.exe'"));
-    expect(windows, contains('WaitForExit(120000)'));
+    expect(windows, contains('WaitForExit(15000)'));
+    expect(windows, contains('CloseMainWindow()'));
+    expect(windows, contains('Stop-Process -Id 4321 -Force'));
     expect(windows, contains('Update wurde erfolgreich aktiviert.'));
     expect(windows, contains("'--desktop-update-original'"));
     expect(windows, contains(r"'C:\App Data\updates\active.json'"));
@@ -585,6 +587,73 @@ void main() {
       final diagnostic = await File(failureFile).readAsString();
       expect(diagnostic, contains('Update wurde nicht aktiviert'));
       expect(diagnostic, contains('Log: $logFile'));
+    },
+  );
+
+  test(
+    'Windows restart closes the original app before activating update',
+    () async {
+      if (!Platform.isWindows) return;
+
+      final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final shell = p.join(
+        systemRoot,
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      final parent = await Process.start(shell, [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Start-Sleep -Seconds 60',
+      ]);
+      final activeFile = p.join(temp.path, 'active.json');
+      final fakeUpdate = File(p.join(temp.path, 'activate.cmd'));
+      await fakeUpdate.writeAsString(
+        '@echo off\r\n'
+        'echo {"schemaVersion":1,"id":"build-12-123"} > "$activeFile"\r\n'
+        'exit /b 0\r\n',
+      );
+      final logFile = p.join(temp.path, 'restart.log');
+      final command = DesktopUpdateLauncher.windowsScript(
+        fakeUpdate.path,
+        'build-12-123',
+        parent.pid,
+        activeFile: activeFile,
+        startedFile: p.join(temp.path, 'restart.started'),
+        logFile: logFile,
+        failureFile: p.join(temp.path, 'update-failure.txt'),
+        originalExe: shell,
+        gracefulExitWaitMilliseconds: 100,
+        closeRequestWaitMilliseconds: 100,
+      );
+
+      try {
+        final result = await runWindowsScript(command);
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stderr}\n${result.stdout}',
+        );
+        final log = await File(logFile).readAsString();
+        expect(log, contains('beende sie nach dem Update-Backup'));
+        expect(log, contains('Update wurde erfolgreich aktiviert'));
+        final processCheck = await Process.run(shell, [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'if (Get-Process -Id ${parent.pid} -ErrorAction SilentlyContinue) { exit 1 }',
+        ]);
+        expect(
+          processCheck.exitCode,
+          0,
+          reason: 'Original app process is still alive: ${processCheck.stderr}',
+        );
+      } finally {
+        parent.kill();
+      }
     },
   );
 

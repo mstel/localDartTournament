@@ -129,6 +129,8 @@ class DesktopUpdateLauncher {
     required String logFile,
     required String failureFile,
     required String originalExe,
+    int gracefulExitWaitMilliseconds = 15000,
+    int closeRequestWaitMilliseconds = 5000,
   }) {
     String quote(String value) => "'${value.replaceAll("'", "''")}'";
     return '''\$ErrorActionPreference = 'Stop'
@@ -144,10 +146,31 @@ function Write-UpdateFailure([string]\$message) {
 try {
   Write-UpdateLog 'Update-Hilfsprogramm wurde gestartet.'
   Set-Content -LiteralPath ${quote(startedFile)} -Value ([DateTime]::UtcNow.ToString('o')) -Encoding UTF8
-  Write-UpdateLog 'Warte auf das Beenden der ursprünglichen App.'
   \$parentProcess = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
-  if (\$null -ne \$parentProcess -and -not \$parentProcess.WaitForExit(120000)) {
-    throw 'Die ursprüngliche App wurde nicht beendet; Update nicht gestartet.'
+  if (\$null -ne \$parentProcess) {
+    \$parentPath = [System.IO.Path]::GetFullPath(\$parentProcess.Path)
+    \$expectedPath = [System.IO.Path]::GetFullPath(${quote(originalExe)})
+    if (-not [string]::Equals(\$parentPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
+      throw 'Die ursprüngliche App wurde nicht beendet; die Prozess-ID gehört nicht mehr zur App.'
+    }
+    if (-not \$parentProcess.WaitForExit($gracefulExitWaitMilliseconds)) {
+      Write-UpdateLog 'Die ursprüngliche App läuft noch; fordere ihr Schließen an.'
+      [void]\$parentProcess.CloseMainWindow()
+      if (-not \$parentProcess.WaitForExit($closeRequestWaitMilliseconds)) {
+        \$stillRunning = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
+        if (\$null -ne \$stillRunning) {
+          \$stillRunningPath = [System.IO.Path]::GetFullPath(\$stillRunning.Path)
+          if (-not [string]::Equals(\$stillRunningPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Die ursprüngliche App wurde nicht beendet; die Prozess-ID gehört nicht mehr zur App.'
+          }
+          Write-UpdateLog 'Die ursprüngliche App reagiert nicht; beende sie nach dem Update-Backup.'
+          Stop-Process -Id $parentPid -Force -ErrorAction SilentlyContinue
+          if (-not \$parentProcess.WaitForExit(10000)) {
+            throw 'Die ursprüngliche App konnte nicht beendet werden; Update nicht gestartet.'
+          }
+        }
+      }
+    }
   }
   Write-UpdateLog 'Ursprüngliche App wurde beendet; starte die neue Version.'
   \$updatedProcess = Start-Process -FilePath ${quote(exe)} -WorkingDirectory ${quote(p.dirname(exe))} -ArgumentList '--desktop-update-activate=$id' -WindowStyle Normal -PassThru
