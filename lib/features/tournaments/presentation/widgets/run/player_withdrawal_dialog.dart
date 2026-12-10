@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../app/app_theme.dart';
+import '../../../application/order_of_play/order_of_play_controller.dart';
 import '../../../domain/player_withdrawal.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../application/player_withdrawal_service.dart';
@@ -48,6 +49,78 @@ class _WithdrawalState extends State<PlayerWithdrawalDialog> {
     WithdrawalResultMode.ignoreAll =>
       'Keine Partie dieses Turniers fließt für diesen Teilnehmer in die Ranglistenwertung ein.',
   };
+
+  List<
+    ({int index, int results, List<String> pairings, List<String> resultsLost})
+  >
+  _dependentPhases() {
+    if (player == null || !modeIsRetroactive) return const [];
+    final entries = const OrderOfPlayController().entries(widget.tournament);
+    final affectedStageIndexes = entries
+        .where(
+          (entry) => [entry.match.homePlayer, entry.match.awayPlayer].any(
+            (participant) =>
+                participant != null &&
+                PlayerWithdrawalService.key(participant) ==
+                    PlayerWithdrawalService.key(player!),
+          ),
+        )
+        .map((entry) => entry.stageIndex)
+        .toList();
+    if (affectedStageIndexes.isEmpty) return const [];
+    final firstAffected = affectedStageIndexes.reduce(
+      (first, next) => first < next ? first : next,
+    );
+    final phases =
+        <
+          ({
+            int index,
+            int results,
+            List<String> pairings,
+            List<String> resultsLost,
+          })
+        >[];
+    for (
+      var index = firstAffected + 1;
+      index < widget.tournament.runStages.length;
+      index++
+    ) {
+      final matches = entries
+          .where((entry) => entry.stageIndex == index)
+          .map((entry) => entry.match)
+          .toList();
+      String matchLabel(GroupMatch match) {
+        final home = match.homePlayer?.name ?? 'Freilos';
+        final away = match.awayPlayer?.name ?? 'Freilos';
+        final score = match.hasScore
+            ? ' (${match.homeLegs ?? 0}:${match.awayLegs ?? 0})'
+            : '';
+        return '$home - $away$score';
+      }
+
+      final resetResults = matches
+          .where(
+            (match) =>
+                match.hasScore || match.isAnnulled || match.startedAt != null,
+          )
+          .map(matchLabel)
+          .toList();
+      phases.add((
+        index: index,
+        results: resetResults.length,
+        pairings: matches
+            .where((match) => match.hasPlayers)
+            .map(matchLabel)
+            .toList(),
+        resultsLost: resetResults,
+      ));
+    }
+    return phases;
+  }
+
+  bool get modeIsRetroactive =>
+      mode == WithdrawalResultMode.loseAll ||
+      mode == WithdrawalResultMode.ignoreAll;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -101,8 +174,44 @@ class _WithdrawalState extends State<PlayerWithdrawalDialog> {
             onChanged: (v) => setState(() => mode = v!),
           ),
           const SizedBox(height: 12),
+          if (modeIsRetroactive) ...[
+            const Text(
+              'Diese Wertung betrifft auch bereits gespielte Begegnungen. '
+              'Abhängige spätere Phasen werden neu aufgebaut:',
+            ),
+            const SizedBox(height: 6),
+            for (final phase in _dependentPhases())
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '- ${widget.tournament.runStages[phase.index].name}: '
+                  '${phase.results} '
+                  '${phase.results == 1 ? 'Ergebnis/gestartete Partie geht' : 'Ergebnisse/gestartete Partien gehen'} '
+                  'verloren; ${phase.pairings.length} '
+                  '${phase.pairings.length == 1 ? 'Paarung wird' : 'Paarungen werden'} '
+                  'neu aufgebaut.',
+                ),
+              ),
+            for (final phase in _dependentPhases())
+              if (phase.pairings.isNotEmpty || phase.resultsLost.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, bottom: 8),
+                  child: Text(
+                    [
+                      if (phase.pairings.isNotEmpty)
+                        'Aktuelle Paarungen: ${phase.pairings.join('; ')}',
+                      if (phase.resultsLost.isNotEmpty)
+                        'Zurückgesetzte Ergebnisse/Partien: '
+                            '${phase.resultsLost.join('; ')}',
+                    ].join('\n'),
+                  ),
+                ),
+            if (_dependentPhases().isEmpty)
+              const Text('Es gibt keine abhängigen Folgephasen.'),
+          ],
+          const SizedBox(height: 8),
           const Text(
-            '„Alle Begegnungen“ betrifft auch bisherige Ergebnisse. Wenn frühere Phasen betroffen sind, werden die davon abhängigen späteren Phasen neu aufgebaut und ihre Ergebnisse zurückgesetzt. Im KO-Baum kommt der Gegner eines offenen Spiels kampflos weiter.',
+            'Im KO-Baum kommt der Gegner eines offenen Spiels kampflos weiter.',
           ),
         ],
       ),

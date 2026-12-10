@@ -6056,7 +6056,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             lossLimit: stage.eliminationLossLimit,
           );
         } else {
-          _advanceWinnersInRounds(stage.rounds);
+          if (stage.isQualificationPlayoff) {
+            const QualificationPlayoffBracketEngine().advanceWinners(
+              stage.rounds,
+            );
+          } else {
+            _advanceWinnersInRounds(stage.rounds);
+          }
           _advancePlacementMatches(stage.rounds, stage.placementMatches);
         }
       }
@@ -6371,7 +6377,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   );
 
   Future<bool> _resolveQualificationTie(GroupTournamentRunStage stage) async {
-    if (stage.tieResolutionMode != null) return true;
+    if (stage.tieResolutionMode != null) {
+      if (stage.tieResolutionMode == 'decider' &&
+          _groupsWithUnresolvedQualificationTie(
+            stage,
+          ).any((group) => group.playType == 'swiss')) {
+        _showSwissDeciderUnavailableMessage();
+        return false;
+      }
+      return true;
+    }
     final tiedGroups = _groupsWithUnresolvedQualificationTie(stage);
     if (tiedGroups.isEmpty) return true;
     final choice = await _chooseTieResolution(
@@ -6381,6 +6396,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (choice == null || !mounted) return false;
 
     final useDeciders = choice == _TieResolutionChoice.decider;
+    if (useDeciders && tiedGroups.any((group) => group.playType == 'swiss')) {
+      _showSwissDeciderUnavailableMessage();
+      return false;
+    }
     final updatedStage = GroupTournamentRunStage(
       name: stage.name,
       groupPlayType: stage.groupPlayType,
@@ -6416,6 +6435,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       return false;
     }
     return true;
+  }
+
+  void _showSwissDeciderUnavailableMessage() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Stechen innerhalb von Swiss-Gruppen wird derzeit nicht unterstützt. '
+          'Die Phase bleibt offen; wähle Zufall entscheiden oder später entscheiden.',
+        ),
+      ),
+    );
   }
 
   void _ensureBestOfDecidersForStage(GroupTournamentRunStage stage) {
@@ -6558,172 +6588,21 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     BestOfCandidate a,
     BestOfCandidate b,
   ) {
-    for (final tieBreaker in stage.tieBreakers) {
-      final comparison = switch (tieBreaker) {
-        'points' => _bestOfMetric(
-          stage,
-          b,
-          tieBreaker,
-        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
-        'legDifference' => _bestOfMetric(
-          stage,
-          b,
-          tieBreaker,
-        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
-        'legsFor' => _bestOfMetric(
-          stage,
-          b,
-          tieBreaker,
-        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
-        'buchholz' => _bestOfMetric(
-          stage,
-          b,
-          tieBreaker,
-        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
-        'medianBuchholz' => _bestOfMetric(
-          stage,
-          b,
-          tieBreaker,
-        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
-        'elo'
-            when _tieBreakEloRatingsLoaded &&
-                widget.tournament.countsForRanking &&
-                widget.tournament.rankingIds.isNotEmpty &&
-                _tieBreakEloRatings[a.standing.player.profileId] != null &&
-                _tieBreakEloRatings[b.standing.player.profileId] != null =>
-          _tieBreakEloRatings[b.standing.player.profileId]!.compareTo(
-            _tieBreakEloRatings[a.standing.player.profileId]!,
-          ),
-        _ => 0,
-      };
-
-      if (comparison != 0) {
-        return comparison;
-      }
+    if (stage.tieBreakers.contains('elo') &&
+        (!_tieBreakEloRatingsLoaded ||
+            !widget.tournament.countsForRanking ||
+            widget.tournament.rankingIds.isEmpty)) {
+      return const GroupTieBreakerEngine().compareAcrossGroups(
+        a.standing,
+        b.standing,
+        stage.tieBreakers.where((rule) => rule != 'elo').toList(),
+      );
     }
-
-    return 0;
-  }
-
-  int _bestOfMetric(
-    GroupTournamentRunStage stage,
-    BestOfCandidate candidate,
-    String metric,
-  ) {
-    final standing = candidate.standing;
-    final groupIndex = candidate.groupNumber - 1;
-    if (groupIndex < 0 || groupIndex >= stage.groups.length) {
-      return switch (metric) {
-        'points' => standing.points,
-        'legDifference' => standing.legDifference,
-        'legsFor' => standing.legsFor,
-        'buchholz' => candidate.buchholz,
-        'medianBuchholz' => candidate.medianBuchholz,
-        _ => 0,
-      };
-    }
-    final group = stage.groups[groupIndex];
-    final plan = stage.qualificationPlan;
-    if (plan == null || group.playType != 'round_robin') {
-      return switch (metric) {
-        'points' => standing.points,
-        'legDifference' => standing.legDifference,
-        'legsFor' => standing.legsFor,
-        'buchholz' => candidate.buchholz,
-        'medianBuchholz' => candidate.medianBuchholz,
-        _ => 0,
-      };
-    }
-
-    final groupStandings = _standingsFor(group, stage.tieBreakers);
-    if (groupStandings.isEmpty) return 0;
-    final candidateStandingIndex = plan.extraRank - 1;
-    final comparablePlayedCounts = [
-      for (final groupNumber in plan.extraGroups)
-        if (groupNumber > 0 && groupNumber <= stage.groups.length)
-          if (candidateStandingIndex >= 0 &&
-              candidateStandingIndex <
-                  _standingsFor(
-                    stage.groups[groupNumber - 1],
-                    stage.tieBreakers,
-                  ).length)
-            _standingsFor(
-              stage.groups[groupNumber - 1],
-              stage.tieBreakers,
-            )[candidateStandingIndex].played,
-    ];
-    if (comparablePlayedCounts.isEmpty) {
-      return switch (metric) {
-        'points' => standing.points,
-        'legDifference' => standing.legDifference,
-        'legsFor' => standing.legsFor,
-        'buchholz' => candidate.buchholz,
-        'medianBuchholz' => candidate.medianBuchholz,
-        _ => 0,
-      };
-    }
-    final minimumComparableGames = comparablePlayedCounts.reduce(
-      (a, b) => a < b ? a : b,
+    return const GroupTieBreakerEngine().compareAcrossGroups(
+      a.standing,
+      b.standing,
+      stage.tieBreakers,
     );
-    final excessGames = standing.played - minimumComparableGames;
-    if (excessGames <= 0) {
-      return switch (metric) {
-        'points' => standing.points,
-        'legDifference' => standing.legDifference,
-        'legsFor' => standing.legsFor,
-        _ => 0,
-      };
-    }
-
-    final rankByPlayer = {
-      for (var index = 0; index < groupStandings.length; index++)
-        groupStandings[index].player.name: index,
-    };
-    final removableMatches =
-        group.matches.where((match) {
-          if (!match.countsForStatistics ||
-              match.isDecider ||
-              !match.hasResult) {
-            return false;
-          }
-          return match.homePlayer?.name == standing.player.name ||
-              match.awayPlayer?.name == standing.player.name;
-        }).toList()..sort((left, right) {
-          final leftOpponent = left.homePlayer?.name == standing.player.name
-              ? left.awayPlayer?.name
-              : left.homePlayer?.name;
-          final rightOpponent = right.homePlayer?.name == standing.player.name
-              ? right.awayPlayer?.name
-              : right.homePlayer?.name;
-          return (rankByPlayer[rightOpponent] ?? -1).compareTo(
-            rankByPlayer[leftOpponent] ?? -1,
-          );
-        });
-    var removedPoints = 0;
-    var removedLegDifference = 0;
-    var removedLegsFor = 0;
-    for (final match in removableMatches.take(excessGames)) {
-      final playerIsHome = match.homePlayer?.name == standing.player.name;
-      final ownLegs = playerIsHome
-          ? (match.homeLegs ?? 0)
-          : (match.awayLegs ?? 0);
-      final opponentLegs = playerIsHome
-          ? (match.awayLegs ?? 0)
-          : (match.homeLegs ?? 0);
-      removedLegsFor += ownLegs;
-      removedLegDifference += ownLegs - opponentLegs;
-      removedPoints += match.winner?.name == standing.player.name
-          ? 3
-          : match.winner == null
-          ? 1
-          : 0;
-    }
-    return switch (metric) {
-      'points' => standing.points - removedPoints,
-      'legDifference' => standing.legDifference - removedLegDifference,
-      'legsFor' => standing.legsFor - removedLegsFor,
-      _ => 0,
-    };
   }
 
   int _compareBestOfCandidates(
@@ -7981,7 +7860,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
     return [
       for (final candidate
-          in const QualificationPlayoffPairingEngine().pairFromExtremes(
+          in const QualificationPlayoffPairingEngine().orderCandidates(
             candidates,
           ))
         candidate.value,
@@ -8226,9 +8105,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       final winnerCount = (stage.knockoutAdvancingCount ?? 0)
           .clamp(0, participants.length)
           .toInt();
-      final rounds = _buildKnockoutRoundsForPlayers(
-        participants,
-        qualifyingRank: winnerCount,
+      final rounds = const QualificationPlayoffBracketEngine().buildRounds(
+        seededPlayers: participants,
+        advancingCount: winnerCount,
       );
       return KnockoutTournamentRunStage(
         name: stage.name,
@@ -8999,6 +8878,65 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           knockoutDrawOnStart: false,
         );
 
+  Future<bool> _confirmAutomaticQualificationPlayoffFinal(
+    int participantCount,
+  ) async {
+    final addFinal = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('qualification-playoff-missing-final-dialog'),
+        title: const Text('Folgephase für Playoffs fehlt'),
+        content: Text(
+          'Die Playoffs ermitteln $participantCount Teilnehmende, aber es ist '
+          'keine Folgephase geplant. Soll automatisch eine KO-Finalphase '
+          'hinzugefügt werden?',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('qualification-playoff-cancel-final'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zurück'),
+          ),
+          FilledButton(
+            key: const ValueKey('qualification-playoff-add-final'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('KO-Finale hinzufügen'),
+          ),
+        ],
+      ),
+    );
+    return addFinal == true;
+  }
+
+  TournamentStage _qualificationPlayoffFinalStageConfig(
+    GroupTournamentRunStage source,
+    int participantCount,
+  ) {
+    var bracketSize = 1;
+    while (bracketSize < participantCount) {
+      bracketSize *= 2;
+    }
+    return TournamentStage(
+      name: 'KO-Finale',
+      type: 'single_knockout',
+      knockoutParticipantCount: participantCount,
+      knockoutAdvancingCount: 1,
+      knockoutBracketSize: bracketSize,
+      knockoutByeCount: bracketSize - participantCount,
+      knockoutLives: 1,
+      finalEndsTournament: true,
+      gameFormat: _gameFormatForRunStage(source),
+    );
+  }
+
+  TournamentGameFormat _gameFormatForRunStage(GroupTournamentRunStage source) {
+    final sourceIndex = widget.tournament.runStages.indexOf(source);
+    if (sourceIndex >= 0 && sourceIndex < widget.tournament.stages.length) {
+      return widget.tournament.stages[sourceIndex].gameFormat;
+    }
+    return source.tieBreakGameFormat;
+  }
+
   Future<void> _completeCurrentStage({bool annulOpenMatches = false}) async {
     if (_simulation != null) return;
     var activeStage = widget.tournament.runStages[_activeStageIndex];
@@ -9022,15 +8960,53 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               )
               .toList();
     final shouldBuildPlayoffStage =
-        hasNextStage &&
         sourceGroupStage != null &&
         playoffPlayers.length >= 2 &&
         playoffPlayers.length.isEven &&
         (sourceGroupStage.qualificationPlan?.playoffWinnerCount ?? 0) > 0;
-    final insertPlayoffStage =
-        shouldBuildPlayoffStage &&
-        widget.tournament.stages[nextStageIndex].type !=
+    final configuredPlayoffCount =
+        sourceGroupStage?.qualificationPlan?.playoffCandidateCount ?? 0;
+    if (sourceGroupStage != null &&
+        configuredPlayoffCount > 0 &&
+        !shouldBuildPlayoffStage) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Die verbleibenden Playoff-Plätze lassen sich nach Rückzügen nicht '
+            'paarweise besetzen. Passe die Weiterkommensregeln an, bevor du '
+            'die Phase abschließt.',
+          ),
+        ),
+      );
+      return;
+    }
+    final hasExistingPlayoff =
+        hasNextStage &&
+        widget.tournament.stages[nextStageIndex].type ==
             'qualification_playoff';
+    final hasConfiguredFinalAfterPlayoff =
+        hasNextStage &&
+        (!hasExistingPlayoff ||
+            nextStageIndex + 1 < widget.tournament.runStages.length);
+    final playoffQualifiedCount = sourceGroupStage == null
+        ? 0
+        : _advancingPlayersFromStage(sourceGroupStage).length +
+              min(
+                sourceGroupStage.qualificationPlan?.playoffWinnerCount ?? 0,
+                playoffPlayers.length ~/ 2,
+              ).toInt();
+    final addFinalAfterPlayoff =
+        shouldBuildPlayoffStage &&
+        !hasConfiguredFinalAfterPlayoff &&
+        playoffQualifiedCount > 1;
+    if (addFinalAfterPlayoff) {
+      final confirmed = await _confirmAutomaticQualificationPlayoffFinal(
+        playoffQualifiedCount,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    final hasPhaseAfterCompletion = hasNextStage || shouldBuildPlayoffStage;
+    final insertPlayoffStage = shouldBuildPlayoffStage && !hasExistingPlayoff;
     List<
       ({
         GroupMatch match,
@@ -9044,7 +9020,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     annulledSnapshot;
     if (activeStage is GroupTournamentRunStage &&
         GroupEndReviewService.shouldReviewCompletion(
-          hasNextStage: hasNextStage,
+          hasNextStage: hasPhaseAfterCompletion,
           tournament: widget.tournament,
           stage: activeStage,
         ) &&
@@ -9139,7 +9115,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final completedStageIndex = _activeStageIndex;
     final previousViewStageIndex = _viewStageIndex;
     final wasReopenedForCorrections = widget.tournament.reopenedForCorrections;
-    final advancingPlayers = hasNextStage
+    final advancingPlayers = hasPhaseAfterCompletion
         ? [
             ..._advancingPlayersFromStage(
               widget.tournament.runStages[_activeStageIndex],
@@ -9149,7 +9125,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         : const <TournamentPlayer>[];
 
     setState(() {
-      if (hasNextStage) {
+      if (shouldBuildPlayoffStage) {
         final nextStageConfig = shouldBuildPlayoffStage
             ? _qualificationPlayoffStageConfig(
                 sourceGroupStage,
@@ -9168,6 +9144,26 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           widget.tournament.stages[nextStageIndex] = nextStageConfig;
           widget.tournament.runStages[nextStageIndex] = nextRunStage;
         }
+        if (addFinalAfterPlayoff) {
+          final finalStageIndex = nextStageIndex + 1;
+          final finalStage = _qualificationPlayoffFinalStageConfig(
+            sourceGroupStage,
+            playoffQualifiedCount,
+          );
+          widget.tournament.stages.insert(finalStageIndex, finalStage);
+          widget.tournament.runStages.insert(
+            finalStageIndex,
+            _buildRunStageFromPlayers(finalStage, const []),
+          );
+        }
+      } else if (hasNextStage) {
+        final nextStageConfig = widget.tournament.stages[nextStageIndex];
+        final nextRunStage = _buildRunStageFromPlayers(
+          nextStageConfig,
+          advancingPlayers,
+        );
+        widget.tournament.stages[nextStageIndex] = nextStageConfig;
+        widget.tournament.runStages[nextStageIndex] = nextRunStage;
       }
 
       _completedStageIndexes.add(_activeStageIndex);
@@ -9181,14 +9177,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       // beendet - auch bei einer Zwischenphase. Andernfalls bliebe der
       // abgeleitete Monitor-Fallback dauerhaft deaktiviert.
       widget.tournament.reopenedForCorrections = false;
-      if (!hasNextStage) {
+      if (!hasPhaseAfterCompletion) {
         widget.tournament.finishedAt ??= DateTime.now();
         widget.tournament.addActivity(
           'tournament_completed',
           'Turnier abgeschlossen',
         );
       }
-      if (hasNextStage) {
+      if (hasPhaseAfterCompletion) {
         _activeStageIndex++;
         _syncBoardAssignmentForStageIndex(_activeStageIndex);
       }
@@ -9202,7 +9198,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         checkAchievementInputs: true,
       );
     } catch (_) {
-      if (wasReopenedForCorrections && !hasNextStage) {
+      if (wasReopenedForCorrections && !hasPhaseAfterCompletion) {
         setState(() {
           widget.tournament.reopenedForCorrections = true;
           widget.tournament.finishedAt = null;
@@ -9216,7 +9212,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (!mounted) {
       return;
     }
-    if (!hasNextStage) {
+    if (!hasPhaseAfterCompletion) {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => TournamentResultsPage(tournament: widget.tournament),

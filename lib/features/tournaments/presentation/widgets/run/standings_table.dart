@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../domain/tournament_models.dart';
+import '../../../domain/engines/group_tie_breaker_engine.dart';
 import '../../../domain/engines/qualification_certainty.dart';
 
 class StandingsTable extends StatefulWidget {
@@ -94,6 +95,58 @@ class _StandingsTableState extends State<StandingsTable> {
     return standings;
   }
 
+  List<int> _sportingPlaces(List<PlayerStanding> standings) {
+    final places = <int>[];
+    for (var index = 0; index < standings.length; index++) {
+      final tiedWithPrevious =
+          index > 0 &&
+          const GroupTieBreakerEngine().compare(
+                standings[index - 1],
+                standings[index],
+                widget.tieBreakers,
+                matches: widget.group.matches,
+                group: widget.group,
+                standings: widget.standings,
+              ) ==
+              0;
+      places.add(tiedWithPrevious ? places[index - 1] : index + 1);
+    }
+    return places;
+  }
+
+  String _rankTooltip(
+    int index,
+    List<PlayerStanding> standings,
+    List<int> places,
+  ) {
+    if (standings.length < 2) {
+      return 'Sportlicher Rang: ${places[index]}. Platz';
+    }
+    final leftIndex = index == 0 ? 0 : index - 1;
+    final first = standings[leftIndex];
+    final second = standings[leftIndex + 1];
+    final engine = const GroupTieBreakerEngine();
+    final comparison = engine.compare(
+      first,
+      second,
+      widget.tieBreakers,
+      matches: widget.group.matches,
+      group: widget.group,
+      standings: widget.standings,
+    );
+    final explanation = engine.explainDetailedComparison(
+      first,
+      second,
+      widget.tieBreakers,
+      matches: widget.group.matches,
+      group: widget.group,
+      standings: widget.standings,
+    );
+    if (comparison == 0) return explanation;
+    final leader = comparison < 0 ? first.player.name : second.player.name;
+    return '$leader steht vor dem direkten Tabellen-Nachbarn. $explanation';
+  }
+
   bool _isSureQualification(PlayerStanding standing, int place) {
     final plan = widget.qualificationPlan;
     if (plan == null) return false;
@@ -175,6 +228,7 @@ class _StandingsTableState extends State<StandingsTable> {
               : baseSpacing,
         );
         final standings = _sortedStandings();
+        final sportingPlaces = _sportingPlaces(standings);
         return Scrollbar(
           controller: _horizontalController,
           thumbVisibility: true,
@@ -196,7 +250,14 @@ class _StandingsTableState extends State<StandingsTable> {
                   ? Theme.of(context).textTheme.bodySmall
                   : null,
               columns: [
-                const DataColumn(numeric: true, label: Text('#')),
+                const DataColumn(
+                  numeric: true,
+                  label: Tooltip(
+                    message:
+                        'Sportlicher Rang nach den aktiven Tie-Breakern. Gleiche Werte werden mit „=“ angezeigt; die Reihenfolge der Namen ist dann nur eine Anzeigeordnung.',
+                    child: Text('#'),
+                  ),
+                ),
                 DataColumn(
                   label: const Text('Teilnehmer'),
                   onSort: (_, _) => _sortBy(1),
@@ -226,7 +287,7 @@ class _StandingsTableState extends State<StandingsTable> {
                     numeric: true,
                     label: Tooltip(
                       message:
-                          'Buchholz (BH): Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
+                          'Buchholz (BH): Summe der Matchpunkte gewerteter Gegner. Ein Freilos erhält einen virtuellen Gegner mit den eigenen Matchpunkten abzüglich der Freilospunkte.',
                       child: Text('BH'),
                     ),
                   ),
@@ -244,7 +305,7 @@ class _StandingsTableState extends State<StandingsTable> {
                     numeric: true,
                     label: Tooltip(
                       message:
-                          'Elo-Wertung aus der zum Turnier verknüpften Rangliste.',
+                          'Elo-Snapshot aus der verknüpften Rangliste zum Turnierbeginn; nur ein zusätzliches Tie-Breaker-Kriterium.',
                       child: Text('Elo'),
                     ),
                   ),
@@ -255,6 +316,7 @@ class _StandingsTableState extends State<StandingsTable> {
                     context: context,
                     index: index,
                     standings: standings,
+                    sportingPlaces: sportingPlaces,
                     isDarkMode: isDarkMode,
                     sureColor: sureColor,
                     possibleColor: possibleColor,
@@ -272,6 +334,7 @@ class _StandingsTableState extends State<StandingsTable> {
     required BuildContext context,
     required int index,
     required List<PlayerStanding> standings,
+    required List<int> sportingPlaces,
     required bool isDarkMode,
     required Color sureColor,
     required Color possibleColor,
@@ -279,6 +342,10 @@ class _StandingsTableState extends State<StandingsTable> {
   }) {
     final place = index + 1;
     final standing = standings[index];
+    final tiedWithAdjacent =
+        (index > 0 && sportingPlaces[index] == sportingPlaces[index - 1]) ||
+        (index + 1 < sportingPlaces.length &&
+            sportingPlaces[index] == sportingPlaces[index + 1]);
     final isFixed = _isFixedQualificationPlace(place);
     final isSure = isFixed && _isSureQualification(standing, place);
     final isPossible = isFixed && !isSure;
@@ -314,10 +381,13 @@ class _StandingsTableState extends State<StandingsTable> {
       color: WidgetStateProperty.resolveWith((states) => rowColor),
       cells: [
         DataCell(
-          _StandingText(
-            '${index + 1}',
-            textColor: cellTextColor,
-            fontWeight: fontWeight,
+          Tooltip(
+            message: _rankTooltip(index, standings, sportingPlaces),
+            child: _StandingText(
+              '${sportingPlaces[index]}${tiedWithAdjacent ? '=' : ''}',
+              textColor: cellTextColor,
+              fontWeight: fontWeight,
+            ),
           ),
         ),
         DataCell(

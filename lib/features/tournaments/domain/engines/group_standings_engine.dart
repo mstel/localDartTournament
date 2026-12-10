@@ -74,6 +74,15 @@ class GroupStandingsEngine {
     };
     for (final standing in standings.values) {
       standing.eloRating = _eloFor(tournament, standing.player);
+      standing.byes = group.matches
+          .where(
+            (match) =>
+                !match.isAnnulled &&
+                !match.withdrawalIgnored &&
+                match.allowsBye &&
+                match.winner == standing.player,
+          )
+          .length;
     }
 
     for (final match in group.matches.where(
@@ -180,39 +189,14 @@ class GroupStandingsEngine {
     TournamentGroup? group,
     List<PlayerStanding> standings = const [],
   }) {
-    for (final rule in tieBreakers) {
-      final comparison = switch (rule) {
-        'points' => second.points.compareTo(first.points),
-        'legDifference' => second.legDifference.compareTo(first.legDifference),
-        'legsFor' => second.legsFor.compareTo(first.legsFor),
-        'elo' when first.eloRating != null && second.eloRating != null =>
-          second.eloRating!.compareTo(first.eloRating!),
-        'headToHead' => _compareHeadToHead(first, second, matches),
-        'buchholz' when group != null =>
-          const GroupTieBreakerEngine()
-              .buchholz(group, second.player, standings)
-              .compareTo(
-                const GroupTieBreakerEngine().buchholz(
-                  group,
-                  first.player,
-                  standings,
-                ),
-              ),
-        'medianBuchholz' when group != null =>
-          const GroupTieBreakerEngine()
-              .medianBuchholz(group, second.player, standings)
-              .compareTo(
-                const GroupTieBreakerEngine().medianBuchholz(
-                  group,
-                  first.player,
-                  standings,
-                ),
-              ),
-        _ => 0,
-      };
-      if (comparison != 0) return comparison;
-    }
-    return _compareDecider(first, second, matches);
+    return const GroupTieBreakerEngine().compare(
+      first,
+      second,
+      tieBreakers,
+      matches: matches,
+      group: group,
+      standings: standings,
+    );
   }
 
   int? _eloFor(CreatedTournament? tournament, TournamentPlayer player) {
@@ -225,119 +209,5 @@ class GroupStandingsEngine {
     return tournament.tieBreakEloRatings[player.profileId] ??
         tournament.tieBreakEloRatings[player.name] ??
         tournament.tieBreakEloRatings[player.name.trim().toLowerCase()];
-  }
-
-  int _compareHeadToHead(
-    PlayerStanding first,
-    PlayerStanding second,
-    List<GroupMatch> matches,
-  ) {
-    var firstPoints = 0;
-    var secondPoints = 0;
-    var firstLegs = 0;
-    var secondLegs = 0;
-
-    for (final match in matches.where(
-      (match) => match.countsForStatistics && !match.isDecider,
-    )) {
-      final home = match.homePlayer;
-      final away = match.awayPlayer;
-      if (home == null || away == null) continue;
-      final isDirectMatch =
-          (home.name == first.player.name && away.name == second.player.name) ||
-          (home.name == second.player.name && away.name == first.player.name);
-      if (!isDirectMatch) continue;
-
-      final firstIsHome = home.name == first.player.name;
-      final firstMatchLegs = firstIsHome ? match.homeLegs! : match.awayLegs!;
-      final secondMatchLegs = firstIsHome ? match.awayLegs! : match.homeLegs!;
-      firstLegs += firstMatchLegs;
-      secondLegs += secondMatchLegs;
-
-      if (match.winner?.name == first.player.name) {
-        firstPoints += 3;
-      } else if (match.winner?.name == second.player.name) {
-        secondPoints += 3;
-      } else {
-        firstPoints++;
-        secondPoints++;
-      }
-    }
-
-    final points = secondPoints.compareTo(firstPoints);
-    if (points != 0) return points;
-    final difference = (secondLegs - firstLegs).compareTo(
-      firstLegs - secondLegs,
-    );
-    if (difference != 0) return difference;
-    return secondLegs.compareTo(firstLegs);
-  }
-
-  int _compareDecider(
-    PlayerStanding first,
-    PlayerStanding second,
-    List<GroupMatch> matches,
-  ) {
-    var firstPoints = 0;
-    var secondPoints = 0;
-    var firstLegsFor = 0;
-    var secondLegsFor = 0;
-    var firstLegsAgainst = 0;
-    var secondLegsAgainst = 0;
-    for (final match in matches.where(
-      (match) => match.isDecider && match.hasResult,
-    )) {
-      final home = match.homePlayer;
-      final away = match.awayPlayer;
-      if (home == null || away == null) continue;
-      final firstIsHome = home.name == first.player.name;
-      final firstIsAway = away.name == first.player.name;
-      final secondIsHome = home.name == second.player.name;
-      final secondIsAway = away.name == second.player.name;
-      if (!(firstIsHome || firstIsAway) && !(secondIsHome || secondIsAway)) {
-        continue;
-      }
-      final homeLegs = match.homeLegs ?? 0;
-      final awayLegs = match.awayLegs ?? 0;
-      if (firstIsHome || firstIsAway) {
-        if (firstIsHome) {
-          firstLegsFor += homeLegs;
-          firstLegsAgainst += awayLegs;
-        } else {
-          firstLegsFor += awayLegs;
-          firstLegsAgainst += homeLegs;
-        }
-      }
-      if (secondIsHome || secondIsAway) {
-        if (secondIsHome) {
-          secondLegsFor += homeLegs;
-          secondLegsAgainst += awayLegs;
-        } else {
-          secondLegsFor += awayLegs;
-          secondLegsAgainst += homeLegs;
-        }
-      }
-      if (firstIsHome || firstIsAway) {
-        firstPoints += match.winner?.name == first.player.name
-            ? 3
-            : match.winner == null
-            ? 1
-            : 0;
-      }
-      if (secondIsHome || secondIsAway) {
-        secondPoints += match.winner?.name == second.player.name
-            ? 3
-            : match.winner == null
-            ? 1
-            : 0;
-      }
-    }
-    final points = secondPoints.compareTo(firstPoints);
-    if (points != 0) return points;
-    final legDifference = (secondLegsFor - secondLegsAgainst).compareTo(
-      firstLegsFor - firstLegsAgainst,
-    );
-    if (legDifference != 0) return legDifference;
-    return secondLegsFor.compareTo(firstLegsFor);
   }
 }

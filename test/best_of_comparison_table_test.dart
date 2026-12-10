@@ -191,4 +191,54 @@ void main() {
       }
     }
   });
+
+  testWidgets('sorts extra-place candidates by per-match performance', (
+    tester,
+  ) async {
+    final a = TournamentPlayer(name: 'A candidate', isGenerated: false);
+    final b = TournamentPlayer(name: 'B candidate', isGenerated: false);
+    final groupA = _group('Gruppe A', [a]);
+    final groupB = _group('Gruppe B', [b]);
+    final stage = GroupTournamentRunStage(
+      name: 'Gruppen',
+      groupPlayType: 'round_robin',
+      groups: [groupA, groupB],
+      qualificationPlan: const QualificationPlan(
+        totalQualifiers: 1,
+        fixedPerGroup: 0,
+        extraCount: 1,
+        extraRank: 1,
+        eligibleGroupSize: 1,
+        extraGroups: [1, 2],
+      ),
+      tieBreakers: const ['points'],
+    );
+    final standings = {
+      groupA: [
+        _standing(a, points: 10, legsFor: 20, legsAgainst: 10)..played = 4,
+      ],
+      groupB: [
+        _standing(b, points: 9, legsFor: 18, legsAgainst: 9)..played = 3,
+      ],
+    };
+
+    await tester.pumpWidget(
+      _wrap(
+        BestOfComparisonTable(stage: stage, standingsByGroup: standings),
+        Brightness.light,
+      ),
+    );
+
+    expect(
+      tester.getTopLeft(find.text('B candidate')).dy,
+      lessThan(tester.getTopLeft(find.text('A candidate')).dy),
+    );
+    expect(
+      find.text(
+        'Gruppenübergreifende Werte werden pro gezählter Partie '
+        'verglichen; direkte Duelle gelten hier nicht als Tie-Breaker.',
+      ),
+      findsOneWidget,
+    );
+  });
 }

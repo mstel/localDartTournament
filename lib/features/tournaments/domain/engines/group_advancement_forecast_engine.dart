@@ -108,7 +108,7 @@ class GroupAdvancementForecastEngine {
           );
         }
         groupSimulations.add(
-          _rank(standings.values.toList(), stage.tieBreakers),
+          _rank(standings.values.toList(), stage.tieBreakers, players),
         );
       }
       simulatedStandings.add(groupSimulations);
@@ -149,6 +149,8 @@ class GroupAdvancementForecastEngine {
             b.standing,
             stage.tieBreakers,
             allStandingsForSimulation,
+            crossGroup: true,
+            playerData: players,
           );
           return comparison != 0
               ? comparison
@@ -364,9 +366,12 @@ class GroupAdvancementForecastEngine {
   List<_SimulatedStanding> _rank(
     List<_SimulatedStanding> standings,
     List<String> tieBreakers,
+    Map<String, GroupAdvancementPlayerData> playerData,
   ) {
     final byKey = {for (final standing in standings) standing.key: standing};
-    standings.sort((a, b) => _compare(a, b, tieBreakers, byKey));
+    standings.sort(
+      (a, b) => _compare(a, b, tieBreakers, byKey, playerData: playerData),
+    );
     return standings;
   }
 
@@ -374,22 +379,67 @@ class GroupAdvancementForecastEngine {
     _SimulatedStanding a,
     _SimulatedStanding b,
     List<String> tieBreakers,
-    Map<String, _SimulatedStanding> standings,
-  ) {
-    for (final rule in tieBreakers) {
+    Map<String, _SimulatedStanding> standings, {
+    bool crossGroup = false,
+    Map<String, GroupAdvancementPlayerData> playerData = const {},
+  }) {
+    for (var index = 0; index < tieBreakers.length; index++) {
+      final rule = tieBreakers[index];
       final comparison = switch (rule) {
-        'points' => b.points.compareTo(a.points),
-        'headToHead' => _compareHeadToHead(a, b),
-        'legDifference' => b.legDifference.compareTo(a.legDifference),
-        'legsFor' => b.legsFor.compareTo(a.legsFor),
-        'buchholz' => _buchholz(
-          b,
-          standings,
-        ).compareTo(_buchholz(a, standings)),
-        'medianBuchholz' => _medianBuchholz(
-          b,
-          standings,
-        ).compareTo(_medianBuchholz(a, standings)),
+        'points' =>
+          crossGroup
+              ? _compareRate(a.points, a.played, b.points, b.played)
+              : b.points.compareTo(a.points),
+        'headToHead' =>
+          crossGroup
+              ? 0
+              : _compareHeadToHead(
+                  a,
+                  b,
+                  _headToHeadCohort(
+                    a,
+                    b,
+                    tieBreakers.take(index).toList(),
+                    standings,
+                    playerData,
+                  ),
+                ),
+        'legDifference' =>
+          crossGroup
+              ? _compareRate(
+                  a.legDifference,
+                  a.played,
+                  b.legDifference,
+                  b.played,
+                )
+              : b.legDifference.compareTo(a.legDifference),
+        'legsFor' =>
+          crossGroup
+              ? _compareRate(a.legsFor, a.played, b.legsFor, b.played)
+              : b.legsFor.compareTo(a.legsFor),
+        'buchholz' =>
+          crossGroup
+              ? _compareRate(
+                  _buchholz(a, standings),
+                  a.opponents.length,
+                  _buchholz(b, standings),
+                  b.opponents.length,
+                )
+              : _buchholz(b, standings).compareTo(_buchholz(a, standings)),
+        'medianBuchholz' =>
+          crossGroup
+              ? _compareRate(
+                  _medianBuchholz(a, standings),
+                  a.opponents.length,
+                  _medianBuchholz(b, standings),
+                  b.opponents.length,
+                )
+              : _medianBuchholz(
+                  b,
+                  standings,
+                ).compareTo(_medianBuchholz(a, standings)),
+        'elo' when playerData[a.key] != null && playerData[b.key] != null =>
+          playerData[b.key]!.rating.compareTo(playerData[a.key]!.rating),
         _ => 0,
       };
       if (comparison != 0) return comparison;
@@ -398,6 +448,42 @@ class GroupAdvancementForecastEngine {
     // everything else is tied. This mirrors the real standings' tie draw.
     final draw = _stableTieDrawKey(a.key).compareTo(_stableTieDrawKey(b.key));
     return draw != 0 ? draw : a.player.name.compareTo(b.player.name);
+  }
+
+  List<_SimulatedStanding> _headToHeadCohort(
+    _SimulatedStanding first,
+    _SimulatedStanding second,
+    List<String> precedingRules,
+    Map<String, _SimulatedStanding> standings,
+    Map<String, GroupAdvancementPlayerData> playerData,
+  ) {
+    return standings.values.where((candidate) {
+      if (candidate == first || candidate == second) return true;
+      return precedingRules.every(
+        (rule) =>
+            _compare(
+              first,
+              candidate,
+              [rule],
+              standings,
+              playerData: playerData,
+            ) ==
+            0,
+      );
+    }).toList();
+  }
+
+  int _compareRate(
+    int firstValue,
+    int firstGames,
+    int secondValue,
+    int secondGames,
+  ) {
+    final firstDenominator = firstGames > 0 ? firstGames : 1;
+    final secondDenominator = secondGames > 0 ? secondGames : 1;
+    return (secondValue * firstDenominator).compareTo(
+      firstValue * secondDenominator,
+    );
   }
 
   int _buchholz(
@@ -433,21 +519,38 @@ class GroupAdvancementForecastEngine {
     return hash;
   }
 
-  int _compareHeadToHead(_SimulatedStanding first, _SimulatedStanding second) {
-    final firstRecord = first.headToHead[second.key];
-    final secondRecord = second.headToHead[first.key];
-    final points = (secondRecord?.points ?? 0).compareTo(
-      firstRecord?.points ?? 0,
-    );
+  int _compareHeadToHead(
+    _SimulatedStanding first,
+    _SimulatedStanding second,
+    List<_SimulatedStanding> cohort,
+  ) {
+    final firstRecord = _aggregateHeadToHead(first, cohort);
+    final secondRecord = _aggregateHeadToHead(second, cohort);
+    final points = secondRecord.points.compareTo(firstRecord.points);
     if (points != 0) return points;
 
-    final firstDifference =
-        (firstRecord?.legsFor ?? 0) - (firstRecord?.legsAgainst ?? 0);
-    final secondDifference =
-        (secondRecord?.legsFor ?? 0) - (secondRecord?.legsAgainst ?? 0);
+    final firstDifference = firstRecord.legsFor - firstRecord.legsAgainst;
+    final secondDifference = secondRecord.legsFor - secondRecord.legsAgainst;
     final difference = secondDifference.compareTo(firstDifference);
     if (difference != 0) return difference;
-    return (secondRecord?.legsFor ?? 0).compareTo(firstRecord?.legsFor ?? 0);
+    return secondRecord.legsFor.compareTo(firstRecord.legsFor);
+  }
+
+  _HeadToHeadRecord _aggregateHeadToHead(
+    _SimulatedStanding standing,
+    List<_SimulatedStanding> cohort,
+  ) {
+    final aggregate = _HeadToHeadRecord();
+    for (final opponent in cohort) {
+      if (opponent == standing) continue;
+      final record = standing.headToHead[opponent.key];
+      if (record == null) continue;
+      aggregate
+        ..points += record.points
+        ..legsFor += record.legsFor
+        ..legsAgainst += record.legsAgainst;
+    }
+    return aggregate;
   }
 
   void _recordResult(

@@ -61,7 +61,13 @@ class SwissEngine {
     for (final m in games) {
       if (m.isAnnulled || m.withdrawalIgnored) continue;
       if (!m.hasPlayers) {
-        if (m.allowsBye && m.winner != null) rows[m.winner]?.points += 3;
+        if (m.allowsBye && m.winner != null) {
+          final row = rows[m.winner];
+          if (row != null) {
+            row.points += 3;
+            row.byes++;
+          }
+        }
         continue;
       }
       if (!m.hasResult) continue;

@@ -4,6 +4,7 @@ import '../domain/tournament_models.dart';
 import '../domain/tournament_format_planner.dart';
 import '../domain/tournament_planning_parameters.dart';
 import '../domain/planning_format_progression.dart';
+import '../domain/engines/qualification_playoff_pairing_engine.dart';
 import 'configuration_duration_estimator.dart';
 
 /// Bounded beam search over production stage configurations. Each structural
@@ -613,19 +614,11 @@ class ExpandedFormatPlanner {
     );
     final winnerCount = (stage.qualifiedParticipantCount ?? 0) - safeCount;
     if (winnerCount < 1 || winnerCount > candidateCount ~/ 2) return null;
-    var bracketSize = 1;
-    while (bracketSize < candidateCount) {
-      bracketSize *= 2;
-    }
-    return TournamentStage(
+    return const QualificationPlayoffPairingEngine().buildStageConfig(
       name: 'Playoffs um $winnerCount Plätze',
-      type: 'qualification_playoff',
-      knockoutParticipantCount: candidateCount,
-      knockoutAdvancingCount: winnerCount,
-      knockoutBracketSize: bracketSize,
-      knockoutByeCount: bracketSize - candidateCount,
       qualifiedParticipantCount: safeCount,
-      finalEndsTournament: false,
+      playoffParticipantCount: candidateCount,
+      playoffWinnerCount: winnerCount,
       gameFormat: stage.gameFormat,
     );
   }

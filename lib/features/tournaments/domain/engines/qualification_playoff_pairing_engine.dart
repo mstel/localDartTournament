@@ -1,4 +1,5 @@
 import '../tournament_models.dart';
+import 'qualification_playoff_bracket_engine.dart';
 
 class QualificationPlayoffCandidate<T> {
   const QualificationPlayoffCandidate({
@@ -16,6 +17,7 @@ class QualificationPlayoffPairingEngine {
   const QualificationPlayoffPairingEngine();
 
   TournamentStage buildStageConfig({
+    String name = 'Playoffs',
     required int qualifiedParticipantCount,
     required int playoffParticipantCount,
     int? playoffWinnerCount,
@@ -24,14 +26,19 @@ class QualificationPlayoffPairingEngine {
     final winnerCount = (playoffWinnerCount ?? playoffParticipantCount ~/ 2)
         .clamp(0, playoffParticipantCount ~/ 2)
         .toInt();
+    final byeCount = const QualificationPlayoffBracketEngine().totalByeSlots(
+      participantCount: playoffParticipantCount,
+      advancingCount: winnerCount,
+    );
     return TournamentStage(
-      name: 'Playoffs',
+      name: name,
       type: 'qualification_playoff',
       finalEndsTournament: false,
       knockoutLives: 1,
       knockoutParticipantCount: playoffParticipantCount,
       knockoutAdvancingCount: winnerCount,
-      knockoutBracketSize: _nextPowerOfTwo(playoffParticipantCount),
+      knockoutBracketSize: playoffParticipantCount,
+      knockoutByeCount: byeCount,
       knockoutSlotOrder: List<int?>.generate(
         playoffParticipantCount,
         (index) => index + 1,
@@ -57,11 +64,7 @@ class QualificationPlayoffPairingEngine {
       );
     }
 
-    final ordered = List<QualificationPlayoffCandidate<T>>.of(candidates)
-      ..sort((a, b) {
-        final byPlace = a.place.compareTo(b.place);
-        return byPlace != 0 ? byPlace : a.groupNumber.compareTo(b.groupNumber);
-      });
+    final ordered = orderCandidates(candidates);
     final paired = <QualificationPlayoffCandidate<T>>[];
     var low = 0;
     var high = ordered.length - 1;
@@ -75,11 +78,11 @@ class QualificationPlayoffPairingEngine {
     return paired;
   }
 
-  int _nextPowerOfTwo(int value) {
-    var result = 1;
-    while (result < value) {
-      result *= 2;
-    }
-    return result;
-  }
+  List<QualificationPlayoffCandidate<T>> orderCandidates<T>(
+    List<QualificationPlayoffCandidate<T>> candidates,
+  ) => List<QualificationPlayoffCandidate<T>>.of(candidates)
+    ..sort((a, b) {
+      final byPlace = a.place.compareTo(b.place);
+      return byPlace != 0 ? byPlace : a.groupNumber.compareTo(b.groupNumber);
+    });
 }

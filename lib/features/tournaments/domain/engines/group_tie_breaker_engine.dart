@@ -3,6 +3,286 @@ import '../tournament_models.dart';
 class GroupTieBreakerEngine {
   const GroupTieBreakerEngine();
 
+  String explainComparison(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> tieBreakers, {
+    List<GroupMatch> matches = const [],
+    TournamentGroup? group,
+    List<PlayerStanding> standings = const [],
+  }) {
+    for (var index = 0; index < tieBreakers.length; index++) {
+      final rule = tieBreakers[index];
+      final comparison = compare(
+        first,
+        second,
+        tieBreakers.take(index + 1).toList(),
+        matches: matches,
+        group: group,
+        standings: standings,
+      );
+      if (comparison == 0) continue;
+      final values = switch (rule) {
+        'points' => '${first.points} : ${second.points}',
+        'legDifference' => '${first.legDifference} : ${second.legDifference}',
+        'legsFor' => '${first.legsFor} : ${second.legsFor}',
+        'elo' => '${first.eloRating ?? '—'} : ${second.eloRating ?? '—'}',
+        'buchholz' =>
+          '${buchholz(group!, first.player, standings)} : '
+              '${buchholz(group, second.player, standings)}',
+        'medianBuchholz' =>
+          '${medianBuchholz(group!, first.player, standings)} : '
+              '${medianBuchholz(group, second.player, standings)}',
+        'headToHead' => _headToHeadExplanation(
+          first,
+          second,
+          tieBreakers.take(index).toList(),
+          matches,
+          group,
+          standings,
+        ),
+        _ => '',
+      };
+      final criterion = switch (rule) {
+        'points' => 'Matchpunkte',
+        'legDifference' => 'Leg-Differenz',
+        'legsFor' => 'Gewonnene Legs',
+        'elo' => 'Elo-Snapshot',
+        'buchholz' => 'Buchholz',
+        'medianBuchholz' => 'Median-Buchholz',
+        'headToHead' => 'Direkter Vergleich',
+        _ => rule,
+      };
+      return '$criterion entscheidet (${first.player.name} : '
+          '${second.player.name}): $values.';
+    }
+    if (_compareDecider(first, second, matches) != 0) {
+      return 'Ein gespieltes Stechen entscheidet den Vergleich.';
+    }
+    return 'Gleichstand: Die aktiven Tie-Breaker unterscheiden die '
+        'Teilnehmer nicht.';
+  }
+
+  String explainDetailedComparison(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> tieBreakers, {
+    List<GroupMatch> matches = const [],
+    TournamentGroup? group,
+    List<PlayerStanding> standings = const [],
+  }) {
+    final details = <String>[];
+    for (var index = 0; index < tieBreakers.length; index++) {
+      final rule = tieBreakers[index];
+      final value = switch (rule) {
+        'points' => '${first.points} : ${second.points}',
+        'legDifference' => '${first.legDifference} : ${second.legDifference}',
+        'legsFor' => '${first.legsFor} : ${second.legsFor}',
+        'elo' => '${first.eloRating ?? '—'} : ${second.eloRating ?? '—'}',
+        'buchholz' when group != null =>
+          '${buchholz(group, first.player, standings)} : '
+              '${buchholz(group, second.player, standings)}',
+        'medianBuchholz' when group != null =>
+          '${medianBuchholz(group, first.player, standings)} : '
+              '${medianBuchholz(group, second.player, standings)}',
+        'headToHead' => _headToHeadExplanation(
+          first,
+          second,
+          tieBreakers.take(index).toList(),
+          matches,
+          group,
+          standings,
+        ),
+        _ => 'nicht verfügbar',
+      };
+      details.add('- ${_criterionName(rule)}: $value');
+    }
+    return [
+      'Aktive Wertung (${first.player.name} : ${second.player.name}):',
+      if (details.isEmpty) '- Keine aktiven Tie-Breaker.',
+      ...details,
+      'Entscheidung: ${explainComparison(first, second, tieBreakers, matches: matches, group: group, standings: standings)}',
+    ].join('\n');
+  }
+
+  /// Compares performances from different groups using rates per counted game.
+  ///
+  /// Head-to-head is not comparable across groups and is skipped. Match points
+  /// and opponent-score metrics include byes in their denominator; leg metrics
+  /// use played matches only because a bye has no leg result.
+  int compareAcrossGroups(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> tieBreakers,
+  ) {
+    for (final rule in tieBreakers) {
+      final comparison = switch (rule) {
+        'points' => _compareRate(
+          first.points,
+          first.played + first.byes,
+          second.points,
+          second.played + second.byes,
+        ),
+        'legDifference' => _compareRate(
+          first.legDifference,
+          first.played,
+          second.legDifference,
+          second.played,
+        ),
+        'legsFor' => _compareRate(
+          first.legsFor,
+          first.played,
+          second.legsFor,
+          second.played,
+        ),
+        'buchholz' => _compareRate(
+          first.buchholz,
+          first.played + first.byes,
+          second.buchholz,
+          second.played + second.byes,
+        ),
+        'medianBuchholz' => _compareRate(
+          first.medianBuchholz,
+          first.played + first.byes,
+          second.medianBuchholz,
+          second.played + second.byes,
+        ),
+        'elo' when first.eloRating != null && second.eloRating != null =>
+          second.eloRating!.compareTo(first.eloRating!),
+        _ => 0,
+      };
+      if (comparison != 0) return comparison;
+    }
+    return 0;
+  }
+
+  String explainAcrossGroups(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> tieBreakers,
+  ) {
+    for (var index = 0; index < tieBreakers.length; index++) {
+      final rule = tieBreakers[index];
+      if (rule == 'headToHead') continue;
+      final comparison = compareAcrossGroups(
+        first,
+        second,
+        tieBreakers.take(index + 1).toList(),
+      );
+      if (comparison == 0) continue;
+      final value = switch (rule) {
+        'points' => _rateLabel(
+          first.points,
+          first.played + first.byes,
+          second.points,
+          second.played + second.byes,
+        ),
+        'legDifference' => _rateLabel(
+          first.legDifference,
+          first.played,
+          second.legDifference,
+          second.played,
+        ),
+        'legsFor' => _rateLabel(
+          first.legsFor,
+          first.played,
+          second.legsFor,
+          second.played,
+        ),
+        'buchholz' => _rateLabel(
+          first.buchholz,
+          first.played + first.byes,
+          second.buchholz,
+          second.played + second.byes,
+        ),
+        'medianBuchholz' => _rateLabel(
+          first.medianBuchholz,
+          first.played + first.byes,
+          second.medianBuchholz,
+          second.played + second.byes,
+        ),
+        'elo' => '${first.eloRating ?? '—'} : ${second.eloRating ?? '—'}',
+        _ => '',
+      };
+      final criterion = switch (rule) {
+        'points' => 'Matchpunkte pro gezählter Partie',
+        'legDifference' => 'Leg-Differenz pro gespielter Partie',
+        'legsFor' => 'Gewonnene Legs pro gespielter Partie',
+        'buchholz' => 'Buchholz pro gezählter Partie',
+        'medianBuchholz' => 'Median-Buchholz pro gezählter Partie',
+        'elo' => 'Elo-Snapshot',
+        _ => rule,
+      };
+      return '$criterion entscheidet (${first.player.name} : '
+          '${second.player.name}): $value.';
+    }
+    return 'Die aktiven, gruppenübergreifend vergleichbaren Tie-Breaker '
+        'liefern keinen Unterschied.';
+  }
+
+  String explainDetailedAcrossGroups(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> tieBreakers,
+  ) {
+    final details = <String>[];
+    for (final rule in tieBreakers) {
+      final value = switch (rule) {
+        'points' => _rateLabel(
+          first.points,
+          first.played + first.byes,
+          second.points,
+          second.played + second.byes,
+        ),
+        'legDifference' => _rateLabel(
+          first.legDifference,
+          first.played,
+          second.legDifference,
+          second.played,
+        ),
+        'legsFor' => _rateLabel(
+          first.legsFor,
+          first.played,
+          second.legsFor,
+          second.played,
+        ),
+        'buchholz' => _rateLabel(
+          first.buchholz,
+          first.played + first.byes,
+          second.buchholz,
+          second.played + second.byes,
+        ),
+        'medianBuchholz' => _rateLabel(
+          first.medianBuchholz,
+          first.played + first.byes,
+          second.medianBuchholz,
+          second.played + second.byes,
+        ),
+        'elo' => '${first.eloRating ?? '—'} : ${second.eloRating ?? '—'}',
+        'headToHead' => 'nicht gruppenübergreifend anwendbar',
+        _ => 'nicht verfügbar',
+      };
+      details.add('- ${_criterionName(rule)}: $value');
+    }
+    return [
+      'Aktive Wertung (${first.player.name} : ${second.player.name}):',
+      if (details.isEmpty) '- Keine aktiven Tie-Breaker.',
+      ...details,
+      'Entscheidung: ${explainAcrossGroups(first, second, tieBreakers)}',
+    ].join('\n');
+  }
+
+  String _criterionName(String rule) => switch (rule) {
+    'points' => 'Matchpunkte',
+    'legDifference' => 'Leg-Differenz',
+    'legsFor' => 'Gewonnene Legs',
+    'elo' => 'Elo-Snapshot',
+    'buchholz' => 'Buchholz',
+    'medianBuchholz' => 'Median-Buchholz',
+    'headToHead' => 'Direkter Vergleich',
+    _ => rule,
+  };
+
   int compare(
     PlayerStanding first,
     PlayerStanding second,
@@ -12,14 +292,28 @@ class GroupTieBreakerEngine {
     List<PlayerStanding> standings = const [],
     int? beforeRound,
   }) {
-    for (final rule in tieBreakers) {
+    for (var index = 0; index < tieBreakers.length; index++) {
+      final rule = tieBreakers[index];
       final comparison = switch (rule) {
         'points' => second.points.compareTo(first.points),
         'legDifference' => second.legDifference.compareTo(first.legDifference),
         'legsFor' => second.legsFor.compareTo(first.legsFor),
         'elo' when first.eloRating != null && second.eloRating != null =>
           second.eloRating!.compareTo(first.eloRating!),
-        'headToHead' => _compareHeadToHead(first, second, matches),
+        'headToHead' => _compareHeadToHead(
+          first,
+          second,
+          matches,
+          _headToHeadCohort(
+            first,
+            second,
+            tieBreakers.take(index).toList(),
+            matches: matches,
+            group: group,
+            standings: standings,
+            beforeRound: beforeRound,
+          ),
+        ),
         'buchholz' when group != null =>
           buchholz(
             group,
@@ -48,6 +342,30 @@ class GroupTieBreakerEngine {
       if (comparison != 0) return comparison;
     }
     return _compareDecider(first, second, matches);
+  }
+
+  int _compareRate(
+    int firstValue,
+    int firstGames,
+    int secondValue,
+    int secondGames,
+  ) {
+    final firstDenominator = firstGames > 0 ? firstGames : 1;
+    final secondDenominator = secondGames > 0 ? secondGames : 1;
+    return (secondValue * firstDenominator).compareTo(
+      firstValue * secondDenominator,
+    );
+  }
+
+  String _rateLabel(
+    int firstValue,
+    int firstGames,
+    int secondValue,
+    int secondGames,
+  ) {
+    final firstDenominator = firstGames > 0 ? firstGames : 1;
+    final secondDenominator = secondGames > 0 ? secondGames : 1;
+    return '$firstValue/$firstDenominator : $secondValue/$secondDenominator';
   }
 
   int buchholz(
@@ -96,65 +414,145 @@ class GroupTieBreakerEngine {
     TournamentPlayer player,
     Map<TournamentPlayer, int> pointsByPlayer, {
     int? beforeRound,
-  }) => [
-    for (final match in group.matches)
-      if (match.countsForStatistics &&
-          (beforeRound == null || match.round < beforeRound) &&
-          match.hasPlayers &&
-          match.hasResult &&
-          !match.isAnnulled &&
-          !match.withdrawalIgnored &&
-          (match.homePlayer == player || match.awayPlayer == player))
-        pointsByPlayer[match.homePlayer == player
-                ? match.awayPlayer
-                : match.homePlayer] ??
-            0,
-  ];
+  }) {
+    final includedMatches = group.matches.where(
+      (match) => beforeRound == null || match.round < beforeRound,
+    );
+    final opponentScores = <int>[];
+    var byes = 0;
+    for (final match in includedMatches) {
+      if (match.isAnnulled || match.withdrawalIgnored) continue;
+      if (match.allowsBye && !match.hasPlayers && match.winner == player) {
+        byes++;
+        continue;
+      }
+      if (!match.countsForStatistics ||
+          !match.hasPlayers ||
+          !match.hasResult ||
+          (match.homePlayer != player && match.awayPlayer != player)) {
+        continue;
+      }
+      final opponent = match.homePlayer == player
+          ? match.awayPlayer
+          : match.homePlayer;
+      opponentScores.add(pointsByPlayer[opponent] ?? 0);
+    }
+
+    // A bye's virtual opponent has the recipient's score excluding points
+    // awarded for byes, so the bye itself does not inflate Buchholz.
+    final virtualOpponentScore = ((pointsByPlayer[player] ?? 0) - byes * 3)
+        .clamp(0, 1 << 31)
+        .toInt();
+    opponentScores.addAll(List.filled(byes, virtualOpponentScore));
+    return opponentScores;
+  }
 
   int _compareHeadToHead(
     PlayerStanding first,
     PlayerStanding second,
     List<GroupMatch> matches,
+    List<PlayerStanding> cohort,
   ) {
-    var firstPoints = 0;
-    var secondPoints = 0;
-    var firstLegs = 0;
-    var secondLegs = 0;
-
-    for (final match in matches.where(
-      (match) => match.countsForStatistics && !match.isDecider,
-    )) {
-      final home = match.homePlayer;
-      final away = match.awayPlayer;
-      if (home == null || away == null) continue;
-      final isDirectMatch =
-          (home.name == first.player.name && away.name == second.player.name) ||
-          (home.name == second.player.name && away.name == first.player.name);
-      if (!isDirectMatch || !match.hasResult) continue;
-
-      final firstIsHome = home.name == first.player.name;
-      final firstMatchLegs = firstIsHome ? match.homeLegs! : match.awayLegs!;
-      final secondMatchLegs = firstIsHome ? match.awayLegs! : match.homeLegs!;
-      firstLegs += firstMatchLegs;
-      secondLegs += secondMatchLegs;
-
-      if (match.winner?.name == first.player.name) {
-        firstPoints += 3;
-      } else if (match.winner?.name == second.player.name) {
-        secondPoints += 3;
-      } else {
-        firstPoints++;
-        secondPoints++;
-      }
-    }
-
-    final points = secondPoints.compareTo(firstPoints);
+    final firstScore = _headToHeadScore(first.player, cohort, matches);
+    final secondScore = _headToHeadScore(second.player, cohort, matches);
+    final points = secondScore.points.compareTo(firstScore.points);
     if (points != 0) return points;
-    final difference = (secondLegs - firstLegs).compareTo(
-      firstLegs - secondLegs,
+    final difference = secondScore.legDifference.compareTo(
+      firstScore.legDifference,
     );
     if (difference != 0) return difference;
-    return secondLegs.compareTo(firstLegs);
+    return secondScore.legsFor.compareTo(firstScore.legsFor);
+  }
+
+  String _headToHeadExplanation(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> precedingRules,
+    List<GroupMatch> matches,
+    TournamentGroup? group,
+    List<PlayerStanding> standings,
+  ) {
+    final cohort = _headToHeadCohort(
+      first,
+      second,
+      precedingRules,
+      matches: matches,
+      group: group,
+      standings: standings,
+      beforeRound: null,
+    );
+    final firstScore = _headToHeadScore(first.player, cohort, matches);
+    final secondScore = _headToHeadScore(second.player, cohort, matches);
+    return 'Mini-Tabelle: ${firstScore.points} : ${secondScore.points} '
+        'Punkte, ${firstScore.legDifference} : ${secondScore.legDifference} '
+        'Leg-Differenz, ${firstScore.legsFor} : ${secondScore.legsFor} '
+        'gewonnene Legs';
+  }
+
+  List<PlayerStanding> _headToHeadCohort(
+    PlayerStanding first,
+    PlayerStanding second,
+    List<String> precedingRules, {
+    required List<GroupMatch> matches,
+    required TournamentGroup? group,
+    required List<PlayerStanding> standings,
+    required int? beforeRound,
+  }) {
+    final candidates = standings.isEmpty ? [first, second] : standings;
+    return candidates.where((candidate) {
+      if (candidate == first || candidate == second) return true;
+      return precedingRules.every(
+        (rule) =>
+            compare(
+              first,
+              candidate,
+              [rule],
+              matches: matches,
+              group: group,
+              standings: candidates,
+              beforeRound: beforeRound,
+            ) ==
+            0,
+      );
+    }).toList();
+  }
+
+  ({int points, int legDifference, int legsFor}) _headToHeadScore(
+    TournamentPlayer player,
+    List<PlayerStanding> cohort,
+    List<GroupMatch> matches,
+  ) {
+    final cohortNames = cohort.map((standing) => standing.player.name).toSet();
+    var points = 0;
+    var legsFor = 0;
+    var legsAgainst = 0;
+    for (final match in matches) {
+      if (!match.countsForStatistics ||
+          match.isDecider ||
+          !match.hasResult ||
+          match.homePlayer == null ||
+          match.awayPlayer == null ||
+          !cohortNames.contains(match.homePlayer!.name) ||
+          !cohortNames.contains(match.awayPlayer!.name) ||
+          (match.homePlayer != player && match.awayPlayer != player)) {
+        continue;
+      }
+      final isHome = match.homePlayer == player;
+      final forLegs = isHome ? match.homeLegs! : match.awayLegs!;
+      final againstLegs = isHome ? match.awayLegs! : match.homeLegs!;
+      legsFor += forLegs;
+      legsAgainst += againstLegs;
+      points += match.winner == player
+          ? 3
+          : match.winner == null
+          ? 1
+          : 0;
+    }
+    return (
+      points: points,
+      legDifference: legsFor - legsAgainst,
+      legsFor: legsFor,
+    );
   }
 
   int _compareDecider(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../modes/swiss/swiss_engine.dart';
+import '../../../domain/engines/group_tie_breaker_engine.dart';
 import '../../../domain/tournament_models.dart';
 
 /// Kurzlabel `gespielte/angesetzte Begegnungen` für einen Gruppenkopf.
@@ -50,25 +51,12 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
   }
 
   int _compareCandidates(BestOfCandidate a, BestOfCandidate b) {
-    for (final tieBreaker in widget.stage.tieBreakers) {
-      final comparison = switch (tieBreaker) {
-        'points' => b.standing.points.compareTo(a.standing.points),
-        'legDifference' => b.standing.legDifference.compareTo(
-          a.standing.legDifference,
-        ),
-        'legsFor' => b.standing.legsFor.compareTo(a.standing.legsFor),
-        'buchholz' => b.buchholz.compareTo(a.buchholz),
-        'medianBuchholz' => b.medianBuchholz.compareTo(a.medianBuchholz),
-        'elo'
-            when a.standing.eloRating != null && b.standing.eloRating != null =>
-          b.standing.eloRating!.compareTo(a.standing.eloRating!),
-        _ => 0,
-      };
-
-      if (comparison != 0) {
-        return comparison;
-      }
-    }
+    final comparison = const GroupTieBreakerEngine().compareAcrossGroups(
+      a.standing,
+      b.standing,
+      widget.stage.tieBreakers,
+    );
+    if (comparison != 0) return comparison;
 
     final deciderComparison = _compareBestOfDeciders(a, b);
     if (deciderComparison != 0) {
@@ -123,6 +111,43 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
     return 0;
   }
 
+  String _candidateTooltip(
+    int index,
+    List<BestOfCandidate> candidates, {
+    required bool advances,
+    required bool allComplete,
+  }) {
+    final status = advances && allComplete
+        ? 'Kommt sicher weiter. '
+        : 'Vergleich um Zusatzplatz. ';
+    if (candidates.length < 2) {
+      return '${status}Einzelner Kandidat für den Zusatzplatz.';
+    }
+    final firstIndex = index == 0 ? 0 : index - 1;
+    final first = candidates[firstIndex];
+    final second = candidates[firstIndex + 1];
+    final engine = const GroupTieBreakerEngine();
+    final comparison = engine.compareAcrossGroups(
+      first.standing,
+      second.standing,
+      widget.stage.tieBreakers,
+    );
+    if (comparison == 0 && _compareBestOfDeciders(first, second) != 0) {
+      return '${status}Ein gespieltes Entscheidungsspiel entscheidet zwischen '
+          '${first.standing.player.name} und ${second.standing.player.name}.';
+    }
+    final explanation = engine.explainDetailedAcrossGroups(
+      first.standing,
+      second.standing,
+      widget.stage.tieBreakers,
+    );
+    if (comparison == 0) return '$status$explanation';
+    final leader = comparison < 0
+        ? first.standing.player.name
+        : second.standing.player.name;
+    return '$status$leader liegt im Vergleich vorn. $explanation';
+  }
+
   bool _allCandidateGroupsComplete(List<BestOfCandidate> candidates) {
     return candidates.every((candidate) {
       final group = widget.stage.groups[candidate.groupNumber - 1];
@@ -166,10 +191,10 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
             standing: standing,
             buchholz: group.playType == 'swiss'
                 ? SwissEngine.buchholz(group, standing.player, standings)
-                : 0,
+                : standing.buchholz,
             medianBuchholz: group.playType == 'swiss'
                 ? SwissEngine.medianBuchholz(group, standing.player, standings)
-                : 0,
+                : standing.medianBuchholz,
             tieResolutionSeed: group.tieResolutionSeed,
           ),
         );
@@ -239,6 +264,14 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 4),
+              Text(
+                'Gruppenübergreifende Werte werden pro gezählter Partie '
+                'verglichen; direkte Duelle gelten hier nicht als Tie-Breaker.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 10),
               Scrollbar(
                 controller: _horizontalController,
@@ -273,7 +306,7 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                         const DataColumn(
                           label: Tooltip(
                             message:
-                                'Buchholz (BH): Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
+                                'Buchholz (BH): Summe der Matchpunkte gewerteter Gegner. Ein Freilos erhält einen virtuellen Gegner mit den eigenen Matchpunkten abzüglich der Freilospunkte.',
                             child: Text('BH'),
                           ),
                         ),
@@ -289,7 +322,7 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                         const DataColumn(
                           label: Tooltip(
                             message:
-                                'Elo-Wertung aus der zum Turnier verknüpften Rangliste.',
+                                'Elo-Snapshot aus der verknüpften Rangliste zum Turnierbeginn.',
                             child: Text('Elo'),
                           ),
                         ),
@@ -299,6 +332,7 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                         _buildRow(
                           context: context,
                           index: index,
+                          candidates: candidates,
                           candidate: candidates[index],
                           advances: index < plan.extraCount,
                           allComplete: allComplete,
@@ -324,6 +358,7 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
   DataRow _buildRow({
     required BuildContext context,
     required int index,
+    required List<BestOfCandidate> candidates,
     required BestOfCandidate candidate,
     required bool advances,
     required bool allComplete,
@@ -358,9 +393,12 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
         DataCell(Text(candidate.groupName, style: cellStyle)),
         DataCell(
           Tooltip(
-            message: advances && allComplete
-                ? 'Kommt sicher weiter'
-                : 'Vergleich um Zusatzplatz',
+            message: _candidateTooltip(
+              index,
+              candidates,
+              advances: advances,
+              allComplete: allComplete,
+            ),
             child: Text(candidate.standing.player.name, style: cellStyle),
           ),
         ),

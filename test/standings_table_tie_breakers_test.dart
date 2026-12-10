@@ -92,4 +92,48 @@ void main() {
     expect(find.text('Sp'), findsOneWidget);
     expect(find.text('Pkt'), findsOneWidget);
   });
+
+  testWidgets('marks unresolved sporting ties instead of implying a rank', (
+    tester,
+  ) async {
+    final otherPlayer = TournamentPlayer(
+      name: 'Zweiter Spieler',
+      isGenerated: false,
+    );
+    final tiedGroup = TournamentGroup(
+      name: 'Swiss',
+      playType: 'swiss',
+      players: [player, otherPlayer],
+      matches: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 900,
+            child: StandingsTable(
+              standings: [standing, PlayerStanding(otherPlayer)..points = 3],
+              group: tiedGroup,
+              groupNumber: 1,
+              qualificationPlan: null,
+              tieBreakers: const ['points'],
+              showDraws: false,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('1='), findsNWidgets(2));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            (widget.message?.contains('Gleichstand:') ?? false),
+      ),
+      findsNWidgets(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

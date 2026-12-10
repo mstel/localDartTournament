@@ -140,4 +140,48 @@ void main() {
       expect(match.withdrawalSnapshot, isNull);
     },
   );
+
+  test('an open match is awarded to the available player', () {
+    final match = GroupMatch(homePlayer: anna, awayPlayer: ben, round: 1);
+    final tournament = tournamentWith(match)
+      ..withdrawals.add(
+        PlayerWithdrawal(
+          playerKey: 'anna',
+          mode: WithdrawalResultMode.loseOpen,
+          createdAt: DateTime.utc(2025, 4, 1),
+          stageIndex: 0,
+        ),
+      );
+
+    expect(const PlayerWithdrawalService().reconcile(tournament), isTrue);
+    expect(match.homeLegs, 0);
+    expect(match.awayLegs, 2);
+    expect(match.winner, ben);
+    expect(match.countsForStatistics, isTrue);
+  });
+
+  test('an open match between two withdrawn players is annulled', () {
+    final match = GroupMatch(homePlayer: anna, awayPlayer: ben, round: 1);
+    final tournament = tournamentWith(match)
+      ..withdrawals.addAll([
+        PlayerWithdrawal(
+          playerKey: 'anna',
+          mode: WithdrawalResultMode.loseOpen,
+          createdAt: DateTime.utc(2025, 4, 1),
+          stageIndex: 0,
+        ),
+        PlayerWithdrawal(
+          playerKey: 'ben',
+          mode: WithdrawalResultMode.loseOpen,
+          createdAt: DateTime.utc(2025, 4, 1, 0, 1),
+          stageIndex: 0,
+        ),
+      ]);
+
+    expect(const PlayerWithdrawalService().reconcile(tournament), isTrue);
+    expect(match.isAnnulled, isTrue);
+    expect(match.hasResult, isFalse);
+    expect(match.countsForStatistics, isFalse);
+    expect(match.winner, isNull);
+  });
 }

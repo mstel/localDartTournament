@@ -1505,3 +1505,19 @@ stehen in [`docs/releases/v1.0.4+4.md`](docs/releases/v1.0.4+4.md).
 - **Datenabgleich und Turnierübersicht**: Ranglisten werden kompakt
   gegenübergestellt. Abgeschlossene Turniere zeigen ihre gespeicherten
   Minuten-pro-Leg- und Board-Leerstand-Werte.
+# 5.1.4+181
+
+- **Sportliche Wertung**: Mehrpersonen-Gleichstände werden über eine direkte
+  Mini-Tabelle aus Matchpunkten, Leg-Differenz und gewonnenen Legs
+  aufgeklöst. Gruppenübergreifende Vergleiche normalisieren numerische
+  Tie-Breaker pro gewerteter Partie.
+- **Swiss-Freilose**: Buchholz und Median-Buchholz behandeln Freilose mit
+  einem virtuellen Gegner, dessen Wert die eigenen Turnierpunkte abzüglich
+  der Freilospunkte sind.
+- **Nachvollziehbare Entscheidungen**: Tabellen und Zweitmonitor zeigen
+  aktive Tie-Breaker-Werte und nennen das entscheidende Kriterium. Gleiche
+  sportliche Platzierungen bleiben als Gleichstand sichtbar.
+- **Teilnehmerrückzüge**: Vor einem rückwirkenden Rückzug werden betroffene
+  Folgephasen, bestehende Paarungen und zurückgesetzte Ergebnisse/gestartete
+  Partien angezeigt. Die Wiederherstellung bewahrt originalen Matchzustand
+  und Annulationsdaten.

@@ -69,7 +69,6 @@ void main() {
         'legsFor',
         'headToHead',
         'buchholz',
-        'elo',
         'medianBuchholz',
       ]);
       expect(

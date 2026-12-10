@@ -1,4 +1,5 @@
 import '../tournament_models.dart';
+import 'group_tie_breaker_engine.dart';
 import 'dart:math';
 
 /// Awards automatic advances by group performance without changing qualifiers.
@@ -66,28 +67,10 @@ class GroupByeSeeding {
   int compare(BestOfCandidate a, BestOfCandidate b, List<String> tieBreakers) {
     final place = a.place.compareTo(b.place);
     if (place != 0) return place;
-    final aGames = a.standing.played == 0 ? 1 : a.standing.played;
-    final bGames = b.standing.played == 0 ? 1 : b.standing.played;
-    for (final rule in tieBreakers) {
-      final aValue = switch (rule) {
-        'points' => a.standing.points,
-        'buchholz' => a.buchholz,
-        'medianBuchholz' => a.medianBuchholz,
-        'legDifference' => a.standing.legDifference,
-        'legsFor' => a.standing.legsFor,
-        _ => 0,
-      };
-      final bValue = switch (rule) {
-        'points' => b.standing.points,
-        'buchholz' => b.buchholz,
-        'medianBuchholz' => b.medianBuchholz,
-        'legDifference' => b.standing.legDifference,
-        'legsFor' => b.standing.legsFor,
-        _ => 0,
-      };
-      final comparison = (bValue * aGames).compareTo(aValue * bGames);
-      if (comparison != 0) return comparison;
-    }
-    return 0;
+    return const GroupTieBreakerEngine().compareAcrossGroups(
+      a.standing,
+      b.standing,
+      tieBreakers,
+    );
   }
 }

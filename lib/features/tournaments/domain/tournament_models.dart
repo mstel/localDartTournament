@@ -18,7 +18,6 @@ const List<String> defaultGroupTieBreakers = [
   'legsFor',
   'headToHead',
   'buchholz',
-  'elo',
   'medianBuchholz',
 ];
 
@@ -1142,6 +1141,11 @@ String? knockoutBracketFormatDescription(TournamentStage stage) {
   final participants = stage.knockoutParticipantCount;
   final size = stage.knockoutBracketSize;
   if (participants == null || participants < 2 || size == null) return null;
+  if (stage.type == 'qualification_playoff') {
+    final winners = stage.knockoutAdvancingCount ?? 0;
+    return 'Qualifikations-Playoffs: ${participants - winners} Spiele um '
+        '$winners Plätze, ${stage.knockoutByeCount} Freilose.';
+  }
   final options = TournamentStage.knockoutBracketSizeOptions(participants);
   if (options.length < 2) return null;
   if (size < participants) {
@@ -2297,6 +2301,7 @@ class PlayerStanding {
   int? eloRating;
   int buchholz = 0;
   int medianBuchholz = 0;
+  int byes = 0;
 
   int get legDifference => legsFor - legsAgainst;
 }
