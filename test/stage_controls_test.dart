@@ -46,6 +46,37 @@ void main() {
       expect(find.text('Leitung'), findsOneWidget);
     },
   );
+
+  testWidgets('stage action menu exposes phase controls', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentStageActionsMenu(
+            onUndoLastMatch: () {},
+            canUndoLastMatch: true,
+            onResetStage: () {},
+            canResetStage: true,
+            onFinishStageEarly: () {},
+            canFinishStageEarly: true,
+            onCompleteStage: () {},
+            canCompleteStage: true,
+            onPreviewNextStage: () {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Letzte Partie rückgängig'), findsOneWidget);
+    expect(find.text('Phase zurücksetzen'), findsOneWidget);
+    expect(find.text('Phase vorzeitig beenden'), findsOneWidget);
+    expect(find.text('Phase abschließen'), findsOneWidget);
+    expect(find.text('Vorschau nächste Phase'), findsOneWidget);
+  });
 }
 
 void _ignoreMode(StageViewMode _) {}

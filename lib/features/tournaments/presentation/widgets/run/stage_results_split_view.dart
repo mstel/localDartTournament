@@ -39,6 +39,7 @@ class StageResultsSplitView extends StatefulWidget {
     this.onSwapSlot,
     this.onOpenMatch,
     this.onStartSimulationMatch,
+    this.phaseActions,
     this.focusMatch,
     this.runningMatches = const {},
     this.initialFilter,
@@ -64,6 +65,7 @@ class StageResultsSplitView extends StatefulWidget {
   final void Function(int fromSlotIndex, int toSlotIndex)? onSwapSlot;
   final ValueChanged<GroupMatch>? onOpenMatch;
   final FutureOr<void> Function(GroupMatch match)? onStartSimulationMatch;
+  final Widget? phaseActions;
   final GroupMatch? focusMatch;
   final Set<GroupMatch> runningMatches;
   final MatchCategoryFilter? initialFilter;
@@ -331,6 +333,11 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.phaseActions != null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: widget.phaseActions!,
+          ),
         // Category Filter Segmented Button: "Offene Begegnungen" (default), "Bereits gespielt", "Alle Begegnungen"
         LayoutBuilder(
           builder: (context, constraints) {
@@ -1022,6 +1029,11 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
         final matchesSection = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.phaseActions != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: widget.phaseActions!,
+              ),
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<MatchCategoryFilter>(

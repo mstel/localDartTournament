@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
@@ -41,6 +43,25 @@ class _CapturingPrintingPlatform extends PrintingPlatform {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+String _decompressPdfStreams(Uint8List bytes) {
+  final pdf = latin1.decode(bytes);
+  final streamHeaders = RegExp(
+    r'/Filter/FlateDecode/Length (\d+)>>stream\r?\n',
+  ).allMatches(pdf);
+  final decoded = StringBuffer();
+  for (final header in streamHeaders) {
+    final length = int.parse(header.group(1)!);
+    final start = header.end;
+    decoded.write(
+      latin1.decode(
+        ZLibDecoder().convert(bytes.sublist(start, start + length)),
+        allowInvalid: true,
+      ),
+    );
+  }
+  return decoded.toString();
 }
 
 void main() {
@@ -160,6 +181,57 @@ void main() {
     expect(platform.format, PdfPageFormat.a4.landscape);
     expect(platform.bytes, isNotEmpty);
     expect(platform.bytes!.length, lessThan(500000));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('KO PDF marks all byes in a 20-player top-32 bracket', (
+    tester,
+  ) async {
+    final previousPlatform = PrintingPlatform.instance;
+    final platform = _CapturingPrintingPlatform();
+    PrintingPlatform.instance = platform;
+    addTearDown(() => PrintingPlatform.instance = previousPlatform);
+
+    final players = [
+      for (var index = 1; index <= 20; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final rounds = <List<GroupMatch>>[
+      [
+        for (var index = 0; index < 12; index++)
+          GroupMatch(homePlayer: players[index], round: 1, allowsBye: true),
+        for (var index = 0; index < 4; index++)
+          GroupMatch(
+            homePlayer: players[12 + index * 2],
+            awayPlayer: players[13 + index * 2],
+            round: 1,
+            allowsBye: true,
+          ),
+      ],
+      for (var round = 2, count = 8; count > 0; round++, count ~/= 2)
+        [for (var index = 0; index < count; index++) GroupMatch(round: round)],
+    ];
+    final tournament = _tournament(
+      KnockoutTournamentRunStage(name: 'Top-20-Finale', rounds: rounds),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSchedulePdfButton(tournament: tournament),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Spielplan als .PDF generieren/drucken'));
+    await tester.pumpAndSettle();
+
+    expect(platform.bytes, isNotEmpty);
+    final pdfText = _decompressPdfStreams(platform.bytes!);
+    expect(pdfText, contains('[(Top)]TJ'));
+    expect(pdfText, contains('[(32)]TJ'));
+    expect(pdfText, contains('[(12)]TJ'));
+    expect(pdfText, contains('[(Freilose)]TJ'));
+    expect(pdfText, contains('[(FREILOS:)]TJ'));
     expect(tester.takeException(), isNull);
   });
 }

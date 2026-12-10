@@ -197,6 +197,138 @@ class StageViewModeSwitch extends StatelessWidget {
   );
 }
 
+enum _TournamentStageAction {
+  undoLastMatch,
+  resetStage,
+  finishStageEarly,
+  completeStage,
+  previewNextStage,
+  reopenPreviousStage,
+}
+
+class TournamentStageActionsMenu extends StatelessWidget {
+  const TournamentStageActionsMenu({
+    super.key,
+    this.onUndoLastMatch,
+    this.canUndoLastMatch = false,
+    this.onResetStage,
+    this.canResetStage = false,
+    this.onFinishStageEarly,
+    this.canFinishStageEarly = false,
+    this.onCompleteStage,
+    this.canCompleteStage = false,
+    this.onPreviewNextStage,
+    this.onReopenPreviousStage,
+    this.canReopenPreviousStage = false,
+  });
+
+  final VoidCallback? onUndoLastMatch;
+  final bool canUndoLastMatch;
+  final VoidCallback? onResetStage;
+  final bool canResetStage;
+  final VoidCallback? onFinishStageEarly;
+  final bool canFinishStageEarly;
+  final VoidCallback? onCompleteStage;
+  final bool canCompleteStage;
+  final VoidCallback? onPreviewNextStage;
+  final VoidCallback? onReopenPreviousStage;
+  final bool canReopenPreviousStage;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<_TournamentStageAction>(
+    key: const ValueKey('tournament-stage-actions-menu'),
+    tooltip: 'Phasenaktionen',
+    onSelected: (action) {
+      switch (action) {
+        case _TournamentStageAction.undoLastMatch:
+          onUndoLastMatch?.call();
+        case _TournamentStageAction.resetStage:
+          onResetStage?.call();
+        case _TournamentStageAction.finishStageEarly:
+          onFinishStageEarly?.call();
+        case _TournamentStageAction.completeStage:
+          onCompleteStage?.call();
+        case _TournamentStageAction.previewNextStage:
+          onPreviewNextStage?.call();
+        case _TournamentStageAction.reopenPreviousStage:
+          onReopenPreviousStage?.call();
+      }
+    },
+    itemBuilder: (context) => [
+      _item(
+        _TournamentStageAction.undoLastMatch,
+        'Letzte Partie rückgängig',
+        Icons.undo,
+        onUndoLastMatch != null && canUndoLastMatch,
+      ),
+      _item(
+        _TournamentStageAction.resetStage,
+        'Phase zurücksetzen',
+        Icons.refresh,
+        onResetStage != null && canResetStage,
+      ),
+      _item(
+        _TournamentStageAction.finishStageEarly,
+        'Phase vorzeitig beenden',
+        Icons.block_outlined,
+        onFinishStageEarly != null && canFinishStageEarly,
+      ),
+      _item(
+        _TournamentStageAction.completeStage,
+        'Phase abschließen',
+        Icons.arrow_forward,
+        onCompleteStage != null && canCompleteStage,
+      ),
+      _item(
+        _TournamentStageAction.previewNextStage,
+        'Vorschau nächste Phase',
+        Icons.account_tree_outlined,
+        onPreviewNextStage != null,
+      ),
+      if (onReopenPreviousStage != null)
+        _item(
+          _TournamentStageAction.reopenPreviousStage,
+          'Vorherige Phase wieder öffnen',
+          Icons.history,
+          canReopenPreviousStage,
+        ),
+    ],
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.more_horiz),
+          SizedBox(width: 8),
+          Text('Phasenaktionen'),
+        ],
+      ),
+    ),
+  );
+
+  PopupMenuItem<_TournamentStageAction> _item(
+    _TournamentStageAction action,
+    String label,
+    IconData icon,
+    bool enabled,
+  ) => PopupMenuItem(
+    value: action,
+    enabled: enabled,
+    child: Row(
+      children: [
+        Icon(icon, size: 18),
+        const SizedBox(width: 12),
+        Flexible(child: Text(label, softWrap: true)),
+      ],
+    ),
+  );
+}
+
 class StageFooter extends StatelessWidget {
   const StageFooter({
     super.key,

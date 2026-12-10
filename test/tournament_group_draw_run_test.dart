@@ -7,6 +7,7 @@ import 'package:dart_tournament_manager/features/tournaments/domain/engines/grou
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_trash.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/creation/stage_setup_widgets.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
     show TournamentRunPage;
@@ -14,6 +15,95 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'director captures a best performance for the sole running match without duplicating it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final players = [
+        TournamentPlayer.generated(1),
+        TournamentPlayer.generated(2),
+      ];
+      final match = GroupMatch(
+        homePlayer: players[0],
+        awayPlayer: players[1],
+        round: 1,
+        boardNumber: 1,
+        startedAt: DateTime(2026, 1, 1),
+      );
+      final tournament = CreatedTournament(
+        name: 'Bestleistungs-Erfassung',
+        players: players,
+        boardCount: 1,
+        directorModeEnabled: true,
+        stages: const [
+          TournamentStage(
+            name: 'Gruppenphase',
+            type: 'groups',
+            groupSizes: [2],
+          ),
+        ],
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Gruppenphase',
+            groupPlayType: 'round_robin',
+            groups: [
+              TournamentGroup(
+                name: 'Gruppe A',
+                playType: 'round_robin',
+                players: players,
+                matches: [match],
+              ),
+            ],
+            qualificationPlan: null,
+            tieBreakers: defaultGroupTieBreakers,
+          ),
+        ],
+      );
+      final storage = _MemoryTournamentStorage();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentRunPage(
+            tournament: tournament,
+            runController: _RecordingRunController(storage),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final captureButton = find.byKey(
+        const ValueKey('capture-best-performance'),
+      );
+      await tester.ensureVisible(captureButton);
+      await tester.tap(captureButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Begegnung für Bestleistung wählen'), findsNothing);
+      expect(find.text('Bestleistungen erfassen'), findsOneWidget);
+      await tester.tap(find.text('Bestleistung hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(match.bestPerformances, hasLength(1));
+      expect(match.bestPerformances.single.type, BestPerformanceType.score180);
+      expect(storage.savedTournament, isNotNull);
+
+      await tester.tap(captureButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Begegnung für Bestleistung wählen'), findsNothing);
+      expect(find.text('Bestleistungen erfassen'), findsOneWidget);
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(match.bestPerformances, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'a just-created tournament can apply settings without reopening',
     (tester) async {
@@ -292,15 +382,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final phaseActionsMenu = find.byKey(
+        const ValueKey('tournament-stage-actions-menu'),
+      );
+      await tester.ensureVisible(phaseActionsMenu);
+      await tester.tap(phaseActionsMenu);
+      await tester.pumpAndSettle();
       expect(find.text('Vorherige Phase wieder öffnen'), findsOneWidget);
 
       final reopenTimer = Stopwatch()..start();
       final reopen = find.text('Vorherige Phase wieder öffnen');
-      await tester.drag(
-        find.byType(CustomScrollView).last,
-        const Offset(0, -300),
-      );
-      await tester.pumpAndSettle();
       await tester.tap(reopen);
       await tester.pumpAndSettle();
       reopenTimer.stop();
@@ -311,7 +402,9 @@ void main() {
         reason: 'Opening a previous stage should complete promptly.',
       );
 
-      await tester.ensureVisible(find.text('Phase zurücksetzen'));
+      await tester.ensureVisible(phaseActionsMenu);
+      await tester.tap(phaseActionsMenu);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Phase zurücksetzen'));
       await tester.pumpAndSettle();
       final resetTimer = Stopwatch()..start();

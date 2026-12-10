@@ -163,6 +163,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     });
   }
 
+  void _showNextStagePreview() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog.fullscreen(
+        child: TournamentSecondScreenView(
+          tournament: widget.tournament,
+          isStandaloneWindow: true,
+          showNextStagePreviewInitially: true,
+          onClose: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
+  }
+
   Future<void> _renamePlayer(TournamentPlayer player) async {
     if (player.profileId != null) return;
     final controller = TextEditingController(text: player.name);
@@ -5033,6 +5047,160 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
   }
 
+  Future<void> _saveBestPerformancesOnly(
+    GroupMatch match,
+    List<BestPerformance> performances,
+  ) async {
+    final previousPerformanceKeys = {
+      for (final performance in match.bestPerformances)
+        _bestPerformanceActivityKey(performance.toJson()),
+    };
+    match.bestPerformances = [...performances];
+    for (final performance in performances) {
+      if (previousPerformanceKeys.contains(
+        _bestPerformanceActivityKey(performance.toJson()),
+      )) {
+        continue;
+      }
+      widget.tournament.addActivity(
+        'best_performance_added',
+        '${performance.label} für ${performance.playerName} wurde nachgetragen',
+      );
+    }
+    await _saveTournamentProgress(achievementMatch: match);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _captureBestPerformance({
+    required bool preferRunningMatches,
+  }) async {
+    final matches = TournamentTiming.matches(widget.tournament)
+        .where((match) => match.homePlayer != null && match.awayPlayer != null)
+        .toList();
+    if (matches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Keine passenden Begegnungen vorhanden.')),
+      );
+      return;
+    }
+
+    final runningMatches = matches
+        .where((match) => !match.hasResult && match.startedAt != null)
+        .toList();
+    final choices = preferRunningMatches && runningMatches.isNotEmpty
+        ? runningMatches
+        : matches;
+    final match = preferRunningMatches && runningMatches.length == 1
+        ? runningMatches.single
+        : await _chooseMatchForBestPerformance(choices);
+    if (match == null || !mounted) return;
+
+    await _editMatchBestPerformances(match);
+  }
+
+  Future<GroupMatch?> _chooseMatchForBestPerformance(
+    List<GroupMatch> matches,
+  ) => showDialog<GroupMatch>(
+    context: context,
+    builder: (context) {
+      final media = MediaQuery.sizeOf(context);
+      return AlertDialog(
+        title: const Text('Begegnung für Bestleistung wählen'),
+        content: SizedBox(
+          width: (media.width * 0.88).clamp(280.0, 560.0),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: media.height * 0.65),
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: matches.length,
+              separatorBuilder: (context, index) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final match = matches[index];
+                final stageIndex = _stageIndexForMatch(match);
+                final stageName =
+                    stageIndex >= 0 &&
+                        stageIndex < widget.tournament.runStages.length
+                    ? widget.tournament.runStages[stageIndex].name
+                    : 'Turnierphase';
+                final status = match.hasResult
+                    ? 'Bereits gespielt · ${match.scoreLabel}'
+                    : match.startedAt != null
+                    ? 'Läuft${match.boardNumber == null ? '' : ' · ${widget.tournament.boardDisplayName(match.boardNumber!)}'}'
+                    : 'Offen';
+                return ListTile(
+                  title: Text(
+                    '${match.homePlayer!.name} – ${match.awayPlayer!.name}',
+                  ),
+                  subtitle: Text('$stageName · $status'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).pop(match),
+                );
+              },
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Abbrechen'),
+          ),
+        ],
+      );
+    },
+  );
+
+  Future<void> _editMatchBestPerformances(GroupMatch match) async {
+    var performances = [...match.bestPerformances];
+    final editorKey = GlobalKey<BestPerformanceEditorState>();
+    final result = await showDialog<List<BestPerformance>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Bestleistungen erfassen'),
+          content: SizedBox(
+            width: (MediaQuery.sizeOf(context).width * 0.88).clamp(
+              280.0,
+              560.0,
+            ),
+            child: SingleChildScrollView(
+              child: BestPerformanceEditor(
+                key: editorKey,
+                match: match,
+                initial: performances,
+                onChanged: (value) {
+                  performances = value;
+                  setDialogState(() {});
+                },
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (editorKey.currentState?.commitPending() ?? true) {
+                  Navigator.of(context).pop(performances);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Bitte prüfe den Wert der Bestleistung.'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Speichern'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _saveBestPerformancesOnly(match, result);
+  }
+
   Future<void> _editResult(
     GroupMatch match, {
     VoidCallback? onLocalUpdate,
@@ -8650,6 +8818,58 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         ? _activeStageIndex == widget.tournament.runStages.length - 1
         : displayedStageIndex == displayedTournament.runStages.length - 1;
     final canEditResults = isViewingActiveStage && _simulation == null;
+    final canManageActiveStage = isViewingActiveStage && _simulation == null;
+    final showPhaseActions =
+        _simulation == null &&
+        (_stageViewMode == StageViewMode.director ||
+            _stageViewMode == StageViewMode.results);
+    final Widget? phaseActions = showPhaseActions
+        ? Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
+            children: [
+              TournamentStageActionsMenu(
+                onUndoLastMatch: canManageActiveStage ? _undoLastMatch : null,
+                canUndoLastMatch: canManageActiveStage && _canUndoLastMatch,
+                onResetStage: canManageActiveStage
+                    ? _resetCurrentStageWithConfirmation
+                    : null,
+                canResetStage: canManageActiveStage && _canResetCurrentStage,
+                onFinishStageEarly: canManageActiveStage
+                    ? _finishCurrentStageEarly
+                    : null,
+                canFinishStageEarly: canManageActiveStage && !canCompleteStage,
+                onCompleteStage: canManageActiveStage
+                    ? _completeCurrentStage
+                    : null,
+                canCompleteStage: canCompleteStage,
+                onPreviewNextStage:
+                    canManageActiveStage &&
+                        _activeStageIndex + 1 <
+                            widget.tournament.runStages.length
+                    ? _showNextStagePreview
+                    : null,
+                onReopenPreviousStage: _canReopenPreviousStage
+                    ? _reopenPreviousStage
+                    : null,
+                canReopenPreviousStage:
+                    canManageActiveStage && _canReopenPreviousStage,
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('capture-best-performance'),
+                onPressed: () => unawaited(
+                  _captureBestPerformance(
+                    preferRunningMatches:
+                        _stageViewMode == StageViewMode.director,
+                  ),
+                ),
+                icon: const Icon(Icons.military_tech_outlined),
+                label: const Text('Bestleistung erfassen'),
+              ),
+            ],
+          )
+        : null;
 
     return PopScope(
       canPop: _allowPop,
@@ -8782,6 +9002,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                           onResetMatch: _simulation == null
                               ? _resetRunningMatch
                               : null,
+                          phaseActions: phaseActions,
                           onPromoteScheduleMatch: _simulation == null
                               ? (match) =>
                                     _moveFixedScheduleMatch(match, first: true)
@@ -10504,6 +10725,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               onStartSimulationMatch: _simulation == null
                                   ? null
                                   : _startSimulationMatch,
+                              phaseActions: phaseActions,
                               onPreviewBracket:
                                   activeStage is KnockoutTournamentRunStage
                                   ? null
@@ -10521,9 +10743,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     ),
                               standingsFor: _standingsFor,
                               onEditResult: _editResult,
-                              onUndoLastMatch: _simulation == null
-                                  ? _undoLastMatch
-                                  : null,
                               onEditBracketResult: (match, onUpdated) =>
                                   _editResult(match, onLocalUpdate: onUpdated),
                               canEditResults: canEditResults,

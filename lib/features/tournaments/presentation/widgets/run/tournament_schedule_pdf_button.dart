@@ -118,11 +118,12 @@ class TournamentSchedulePdfButton extends StatelessWidget {
     required AppPresentationPreferences preferences,
   }) {
     final document = pw.Document();
+    final pageFormat = preferences.pdfLandscape
+        ? PdfPageFormat.a4.landscape
+        : PdfPageFormat.a4;
     document.addPage(
       pw.MultiPage(
-        pageFormat: preferences.pdfLandscape
-            ? PdfPageFormat.a4.landscape
-            : PdfPageFormat.a4,
+        pageFormat: pageFormat,
         margin: const pw.EdgeInsets.all(28),
         footer: (context) => pw.Align(
           alignment: pw.Alignment.centerRight,
@@ -148,6 +149,7 @@ class TournamentSchedulePdfButton extends StatelessWidget {
             ..._tournamentContent(
               stageIndex: stageIndex,
               preferences: preferences,
+              bracketWidth: pageFormat.width - 56,
             ),
         ],
       ),
@@ -229,6 +231,7 @@ class TournamentSchedulePdfButton extends StatelessWidget {
   List<pw.Widget> _tournamentContent({
     int? stageIndex,
     required AppPresentationPreferences preferences,
+    required double bracketWidth,
   }) {
     final content = <pw.Widget>[];
     final stages = stageIndex == null
@@ -306,9 +309,9 @@ class TournamentSchedulePdfButton extends StatelessWidget {
         }
       } else if (stage is KnockoutTournamentRunStage) {
         if (stage.eliminationLossLimit >= 3) {
-          content.addAll(_tripleKoContent(stage));
+          content.addAll(_tripleKoContent(stage, bracketWidth));
         } else {
-          content.add(_bracketDiagram(stage.rounds));
+          content.add(_bracketDiagram(stage.rounds, bracketWidth));
         }
         if (stage.placementMatches.isNotEmpty) {
           content
@@ -416,7 +419,10 @@ class TournamentSchedulePdfButton extends StatelessWidget {
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
 
-  List<pw.Widget> _tripleKoContent(KnockoutTournamentRunStage stage) {
+  List<pw.Widget> _tripleKoContent(
+    KnockoutTournamentRunStage stage,
+    double bracketWidth,
+  ) {
     final matches = stage.rounds.expand((round) => round).toList();
     final winners = <int, List<GroupMatch>>{};
     final losers = <int, List<GroupMatch>>{};
@@ -442,28 +448,38 @@ class TournamentSchedulePdfButton extends StatelessWidget {
       (target[round] ??= []).add(match);
     }
     return [
-      _tripleTree('Winners Bracket · 0 Niederlagen', winners),
-      _tripleTree('Losers Bracket · 1 Niederlage', losers),
-      _tripleTree('Elimination Bracket · 2 Niederlagen', elimination),
-      _tripleTree('Finale', {1: finals}),
+      _tripleTree('Winners Bracket · 0 Niederlagen', winners, bracketWidth),
+      _tripleTree('Losers Bracket · 1 Niederlage', losers, bracketWidth),
+      _tripleTree(
+        'Elimination Bracket · 2 Niederlagen',
+        elimination,
+        bracketWidth,
+      ),
+      _tripleTree('Finale', {1: finals}, bracketWidth),
     ];
   }
 
-  pw.Widget _tripleTree(String title, Map<int, List<GroupMatch>> rounds) =>
-      pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          _bracketDiagram([
-            for (final round in rounds.keys.toList()..sort())
-              rounds[round]!
-                ..sort((left, right) => left.round.compareTo(right.round)),
-          ]),
-          pw.SizedBox(height: 8),
-        ],
-      );
+  pw.Widget _tripleTree(
+    String title,
+    Map<int, List<GroupMatch>> rounds,
+    double bracketWidth,
+  ) => pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: [
+      pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+      _bracketDiagram([
+        for (final round in rounds.keys.toList()..sort())
+          rounds[round]!
+            ..sort((left, right) => left.round.compareTo(right.round)),
+      ], bracketWidth),
+      pw.SizedBox(height: 8),
+    ],
+  );
 
-  pw.Widget _bracketDiagram(List<List<GroupMatch>> rounds) {
+  pw.Widget _bracketDiagram(
+    List<List<GroupMatch>> rounds,
+    double drawingWidth,
+  ) {
     if (rounds.isEmpty || rounds.first.isEmpty) {
       return pw.Container(
         height: 120,
@@ -474,8 +490,7 @@ class TournamentSchedulePdfButton extends StatelessWidget {
         child: pw.Text('Turnierbaum-Vorschau'),
       );
     }
-    const drawingWidth = 740.0;
-    const drawingHeight = 320.0;
+    const drawingHeight = 360.0;
     const roundGap = 20.0;
     final columnWidth =
         (drawingWidth - roundGap * (rounds.length - 1)) / rounds.length;
@@ -490,11 +505,27 @@ class TournamentSchedulePdfButton extends StatelessWidget {
       return drawingHeight - (matchIndex + 0.5) * drawingHeight / matchCount;
     }
 
+    double topForMatch(int roundIndex, int matchIndex) {
+      final matchCount = rounds[roundIndex].length;
+      return (matchIndex + 0.5) * drawingHeight / matchCount - nodeHeight / 2;
+    }
+
+    final openingByes = rounds.first
+        .where(
+          (match) =>
+              match.allowsBye &&
+              (match.homePlayer != null) != (match.awayPlayer != null),
+        )
+        .length;
+    final openingGames = rounds.first
+        .where((match) => match.homePlayer != null && match.awayPlayer != null)
+        .length;
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         pw.Text(
-          'Unausgefüllter Turnierbaum',
+          'Top ${rounds.first.length * 2} - $openingByes Freilose - '
+          '$openingGames Spiele in Runde 1',
           style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
         ),
         pw.SizedBox(height: 6),
@@ -514,61 +545,152 @@ class TournamentSchedulePdfButton extends StatelessWidget {
           ],
         ),
         pw.SizedBox(height: 4),
-        pw.CustomPaint(
-          size: const PdfPoint(drawingWidth, drawingHeight),
-          painter: (canvas, _) {
-            canvas
-              ..setStrokeColor(PdfColors.grey700)
-              ..setLineWidth(0.8);
-            for (
-              var roundIndex = 0;
-              roundIndex < rounds.length - 1;
-              roundIndex++
-            ) {
-              final currentRound = rounds[roundIndex];
-              final nextRound = rounds[roundIndex + 1];
-              for (
-                var parentIndex = 0;
-                parentIndex < nextRound.length;
-                parentIndex++
-              ) {
-                final firstChild = parentIndex * 2;
-                if (firstChild + 1 >= currentRound.length) continue;
-                final firstY = yForMatch(roundIndex, firstChild);
-                final secondY = yForMatch(roundIndex, firstChild + 1);
-                final parentY = yForMatch(roundIndex + 1, parentIndex);
-                final startX = xForRound(roundIndex) + nodeWidth;
-                final endX = xForRound(roundIndex + 1);
-                final middleX = (startX + endX) / 2;
-                canvas
-                  ..drawLine(startX, firstY, middleX, firstY)
-                  ..drawLine(startX, secondY, middleX, secondY)
-                  ..drawLine(middleX, firstY, middleX, secondY)
-                  ..drawLine(middleX, parentY, endX, parentY)
-                  ..strokePath();
-              }
-            }
-            for (var roundIndex = 0; roundIndex < rounds.length; roundIndex++) {
-              for (
-                var matchIndex = 0;
-                matchIndex < rounds[roundIndex].length;
-                matchIndex++
-              ) {
-                final y = yForMatch(roundIndex, matchIndex) - nodeHeight / 2;
-                canvas
-                  ..drawRect(xForRound(roundIndex), y, nodeWidth, nodeHeight)
-                  ..drawLine(
-                    xForRound(roundIndex),
-                    y,
-                    xForRound(roundIndex) + nodeWidth,
-                    y,
-                  )
-                  ..strokePath();
-              }
-            }
-          },
+        pw.SizedBox(
+          width: drawingWidth,
+          height: drawingHeight,
+          child: pw.Stack(
+            children: [
+              pw.CustomPaint(
+                size: PdfPoint(drawingWidth, drawingHeight),
+                painter: (canvas, _) {
+                  canvas
+                    ..setStrokeColor(PdfColors.grey700)
+                    ..setLineWidth(0.8);
+                  for (
+                    var roundIndex = 0;
+                    roundIndex < rounds.length - 1;
+                    roundIndex++
+                  ) {
+                    final currentRound = rounds[roundIndex];
+                    final nextRound = rounds[roundIndex + 1];
+                    for (
+                      var parentIndex = 0;
+                      parentIndex < nextRound.length;
+                      parentIndex++
+                    ) {
+                      final firstChild = parentIndex * 2;
+                      if (firstChild + 1 >= currentRound.length) continue;
+                      final firstY = yForMatch(roundIndex, firstChild);
+                      final secondY = yForMatch(roundIndex, firstChild + 1);
+                      final parentY = yForMatch(roundIndex + 1, parentIndex);
+                      final startX = xForRound(roundIndex) + nodeWidth;
+                      final endX = xForRound(roundIndex + 1);
+                      final middleX = (startX + endX) / 2;
+                      canvas
+                        ..drawLine(startX, firstY, middleX, firstY)
+                        ..drawLine(startX, secondY, middleX, secondY)
+                        ..drawLine(middleX, firstY, middleX, secondY)
+                        ..drawLine(middleX, parentY, endX, parentY)
+                        ..strokePath();
+                    }
+                  }
+                  for (
+                    var roundIndex = 0;
+                    roundIndex < rounds.length;
+                    roundIndex++
+                  ) {
+                    for (
+                      var matchIndex = 0;
+                      matchIndex < rounds[roundIndex].length;
+                      matchIndex++
+                    ) {
+                      final y =
+                          yForMatch(roundIndex, matchIndex) - nodeHeight / 2;
+                      canvas
+                        ..drawRect(
+                          xForRound(roundIndex),
+                          y,
+                          nodeWidth,
+                          nodeHeight,
+                        )
+                        ..drawLine(
+                          xForRound(roundIndex),
+                          y,
+                          xForRound(roundIndex) + nodeWidth,
+                          y,
+                        )
+                        ..strokePath();
+                    }
+                  }
+                },
+              ),
+              for (var roundIndex = 0; roundIndex < rounds.length; roundIndex++)
+                for (
+                  var matchIndex = 0;
+                  matchIndex < rounds[roundIndex].length;
+                  matchIndex++
+                )
+                  _bracketNode(
+                    rounds[roundIndex][matchIndex],
+                    left: xForRound(roundIndex),
+                    top: topForMatch(roundIndex, matchIndex),
+                    width: nodeWidth,
+                    height: nodeHeight,
+                    matchNumber:
+                        rounds
+                            .take(roundIndex)
+                            .fold<int>(
+                              0,
+                              (total, round) => total + round.length,
+                            ) +
+                        matchIndex +
+                        1,
+                    isFirstRound: roundIndex == 0,
+                  ),
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  pw.Widget _bracketNode(
+    GroupMatch match, {
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+    required int matchNumber,
+    required bool isFirstRound,
+  }) {
+    final isBye =
+        isFirstRound &&
+        match.allowsBye &&
+        (match.homePlayer != null) != (match.awayPlayer != null);
+    final firstPlayer = match.homePlayer?.name;
+    final secondPlayer = match.awayPlayer?.name;
+    final label = isBye
+        ? 'FREILOS: ${firstPlayer ?? secondPlayer}'
+        : firstPlayer != null && secondPlayer != null
+        ? '$firstPlayer vs. $secondPlayer'
+        : 'Spiel $matchNumber';
+
+    return pw.Positioned(
+      left: left,
+      top: top,
+      child: pw.SizedBox(
+        width: width,
+        height: height,
+        child: pw.Container(
+          alignment: pw.Alignment.center,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 2),
+          decoration: pw.BoxDecoration(
+            color: isBye ? PdfColors.grey300 : PdfColors.white,
+            border: pw.Border.all(color: PdfColors.grey700, width: 0.5),
+          ),
+          child: pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            child: pw.Text(
+              label,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                fontSize: 7,
+                fontWeight: isBye ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

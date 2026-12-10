@@ -67,6 +67,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.onRecomputeSchedule,
     this.onEditFixedSchedulePerBoard,
     this.onEditFixedScheduleOverall,
+    this.phaseActions,
     this.isSimulationMode = false,
     this.canStartSimulationMatch,
   });
@@ -110,6 +111,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
   final VoidCallback? onRecomputeSchedule;
   final VoidCallback? onEditFixedSchedulePerBoard;
   final VoidCallback? onEditFixedScheduleOverall;
+  final Widget? phaseActions;
   final bool isSimulationMode;
   final bool Function(GroupMatch match, int board)? canStartSimulationMatch;
   @override
@@ -1592,36 +1594,46 @@ class _TournamentDirectorDashboardState
         .length;
 
     final hasStageActions =
+        widget.phaseActions != null ||
         (widget.directorModeEnabled &&
             (widget.onCreateKratzerEncounters != null ||
                 widget.onAutomaticallyCreateKratzerEncounters != null)) ||
-        widget.onCompleteStage != null ||
-        widget.onFinishEarly != null ||
-        (widget.onReopenPreviousStage != null &&
-            widget.canReopenPreviousStage) ||
-        (widget.onResetCurrentStage != null && widget.canResetCurrentStage);
+        (widget.phaseActions == null &&
+            (widget.onUndoLastMatch != null ||
+                widget.onCompleteStage != null ||
+                widget.onFinishEarly != null ||
+                (widget.onReopenPreviousStage != null &&
+                    widget.canReopenPreviousStage) ||
+                (widget.onResetCurrentStage != null &&
+                    widget.canResetCurrentStage) ||
+                _hasNextKnockoutStage(t)));
     final Widget? stageActions = hasStageActions
         ? Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (widget.phaseActions != null) widget.phaseActions!,
               if (widget.directorModeEnabled)
                 ..._kratzerEncounterButtons('director'),
-              if (widget.onReopenPreviousStage != null &&
+              if (widget.phaseActions == null &&
+                  widget.onReopenPreviousStage != null &&
                   widget.canReopenPreviousStage)
                 OutlinedButton.icon(
                   onPressed: widget.onReopenPreviousStage,
                   icon: const Icon(Icons.undo),
                   label: const Text('Vorherige Phase wieder öffnen'),
                 ),
-              if (widget.onUndoLastMatch != null && widget.canUndoLastMatch)
+              if (widget.phaseActions == null &&
+                  widget.onUndoLastMatch != null &&
+                  widget.canUndoLastMatch)
                 OutlinedButton.icon(
                   key: const ValueKey('director-undo-last-match'),
                   onPressed: widget.onUndoLastMatch,
                   icon: const Icon(Icons.undo),
                   label: const Text('Letzte Partie rückgängig'),
                 ),
-              if (widget.onResetCurrentStage != null &&
+              if (widget.phaseActions == null &&
+                  widget.onResetCurrentStage != null &&
                   widget.canResetCurrentStage)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -1631,15 +1643,15 @@ class _TournamentDirectorDashboardState
                   icon: const Icon(Icons.refresh),
                   label: const Text('Phase zurücksetzen'),
                 ),
-              if (widget.onFinishEarly != null)
+              if (widget.phaseActions == null && widget.onFinishEarly != null)
                 OutlinedButton.icon(
                   onPressed: !widget.canCompleteStage
                       ? widget.onFinishEarly
                       : null,
                   icon: const Icon(Icons.block_outlined),
-                  label: const Text('Vorzeitig beenden'),
+                  label: const Text('Phase vorzeitig beenden'),
                 ),
-              if (widget.onCompleteStage != null)
+              if (widget.phaseActions == null && widget.onCompleteStage != null)
                 FilledButton.icon(
                   onPressed: widget.canCompleteStage
                       ? widget.onCompleteStage
@@ -1655,30 +1667,22 @@ class _TournamentDirectorDashboardState
                         : 'Phase abschließen',
                   ),
                 ),
-              if (_hasNextKnockoutStage(t))
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (context) => Dialog.fullscreen(
-                          child: TournamentSecondScreenView(
-                            tournament: t,
-                            isStandaloneWindow: true,
-                            showNextStagePreviewInitially: true,
-                            showDrawMethodInNextStagePreview: false,
-                            onClose: () => Navigator.of(context).pop(),
-                          ),
-                        ),
+              if (widget.phaseActions == null && _hasNextKnockoutStage(t))
+                OutlinedButton.icon(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => Dialog.fullscreen(
+                      child: TournamentSecondScreenView(
+                        tournament: t,
+                        isStandaloneWindow: true,
+                        showNextStagePreviewInitially: true,
+                        showDrawMethodInNextStagePreview: false,
+                        onClose: () => Navigator.of(context).pop(),
                       ),
-                      icon: const Icon(Icons.account_tree_outlined),
-                      label: const Text('Vorschau nächste Phase'),
                     ),
-                    // In Übersicht/Leitung steht die Auslosungsmethode bewusst
-                    // nicht dabei - weder hier noch in der Vollbild-Vorschau.
-                  ],
+                  ),
+                  icon: const Icon(Icons.account_tree_outlined),
+                  label: const Text('Vorschau nächste Phase'),
                 ),
             ],
           )

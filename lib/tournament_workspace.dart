@@ -86,6 +86,7 @@ import 'features/tournaments/application/configuration_duration_estimator.dart';
 import 'features/tournaments/presentation/widgets/run/tournament_second_screen_view.dart';
 import 'features/govee/presentation/govee_ambience_panel.dart';
 import 'features/statistics/presentation/tournament_match_statistics_page.dart';
+import 'features/statistics/domain/best_performance.dart';
 import 'features/tournaments/application/expanded_format_planner.dart';
 import 'features/tournaments/presentation/widgets/planning_suggestion_list.dart';
 import 'features/tournaments/presentation/widgets/creation/team_participant_list.dart';
@@ -121,6 +122,7 @@ import 'features/tournaments/presentation/widgets/creation/group_game_limit_setu
 import 'features/tournaments/presentation/widgets/creation/group_player_allocation_dialog.dart';
 import 'features/tournaments/presentation/widgets/run/result_entry.dart';
 import 'features/tournaments/presentation/widgets/run/stage_controls.dart';
+import 'features/tournaments/presentation/widgets/run/best_performance_editor.dart';
 import 'features/live/application/live_tournament_publisher.dart';
 import 'features/live/data/supabase_live_tournament_uploader.dart';
 import 'features/live/presentation/live_tournament_settings_panel.dart';

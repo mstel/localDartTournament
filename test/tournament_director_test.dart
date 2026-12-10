@@ -14,6 +14,7 @@ import 'package:dart_tournament_manager/features/tournaments/data/tournament_sto
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/league/domain/league_match.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/tournament_director_dashboard.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/stage_controls.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/recommended_matches_table.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/shared/theme/tournament_display_palette.dart';
@@ -1068,7 +1069,7 @@ void main() {
     expect((decoration.border! as Border).top.color, expectedPalette.border);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('dashboard has a direct next-stage preview action', (
+  testWidgets('dashboard renders the shared next-stage action menu', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -1112,6 +1113,7 @@ void main() {
         ),
       ],
     );
+    var previewRequested = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -1125,6 +1127,9 @@ void main() {
               onBlock: (_) async {},
               onCompleteStage: () {},
               onFinishEarly: () {},
+              phaseActions: TournamentStageActionsMenu(
+                onPreviewNextStage: () => previewRequested = true,
+              ),
             ),
           ),
         ),
@@ -1132,15 +1137,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final previewButton = find.text('Vorschau nächste Phase');
-    expect(previewButton, findsOneWidget);
-    await tester.tap(previewButton);
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('KO · Turnierbaum-Vorschau'), findsOneWidget);
-    // In Übersicht/Leitung wird die Auslosungsmethode bewusst nicht gezeigt -
-    // weder neben dem Button noch in der Vollbild-Vorschau.
-    expect(find.textContaining('Auslosungsmethode:'), findsNothing);
+    final previewAction = find.text('Vorschau nächste Phase');
+    expect(previewAction, findsOneWidget);
+    await tester.tap(previewAction);
+    await tester.pumpAndSettle();
+
+    expect(previewRequested, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -1441,7 +1448,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Turnieruhr starten'), findsNothing);
-      expect(find.text('Vorzeitig beenden'), findsNothing);
+      expect(find.text('Phase vorzeitig beenden'), findsNothing);
 
       final recordResult = find.text('Ergebnis erfassen');
       await tester.ensureVisible(recordResult);

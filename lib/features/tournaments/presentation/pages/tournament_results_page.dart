@@ -1169,9 +1169,9 @@ class _TournamentMatchesPageState extends State<TournamentMatchesPage> {
                         entry.match,
                         snapshot.data ?? const {},
                       ),
-                      onEditBestPerformances: entry.match.hasResult
-                          ? () => _editBestPerformances(entry.match)
-                          : null,
+                      onEditBestPerformances: entry.match.isKratzer
+                          ? null
+                          : () => _editBestPerformances(entry.match),
                     ),
               ],
             ),

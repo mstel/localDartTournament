@@ -25,7 +25,7 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
   BestPerformanceType _type = BestPerformanceType.score180;
   String? _playerId;
   final TextEditingController _value = TextEditingController();
-  bool _pending = true;
+  bool _pending = false;
 
   List<TournamentPlayer> get _players => [
     if (widget.match.homePlayer != null) widget.match.homePlayer!,
@@ -82,7 +82,10 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
     return true;
   }
 
-  void _add() => commitPending();
+  void _add() {
+    if (!_pending) setState(() => _pending = true);
+    commitPending();
+  }
 
   void _markPending(void Function() change) {
     setState(() {
