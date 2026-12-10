@@ -184,9 +184,13 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
 
-    final resetButton = find.text('Phase zurücksetzen');
-    await tester.ensureVisible(resetButton);
-    await tester.tap(resetButton);
+    final phaseActionsMenu = find.byKey(
+      const ValueKey('tournament-stage-actions-menu'),
+    );
+    await tester.ensureVisible(phaseActionsMenu);
+    await tester.tap(phaseActionsMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phase zurücksetzen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Zurücksetzen'));
     await tester.pumpAndSettle();
