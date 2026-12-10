@@ -23,14 +23,14 @@ class GroupByeSeeding {
       }
     }
     if (byePositions.isEmpty) return result;
-    final ranked =
-        candidates
-            .where((c) => players.any((p) => p.name == c.standing.player.name))
-            .toList();
+    final ranked = candidates
+        .where((c) => players.any((p) => p.name == c.standing.player.name))
+        .toList();
     if (ranked.length != players.length) return result;
     // Canonical input makes the draw independent of group/list ordering.
-    final lottery = [...ranked]..sort((a, b) =>
-      a.standing.player.name.compareTo(b.standing.player.name));
+    final lottery = [
+      ...ranked,
+    ]..sort((a, b) => a.standing.player.name.compareTo(b.standing.player.name));
     var seed = 0;
     for (final unit in (drawKey ?? '').codeUnits) {
       seed = ((seed * 31) + unit) & 0x7fffffff;
@@ -71,12 +71,16 @@ class GroupByeSeeding {
     for (final rule in tieBreakers) {
       final aValue = switch (rule) {
         'points' => a.standing.points,
+        'buchholz' => a.buchholz,
+        'medianBuchholz' => a.medianBuchholz,
         'legDifference' => a.standing.legDifference,
         'legsFor' => a.standing.legsFor,
         _ => 0,
       };
       final bValue = switch (rule) {
         'points' => b.standing.points,
+        'buchholz' => b.buchholz,
+        'medianBuchholz' => b.medianBuchholz,
         'legDifference' => b.standing.legDifference,
         'legsFor' => b.standing.legsFor,
         _ => 0,

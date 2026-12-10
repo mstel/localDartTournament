@@ -19,7 +19,7 @@ Stand: 2026-10-13. Der CI-Einstieg für App-Releases ist
 
 ## Speicherstände
 
-Der Turnier-JSON-Speicher steht auf Schema 22; die Versionschronik und die
+Der Turnier-JSON-Speicher steht auf Schema 53; die Versionschronik und die
 Altbestandsbehandlung sind in
 [`tournament_storage_schema.md`](tournament_storage_schema.md) dokumentiert.
 Die lokale SQLite-Datenbank steht auf Version 5. Backupprüfung validiert

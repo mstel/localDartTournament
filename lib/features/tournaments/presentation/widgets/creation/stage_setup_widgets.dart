@@ -239,13 +239,25 @@ class GroupTieBreakerSetup extends StatelessWidget {
     super.key,
     required this.tieBreakers,
     required this.onMoveTieBreaker,
+    required this.onAddTieBreaker,
+    required this.onRemoveTieBreaker,
+    this.swiss = false,
   });
 
   final List<String> tieBreakers;
   final Future<void> Function(int index, int direction) onMoveTieBreaker;
+  final Future<void> Function(String tieBreaker) onAddTieBreaker;
+  final Future<void> Function(String tieBreaker) onRemoveTieBreaker;
+  final bool swiss;
 
   @override
   Widget build(BuildContext context) {
+    final available = swiss
+        ? availableGroupTieBreakers
+        : defaultGroupTieBreakers;
+    final addable = available
+        .where((tieBreaker) => !tieBreakers.contains(tieBreaker))
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -257,57 +269,119 @@ class GroupTieBreakerSetup extends StatelessWidget {
           children: [
             for (var index = 0; index < tieBreakers.length; index++)
               Container(
-                padding: const EdgeInsets.only(left: 10),
+                constraints: const BoxConstraints(minWidth: 250),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   border: Border.all(
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    CircleAvatar(radius: 12, child: Text('${index + 1}')),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(tieBreakerLabel(tieBreakers[index]))),
-                    Tooltip(
-                      message: tieBreakerExplanation(tieBreakers[index]),
-                      child: const SizedBox.square(
-                        dimension: 48,
-                        child: Center(
-                          child: Icon(Icons.info_outline, size: 18),
+                    Row(
+                      children: [
+                        CircleAvatar(radius: 12, child: Text('${index + 1}')),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(tieBreakerLabel(tieBreakers[index])),
                         ),
-                      ),
+                        Tooltip(
+                          message: tieBreakerExplanation(tieBreakers[index]),
+                          child: const SizedBox.square(
+                            dimension: 48,
+                            child: Center(
+                              child: Icon(Icons.info_outline, size: 18),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: index == 0
-                          ? null
-                          : () async => onMoveTieBreaker(index, -1),
-                      icon: const Icon(Icons.keyboard_arrow_up),
-                      tooltip: 'Tie-Breaker nach oben',
-                    ),
-                    IconButton(
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: index == tieBreakers.length - 1
-                          ? null
-                          : () async => onMoveTieBreaker(index, 1),
-                      icon: const Icon(Icons.keyboard_arrow_down),
-                      tooltip: 'Tie-Breaker nach unten',
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      children: [
+                        IconButton(
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: index == 0
+                              ? null
+                              : () async => onMoveTieBreaker(index, -1),
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                          tooltip: 'Tie-Breaker nach oben',
+                        ),
+                        IconButton(
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: index == tieBreakers.length - 1
+                              ? null
+                              : () async => onMoveTieBreaker(index, 1),
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                          tooltip: 'Tie-Breaker nach unten',
+                        ),
+                        IconButton(
+                          key: ValueKey(
+                            'group-tie-breaker-remove-${tieBreakers[index]}',
+                          ),
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: () async =>
+                              onRemoveTieBreaker(tieBreakers[index]),
+                          icon: const Icon(Icons.remove_circle_outline),
+                          tooltip:
+                              '${tieBreakerLabel(tieBreakers[index])} entfernen',
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+            if (addable.isNotEmpty)
+              PopupMenuButton<String>(
+                tooltip: 'Tie-Breaker hinzufügen',
+                onSelected: onAddTieBreaker,
+                itemBuilder: (context) => [
+                  for (final tieBreaker in addable)
+                    PopupMenuItem(
+                      value: tieBreaker,
+                      child: Text(tieBreakerLabel(tieBreaker)),
+                    ),
+                ],
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.add),
+                      const SizedBox(width: 8),
+                      const Text('Tie-Breaker hinzufügen'),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
+        if (tieBreakers.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Es werden keine Tie-Breaker zur Wertung verwendet.'),
+          ),
       ],
     );
   }
@@ -317,6 +391,13 @@ String tieBreakerExplanation(String tieBreaker) => switch (tieBreaker) {
   'points' =>
     'Matchpunkte: Sieg = 3 Punkte, Unentschieden = 1 Punkt, Niederlage = 0. '
         'Es zählen Match-Ergebnisse, nicht die Anzahl einzelner Legs.',
+  'buchholz' =>
+    'Buchholz (Swiss): Summe der Matchpunkte aller gewerteten Gegner dieses '
+        'Turniers. Freilose zählen nicht mit.',
+  'medianBuchholz' =>
+    'Median-Buchholz (Swiss): Gegner-Matchpunkte dieses Turniers ohne den '
+        'höchsten und niedrigsten Gegnerwert. Bei weniger als drei Gegnern '
+        'werden alle Gegnerwerte addiert.',
   'legDifference' =>
     'Leg-Differenz: Summe der gewonnenen Legs minus Summe der verlorenen Legs '
         'aus allen gewerteten Gruppenmatches. Die höhere Differenz gewinnt.',

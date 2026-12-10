@@ -50,10 +50,14 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   final List<String> _groupTieBreakers = List<String>.from(
     defaultGroupTieBreakers,
   );
+  final List<String> _swissTieBreakers = List<String>.from(
+    defaultSwissTieBreakers,
+  );
   final GroupTieBreakerPreferences _groupTieBreakerPreferences =
       GroupTieBreakerPreferences();
   Future<void> _groupTieBreakerSaveQueue = Future<void>.value();
   bool _groupTieBreakersTouched = false;
+  bool _swissTieBreakersTouched = false;
   final List<int> _groupRoundRobinRepeats = [];
   final List<int?> _groupMaxGamesPerPlayer = [];
   final List<String> _groupMatchmakingStrategies = [];
@@ -242,12 +246,22 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
   Future<void> _loadGroupTieBreakers() async {
     try {
-      final saved = await _groupTieBreakerPreferences.load();
-      if (!mounted || _groupTieBreakersTouched) return;
+      final saved = await Future.wait([
+        _groupTieBreakerPreferences.load(),
+        _groupTieBreakerPreferences.load(swiss: true),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _groupTieBreakers
-          ..clear()
-          ..addAll(saved);
+        if (!_groupTieBreakersTouched) {
+          _groupTieBreakers
+            ..clear()
+            ..addAll(saved[0]);
+        }
+        if (!_swissTieBreakersTouched) {
+          _swissTieBreakers
+            ..clear()
+            ..addAll(saved[1]);
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -259,11 +273,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     }
   }
 
-  void _saveGroupTieBreakers() {
-    final selection = List<String>.from(_groupTieBreakers);
+  void _saveGroupTieBreakers({bool swiss = false}) {
+    final selection = List<String>.from(
+      swiss ? _swissTieBreakers : _groupTieBreakers,
+    );
     _groupTieBreakerSaveQueue = _groupTieBreakerSaveQueue.then((_) async {
       try {
-        await _groupTieBreakerPreferences.save(selection);
+        await _groupTieBreakerPreferences.save(selection, swiss: swiss);
       } catch (error) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2044,7 +2060,11 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ? _roundRobinRepeatsForGroupSizes(_calculateGroupSizes())
           : const [],
       groupTieBreakers: _isGroupStageForm
-          ? List.unmodifiable(_groupTieBreakers)
+          ? List.unmodifiable(
+              _selectedStageType == 'swiss'
+                  ? _swissTieBreakers
+                  : _groupTieBreakers,
+            )
           : defaultGroupTieBreakers,
       allowGroupTieBreakDeciders:
           _isGroupStageForm && _allowGroupTieBreakDeciders,
@@ -2171,6 +2191,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _groupTieBreakers
       ..clear()
       ..addAll(defaultGroupTieBreakers);
+    _swissTieBreakers
+      ..clear()
+      ..addAll(defaultSwissTieBreakers);
     _manualKnockoutSlotOrder = null;
     _knockoutSeedingMode = 'cross';
     _groupDrawOnStart = false;
@@ -2232,9 +2255,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _groupMatchmakingRatings = Map.unmodifiable(
           stage.groupMatchmakingRatings,
         );
-        _groupTieBreakers
+        final stageTieBreakers = stage.groupPlayType == 'swiss'
+            ? _swissTieBreakers
+            : _groupTieBreakers;
+        stageTieBreakers
           ..clear()
           ..addAll(stage.groupTieBreakers);
+        if (stage.groupPlayType == 'swiss') {
+          _swissTieBreakersTouched = true;
+        } else {
+          _groupTieBreakersTouched = true;
+        }
         _fixedQualifiersByGroup
           ..clear()
           ..addAll(
@@ -2293,6 +2324,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _groupTieBreakers
           ..clear()
           ..addAll(defaultGroupTieBreakers);
+        _swissTieBreakers
+          ..clear()
+          ..addAll(defaultSwissTieBreakers);
         _groupDrawOnStart = false;
         _manualGroupSlotOrder = null;
       }
@@ -3326,19 +3360,66 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     });
   }
 
-  Future<void> _moveGroupTieBreaker(int index, int direction) async {
+  Future<void> _moveGroupTieBreaker(
+    int index,
+    int direction, {
+    bool swiss = false,
+  }) async {
     _markDirty();
+    final tieBreakers = swiss ? _swissTieBreakers : _groupTieBreakers;
     final targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= _groupTieBreakers.length) {
+    if (targetIndex < 0 || targetIndex >= tieBreakers.length) {
       return;
     }
 
     setState(() {
-      _groupTieBreakersTouched = true;
-      final moved = _groupTieBreakers.removeAt(index);
-      _groupTieBreakers.insert(targetIndex, moved);
+      if (swiss) {
+        _swissTieBreakersTouched = true;
+      } else {
+        _groupTieBreakersTouched = true;
+      }
+      final moved = tieBreakers.removeAt(index);
+      tieBreakers.insert(targetIndex, moved);
     });
-    _saveGroupTieBreakers();
+    _saveGroupTieBreakers(swiss: swiss);
+    await _groupTieBreakerSaveQueue;
+  }
+
+  Future<void> _addGroupTieBreaker(
+    String tieBreaker, {
+    bool swiss = false,
+  }) async {
+    _markDirty();
+    final tieBreakers = swiss ? _swissTieBreakers : _groupTieBreakers;
+    if (tieBreakers.contains(tieBreaker)) return;
+    setState(() {
+      if (swiss) {
+        _swissTieBreakersTouched = true;
+      } else {
+        _groupTieBreakersTouched = true;
+      }
+      tieBreakers.add(tieBreaker);
+    });
+    _saveGroupTieBreakers(swiss: swiss);
+    await _groupTieBreakerSaveQueue;
+  }
+
+  Future<void> _removeGroupTieBreaker(
+    String tieBreaker, {
+    bool swiss = false,
+  }) async {
+    _markDirty();
+    final tieBreakers = swiss ? _swissTieBreakers : _groupTieBreakers;
+    if (!tieBreakers.contains(tieBreaker)) return;
+    setState(() {
+      if (swiss) {
+        _swissTieBreakersTouched = true;
+      } else {
+        _groupTieBreakersTouched = true;
+      }
+      tieBreakers.remove(tieBreaker);
+    });
+    _saveGroupTieBreakers(swiss: swiss);
     await _groupTieBreakerSaveQueue;
   }
 
@@ -4275,8 +4356,25 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     summary: 'Reihenfolge der Tabellenkriterien anpassen',
                     children: [
                       GroupTieBreakerSetup(
-                        tieBreakers: _groupTieBreakers,
-                        onMoveTieBreaker: _moveGroupTieBreaker,
+                        tieBreakers: _selectedStageType == 'swiss'
+                            ? _swissTieBreakers
+                            : _groupTieBreakers,
+                        swiss: _selectedStageType == 'swiss',
+                        onMoveTieBreaker: (index, direction) =>
+                            _moveGroupTieBreaker(
+                              index,
+                              direction,
+                              swiss: _selectedStageType == 'swiss',
+                            ),
+                        onAddTieBreaker: (tieBreaker) => _addGroupTieBreaker(
+                          tieBreaker,
+                          swiss: _selectedStageType == 'swiss',
+                        ),
+                        onRemoveTieBreaker: (tieBreaker) =>
+                            _removeGroupTieBreaker(
+                              tieBreaker,
+                              swiss: _selectedStageType == 'swiss',
+                            ),
                       ),
                       SwitchListTile(
                         key: const ValueKey('allow-group-deciders'),

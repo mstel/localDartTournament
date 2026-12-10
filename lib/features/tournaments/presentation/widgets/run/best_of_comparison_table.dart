@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../modes/swiss/swiss_engine.dart';
 import '../../../domain/tournament_models.dart';
 
 /// Kurzlabel `gespielte/angesetzte Begegnungen` für einen Gruppenkopf.
@@ -56,6 +57,8 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
           a.standing.legDifference,
         ),
         'legsFor' => b.standing.legsFor.compareTo(a.standing.legsFor),
+        'buchholz' => b.buchholz.compareTo(a.buchholz),
+        'medianBuchholz' => b.medianBuchholz.compareTo(a.medianBuchholz),
         _ => 0,
       };
 
@@ -137,12 +140,20 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
           widget.standingsByGroup[widget.stage.groups[groupIndex]] ?? const [];
       final candidateIndex = plan.extraRank - 1;
       if (candidateIndex >= 0 && candidateIndex < standings.length) {
+        final group = widget.stage.groups[groupIndex];
+        final standing = standings[candidateIndex];
         candidates.add(
           BestOfCandidate(
-            groupName: widget.stage.groups[groupIndex].name,
+            groupName: group.name,
             groupNumber: groupNumber,
             place: plan.extraRank,
-            standing: standings[candidateIndex],
+            standing: standing,
+            buchholz: group.playType == 'swiss'
+                ? SwissEngine.buchholz(group, standing.player, standings)
+                : 0,
+            medianBuchholz: group.playType == 'swiss'
+                ? SwissEngine.medianBuchholz(group, standing.player, standings)
+                : 0,
           ),
         );
       }

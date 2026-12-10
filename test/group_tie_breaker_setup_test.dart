@@ -37,6 +37,8 @@ void main() {
               child: GroupTieBreakerSetup(
                 tieBreakers: defaultGroupTieBreakers,
                 onMoveTieBreaker: (_, _) async {},
+                onAddTieBreaker: (_) async {},
+                onRemoveTieBreaker: (_) async {},
               ),
             ),
           ),
@@ -71,4 +73,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('adds and removes Swiss tie-breakers', (tester) async {
+    String? added;
+    String? removed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GroupTieBreakerSetup(
+            tieBreakers: const ['points', 'medianBuchholz'],
+            swiss: true,
+            onMoveTieBreaker: (_, _) async {},
+            onAddTieBreaker: (tieBreaker) async => added = tieBreaker,
+            onRemoveTieBreaker: (tieBreaker) async => removed = tieBreaker,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Tie-Breaker hinzufügen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buchholz').last);
+    await tester.pumpAndSettle();
+    expect(added, 'buchholz');
+
+    await tester.tap(
+      find.byKey(const ValueKey('group-tie-breaker-remove-medianBuchholz')),
+    );
+    await tester.pumpAndSettle();
+    expect(removed, 'medianBuchholz');
+    expect(tester.takeException(), isNull);
+  });
 }

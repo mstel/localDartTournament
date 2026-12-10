@@ -1,5 +1,6 @@
 import '../tournament_models.dart';
 import '../../application/player_withdrawal_service.dart';
+import 'group_tie_breaker_engine.dart';
 import '../../modes/swiss/swiss_engine.dart';
 
 class GroupStandingsEngine {
@@ -11,7 +12,7 @@ class GroupStandingsEngine {
     CreatedTournament? tournament,
   }) {
     if (group.playType == 'swiss') {
-      final rows = SwissEngine.standings(group);
+      final rows = SwissEngine.standings(group, tieBreakers: tieBreakers);
       if (tournament == null) return rows;
       return [
         ...rows.where(
@@ -77,16 +78,21 @@ class GroupStandingsEngine {
                 );
         if (withdrawalOrder != 0) return withdrawalOrder;
       }
-      final comparison = compare(a, b, tieBreakers, matches: group.matches);
+      final comparison = compare(
+        a,
+        b,
+        tieBreakers,
+        matches: group.matches,
+        group: group,
+        standings: sorted,
+      );
       if (comparison != 0) return comparison;
       if (tournament != null) {
         final aId = a.player.profileId ?? a.player.name;
         final bId = b.player.profileId ?? b.player.name;
         final drawComparison = _stableTieDrawKey(
           '${tournament.id}|${group.name}|$aId',
-        ).compareTo(
-          _stableTieDrawKey('${tournament.id}|${group.name}|$bId'),
-        );
+        ).compareTo(_stableTieDrawKey('${tournament.id}|${group.name}|$bId'));
         if (drawComparison != 0) return drawComparison;
       }
       return a.player.name.compareTo(b.player.name);
@@ -107,6 +113,8 @@ class GroupStandingsEngine {
     PlayerStanding second,
     List<String> tieBreakers, {
     List<GroupMatch> matches = const [],
+    TournamentGroup? group,
+    List<PlayerStanding> standings = const [],
   }) {
     for (final rule in tieBreakers) {
       final comparison = switch (rule) {
@@ -114,6 +122,26 @@ class GroupStandingsEngine {
         'legDifference' => second.legDifference.compareTo(first.legDifference),
         'legsFor' => second.legsFor.compareTo(first.legsFor),
         'headToHead' => _compareHeadToHead(first, second, matches),
+        'buchholz' when group != null =>
+          const GroupTieBreakerEngine()
+              .buchholz(group, second.player, standings)
+              .compareTo(
+                const GroupTieBreakerEngine().buchholz(
+                  group,
+                  first.player,
+                  standings,
+                ),
+              ),
+        'medianBuchholz' when group != null =>
+          const GroupTieBreakerEngine()
+              .medianBuchholz(group, second.player, standings)
+              .compareTo(
+                const GroupTieBreakerEngine().medianBuchholz(
+                  group,
+                  first.player,
+                  standings,
+                ),
+              ),
         _ => 0,
       };
       if (comparison != 0) return comparison;

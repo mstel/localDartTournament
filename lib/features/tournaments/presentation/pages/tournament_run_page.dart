@@ -4858,6 +4858,47 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     });
   }
 
+  Future<void> _addGroupTieBreakerDraft(String tieBreaker) async {
+    if (_viewStageIndex != _activeStageIndex ||
+        _activeStageIndex >= widget.tournament.stages.length ||
+        _savingTieBreakerSettings ||
+        _completedStageIndexes.contains(_activeStageIndex)) {
+      return;
+    }
+    final stage = widget.tournament.stages[_activeStageIndex];
+    if (!stage.isGroupStage ||
+        _tieBreakersForActiveStage().contains(tieBreaker) ||
+        !availableGroupTieBreakers.contains(tieBreaker)) {
+      return;
+    }
+    final current = _tieBreakersForActiveStage();
+    setState(() {
+      _tieBreakerDraftStageIndex = _activeStageIndex;
+      _tieBreakerDraft = List.unmodifiable([...current, tieBreaker]);
+    });
+  }
+
+  Future<void> _removeGroupTieBreakerDraft(String tieBreaker) async {
+    if (_viewStageIndex != _activeStageIndex ||
+        _activeStageIndex >= widget.tournament.stages.length ||
+        _savingTieBreakerSettings ||
+        _completedStageIndexes.contains(_activeStageIndex)) {
+      return;
+    }
+    final stage = widget.tournament.stages[_activeStageIndex];
+    if (!stage.isGroupStage ||
+        !_tieBreakersForActiveStage().contains(tieBreaker)) {
+      return;
+    }
+    final current = _tieBreakersForActiveStage();
+    setState(() {
+      _tieBreakerDraftStageIndex = _activeStageIndex;
+      _tieBreakerDraft = List.unmodifiable(
+        current.where((item) => item != tieBreaker),
+      );
+    });
+  }
+
   Future<void> _applyGroupTieBreakerDraft() async {
     final stageIndex = _activeStageIndex;
     if (!_hasPendingTieBreakerChanges ||
@@ -5944,7 +5985,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
       if (stage is GroupTournamentRunStage) {
         for (final group in stage.groups) {
-          if (group.playType == 'swiss') SwissEngine.advance(group);
+          if (group.playType == 'swiss') {
+            SwissEngine.advance(group, tieBreakers: stage.tieBreakers);
+          }
           if (_isEliminationGroupPlayType(group.playType)) {
             if (group.eliminationLossLimit == 2) {
               _advanceDoubleEliminationRounds(
@@ -6204,7 +6247,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
 
       final group = stage.groups[groupIndex];
-      if (group.playType != 'round_robin') {
+      if (group.playType != 'round_robin' && group.playType != 'swiss') {
         continue;
       }
 
@@ -6220,6 +6263,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           groupNumber: groupNumber,
           place: plan.extraRank,
           standing: standings[candidateIndex],
+          buchholz: group.playType == 'swiss'
+              ? SwissEngine.buchholz(
+                  group,
+                  standings[candidateIndex].player,
+                  standings,
+                )
+              : 0,
+          medianBuchholz: group.playType == 'swiss'
+              ? SwissEngine.medianBuchholz(
+                  group,
+                  standings[candidateIndex].player,
+                  standings,
+                )
+              : 0,
         ),
       );
     }
@@ -6245,6 +6302,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           tieBreaker,
         ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
         'legsFor' => _bestOfMetric(
+          stage,
+          b,
+          tieBreaker,
+        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
+        'buchholz' => _bestOfMetric(
+          stage,
+          b,
+          tieBreaker,
+        ).compareTo(_bestOfMetric(stage, a, tieBreaker)),
+        'medianBuchholz' => _bestOfMetric(
           stage,
           b,
           tieBreaker,
@@ -6279,6 +6346,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         'points' => standing.points,
         'legDifference' => standing.legDifference,
         'legsFor' => standing.legsFor,
+        'buchholz' => candidate.buchholz,
+        'medianBuchholz' => candidate.medianBuchholz,
         _ => 0,
       };
     }
@@ -6289,6 +6358,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         'points' => standing.points,
         'legDifference' => standing.legDifference,
         'legsFor' => standing.legsFor,
+        'buchholz' => candidate.buchholz,
+        'medianBuchholz' => candidate.medianBuchholz,
         _ => 0,
       };
     }
@@ -6315,6 +6386,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         'points' => standing.points,
         'legDifference' => standing.legDifference,
         'legsFor' => standing.legsFor,
+        'buchholz' => candidate.buchholz,
+        'medianBuchholz' => candidate.medianBuchholz,
         _ => 0,
       };
     }
@@ -6842,6 +6915,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               standings[above],
               stage.tieBreakers,
               group.matches,
+              group: group,
+              standings: standings,
             ) !=
             0) {
           break;
@@ -6854,6 +6929,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               standings[below],
               stage.tieBreakers,
               group.matches,
+              group: group,
+              standings: standings,
             ) !=
             0) {
           break;
@@ -6903,14 +6980,27 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     PlayerStanding a,
     PlayerStanding b,
     List<String> tieBreakers,
-    List<GroupMatch> matches,
-  ) {
+    List<GroupMatch> matches, {
+    TournamentGroup? group,
+    List<PlayerStanding> standings = const [],
+  }) {
     for (final tieBreaker in tieBreakers) {
       final comparison = switch (tieBreaker) {
         'points' => b.points.compareTo(a.points),
         'legDifference' => b.legDifference.compareTo(a.legDifference),
         'legsFor' => b.legsFor.compareTo(a.legsFor),
         'headToHead' => _compareHeadToHead(a, b, matches),
+        'buchholz' when group?.playType == 'swiss' => SwissEngine.buchholz(
+          group!,
+          b.player,
+          standings,
+        ).compareTo(SwissEngine.buchholz(group, a.player, standings)),
+        'medianBuchholz' when group?.playType == 'swiss' =>
+          SwissEngine.medianBuchholz(
+            group!,
+            b.player,
+            standings,
+          ).compareTo(SwissEngine.medianBuchholz(group, a.player, standings)),
         _ => 0,
       };
 
@@ -7149,6 +7239,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           b,
           tieBreakers,
           group.matches,
+          group: group,
+          standings: standings,
         );
         if (comparison != 0) return comparison;
         final aId = a.player.profileId ?? a.player.name;
@@ -7559,6 +7651,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             groupNumber: groupNumber,
             place: plan.extraRank,
             standing: standings[extraIndex],
+            buchholz: stage.groups[groupIndex].playType == 'swiss'
+                ? SwissEngine.buchholz(
+                    stage.groups[groupIndex],
+                    standings[extraIndex].player,
+                    standings,
+                  )
+                : 0,
+            medianBuchholz: stage.groups[groupIndex].playType == 'swiss'
+                ? SwissEngine.medianBuchholz(
+                    stage.groups[groupIndex],
+                    standings[extraIndex].player,
+                    standings,
+                  )
+                : 0,
           ),
         );
       }
@@ -7951,6 +8057,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                   groupNumber: index + 1,
                   place: place + 1,
                   standing: standings[place],
+                  buchholz: source.groups[index].playType == 'swiss'
+                      ? SwissEngine.buchholz(
+                          source.groups[index],
+                          standings[place].player,
+                          standings,
+                        )
+                      : 0,
+                  medianBuchholz: source.groups[index].playType == 'swiss'
+                      ? SwissEngine.medianBuchholz(
+                          source.groups[index],
+                          standings[place].player,
+                          standings,
+                        )
+                      : 0,
                 ),
               );
             }
@@ -10772,8 +10892,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     const SizedBox(height: 8),
                                     GroupTieBreakerSetup(
                                       tieBreakers: _tieBreakersForActiveStage(),
+                                      swiss:
+                                          widget
+                                              .tournament
+                                              .stages[_activeStageIndex]
+                                              .groupPlayType ==
+                                          'swiss',
                                       onMoveTieBreaker:
                                           _moveGroupTieBreakerDraft,
+                                      onAddTieBreaker: _addGroupTieBreakerDraft,
+                                      onRemoveTieBreaker:
+                                          _removeGroupTieBreakerDraft,
                                     ),
                                     const SizedBox(height: 8),
                                     Align(

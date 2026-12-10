@@ -4,6 +4,11 @@ import '../domain/tournament_models.dart';
 
 class GroupTieBreakerPreferences {
   static const key = 'tournaments.v1.group_tie_breakers';
+  static const swissKey = 'tournaments.v1.swiss_tie_breakers';
+  static const groupConfigVersionKey =
+      'tournaments.v1.group_tie_breakers.config_version';
+  static const swissConfigVersionKey =
+      'tournaments.v1.swiss_tie_breakers.config_version';
   static const previousDefault = [
     'points',
     'headToHead',
@@ -11,41 +16,86 @@ class GroupTieBreakerPreferences {
     'legsFor',
   ];
 
-  Future<List<String>> load() async {
-    final stored = (await SharedPreferences.getInstance()).getStringList(key);
-    if (stored == null || !_isValid(stored)) {
-      return List<String>.from(defaultGroupTieBreakers);
+  Future<List<String>> load({bool swiss = false}) async {
+    final preferences = await SharedPreferences.getInstance();
+    final stored = preferences.getStringList(swiss ? swissKey : key);
+    if (stored != null) {
+      if (!_isValid(stored, swiss: swiss)) {
+        return List<String>.from(
+          swiss ? defaultSwissTieBreakers : defaultGroupTieBreakers,
+        );
+      }
+      final configVersion = preferences.getInt(
+        swiss ? swissConfigVersionKey : groupConfigVersionKey,
+      );
+      if (!swiss &&
+          configVersion == null &&
+          _matches(stored, previousDefault)) {
+        final migrated = List<String>.from(defaultGroupTieBreakers);
+        await save(migrated);
+        return migrated;
+      }
+      if (configVersion == null) {
+        await preferences.setInt(
+          swiss ? swissConfigVersionKey : groupConfigVersionKey,
+          2,
+        );
+      }
+      return stored;
     }
-    if (_matches(stored, previousDefault)) {
-      final migrated = List<String>.from(defaultGroupTieBreakers);
-      await save(migrated);
+
+    if (swiss) {
+      final groupStored = preferences.getStringList(key);
+      if (groupStored == null || !_isValid(groupStored)) {
+        return List<String>.from(defaultSwissTieBreakers);
+      }
+      final migrated = _withBuchholz(groupStored);
+      await save(migrated, swiss: true);
       return migrated;
     }
-    return stored;
+
+    return List<String>.from(defaultGroupTieBreakers);
   }
 
-  Future<void> save(List<String> tieBreakers) async {
-    if (!_isValid(tieBreakers)) {
+  Future<void> save(List<String> tieBreakers, {bool swiss = false}) async {
+    if (!_isValid(tieBreakers, swiss: swiss)) {
       throw ArgumentError.value(
         tieBreakers,
         'tieBreakers',
-        'Muss alle Gruppen-Tie-Breaker genau einmal enthalten.',
+        'Tie-Breaker müssen eindeutig und für das gewählte Format verfügbar sein.',
       );
     }
+    final targetKey = swiss ? swissKey : key;
     if (!await (await SharedPreferences.getInstance()).setStringList(
-      key,
+      targetKey,
       tieBreakers,
     )) {
-      throw StateError(
-        'Tie-Breaker-Reihenfolge konnte nicht gespeichert werden.',
-      );
+      throw StateError('Tie-Breaker konnten nicht gespeichert werden.');
+    }
+    final preferences = await SharedPreferences.getInstance();
+    final configVersionKey = swiss
+        ? swissConfigVersionKey
+        : groupConfigVersionKey;
+    if (!await preferences.setInt(configVersionKey, 2)) {
+      throw StateError('Tie-Breaker-Version konnte nicht gespeichert werden.');
     }
   }
 
-  bool _isValid(List<String> tieBreakers) =>
-      tieBreakers.length == defaultGroupTieBreakers.length &&
-      tieBreakers.toSet().length == defaultGroupTieBreakers.length &&
-      tieBreakers.every(defaultGroupTieBreakers.contains);
+  bool _isValid(List<String> tieBreakers, {bool swiss = false}) =>
+      tieBreakers.toSet().length == tieBreakers.length &&
+      tieBreakers.every(
+        (tieBreaker) => swiss
+            ? availableGroupTieBreakers.contains(tieBreaker)
+            : defaultGroupTieBreakers.contains(tieBreaker),
+      );
+
+  List<String> _withBuchholz(List<String> tieBreakers) {
+    if (tieBreakers.contains('buchholz')) return tieBreakers;
+    final migrated = List<String>.from(tieBreakers);
+    final pointsIndex = migrated.indexOf('points');
+    migrated.insert(pointsIndex < 0 ? 0 : pointsIndex + 1, 'buchholz');
+    return migrated;
+  }
 
   bool _matches(List<String> first, List<String> second) =>
       first.length == second.length &&

@@ -212,12 +212,17 @@ class _StandingsTableState extends State<StandingsTable> {
                 const DataColumn(numeric: true, label: Text('Diff')),
                 const DataColumn(numeric: true, label: Text('Pkt')),
                 if (widget.group.playType == 'swiss')
-                  const DataColumn(
+                  DataColumn(
                     numeric: true,
                     label: Tooltip(
-                      message:
-                          'Summe der Punkte der gespielten Gegner; Freilose zählen nicht mit.',
-                      child: Text('Buchholz'),
+                      message: widget.tieBreakers.contains('medianBuchholz')
+                          ? 'Median-Buchholz: Bei mindestens drei Gegnern entfallen der höchste und niedrigste Wert; bei weniger Gegnern werden alle Matchpunkte addiert.'
+                          : 'Buchholz: Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
+                      child: Text(
+                        widget.tieBreakers.contains('medianBuchholz')
+                            ? 'Median-Buchholz'
+                            : 'Buchholz',
+                      ),
                     ),
                   ),
               ],
@@ -367,7 +372,7 @@ class _StandingsTableState extends State<StandingsTable> {
         if (widget.group.playType == 'swiss')
           DataCell(
             _StandingText(
-              '${SwissEngine.buchholz(widget.group, standing.player, widget.standings)}',
+              '${widget.tieBreakers.contains('medianBuchholz') ? SwissEngine.medianBuchholz(widget.group, standing.player, widget.standings) : SwissEngine.buchholz(widget.group, standing.player, widget.standings)}',
               textColor: cellTextColor,
               fontWeight: fontWeight,
             ),

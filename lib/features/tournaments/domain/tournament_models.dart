@@ -19,6 +19,23 @@ const List<String> defaultGroupTieBreakers = [
   'headToHead',
 ];
 
+const List<String> defaultSwissTieBreakers = [
+  'points',
+  'buchholz',
+  'legDifference',
+  'legsFor',
+  'headToHead',
+];
+
+const List<String> availableGroupTieBreakers = [
+  'points',
+  'buchholz',
+  'medianBuchholz',
+  'legDifference',
+  'legsFor',
+  'headToHead',
+];
+
 enum QualificationPlaceStatus {
   fixed,
   comparison,
@@ -75,6 +92,8 @@ String groupLabel(int groupNumber) {
 String tieBreakerLabel(String tieBreaker) {
   return switch (tieBreaker) {
     'points' => 'Matchpunkte',
+    'buchholz' => 'Buchholz',
+    'medianBuchholz' => 'Median-Buchholz',
     'legDifference' => 'Leg-Differenz',
     'legsFor' => 'Gewonnene Legs',
     'headToHead' => 'Direkter Vergleich',
@@ -146,10 +165,14 @@ String _directorMultiBoardAssignmentBehaviorFromJson(Object? value) =>
     ? 'assigned'
     : 'mirror';
 
-List<String> _groupTieBreakersFromJson(Object? value) {
+List<String> _groupTieBreakersFromJson(
+  Object? value, {
+  bool swiss = false,
+  int? configVersion,
+}) {
   final tieBreakers = _stringListFromJson(
     value,
-    fallback: defaultGroupTieBreakers,
+    fallback: swiss ? defaultSwissTieBreakers : defaultGroupTieBreakers,
   );
   const previousDefault = ['points', 'headToHead', 'legDifference', 'legsFor'];
   final isPreviousDefault =
@@ -157,9 +180,21 @@ List<String> _groupTieBreakersFromJson(Object? value) {
       tieBreakers.asMap().entries.every(
         (entry) => entry.value == previousDefault[entry.key],
       );
-  return isPreviousDefault
-      ? List<String>.from(defaultGroupTieBreakers)
-      : tieBreakers;
+  if (configVersion == null && isPreviousDefault) {
+    return List<String>.from(
+      swiss ? defaultSwissTieBreakers : defaultGroupTieBreakers,
+    );
+  }
+  if (swiss &&
+      configVersion == null &&
+      tieBreakers.isNotEmpty &&
+      !tieBreakers.contains('buchholz')) {
+    final migrated = List<String>.from(tieBreakers);
+    final pointsIndex = migrated.indexOf('points');
+    migrated.insert(pointsIndex < 0 ? 0 : pointsIndex + 1, 'buchholz');
+    return migrated;
+  }
+  return tieBreakers;
 }
 
 List<int?> _nullableIntListFromJson(Object? value) {
@@ -358,7 +393,11 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
             json['qualificationPlan'] as Map<String, dynamic>,
           )
         : null,
-    tieBreakers: _groupTieBreakersFromJson(json['tieBreakers']),
+    tieBreakers: _groupTieBreakersFromJson(
+      json['tieBreakers'],
+      swiss: json['groupPlayType'] == 'swiss',
+      configVersion: json['tieBreakerConfigVersion'] as int?,
+    ),
     allowTieBreakDeciders: json['allowTieBreakDeciders'] as bool? ?? false,
     tieBreakGameFormat: json['tieBreakGameFormat'] is Map<String, dynamic>
         ? TournamentGameFormat.fromJson(
@@ -538,7 +577,7 @@ class TournamentStage {
     this.groupMaxGamesPerPlayer = const [],
     this.groupMatchmakingStrategies = const [],
     this.groupMatchmakingRatings = const {},
-    this.groupTieBreakers = defaultGroupTieBreakers,
+    List<String>? groupTieBreakers,
     this.allowGroupTieBreakDeciders = false,
     this.tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1),
     this.groupDrawOnStart = false,
@@ -563,7 +602,12 @@ class TournamentStage {
     this.qualificationPlaceStatuses = const {},
     this.gameFormat = const TournamentGameFormat(),
   }) : groupPlayType =
-           groupPlayType ?? (type == 'swiss' ? 'swiss' : 'round_robin');
+           groupPlayType ?? (type == 'swiss' ? 'swiss' : 'round_robin'),
+       groupTieBreakers =
+           groupTieBreakers ??
+           (type == 'swiss'
+               ? defaultSwissTieBreakers
+               : defaultGroupTieBreakers);
 
   factory TournamentStage.fromJson(Map<String, dynamic> json) {
     final groupSlotOrder = _nullableIntListFromJson(json['groupSlotOrder']);
@@ -575,6 +619,11 @@ class TournamentStage {
     final type = storedType == 'groups' && groupPlayType == 'swiss'
         ? 'swiss'
         : storedType;
+    final storedGroupPlayTypes = _stringListFromJson(json['groupPlayTypes']);
+    final swiss =
+        groupPlayType == 'swiss' ||
+        type == 'swiss' ||
+        storedGroupPlayTypes.contains('swiss');
     final storedGroupSizes = _intListFromJson(json['groupSizes']);
     final storedExtraGroups = _intListFromJson(json['qualifiersByGroup']);
     final storedFixedByGroup = _intListFromJson(json['fixedQualifiersByGroup']);
@@ -628,7 +677,7 @@ class TournamentStage {
       groupCount: json['groupCount'] as int?,
       groupSizes: _intListFromJson(json['groupSizes']),
       groupPlayType: groupPlayType,
-      groupPlayTypes: _stringListFromJson(json['groupPlayTypes']),
+      groupPlayTypes: storedGroupPlayTypes,
       groupRoundRobinRepeats: _intListFromJson(json['groupRoundRobinRepeats']),
       groupMaxGamesPerPlayer: _nullableIntListFromJson(
         json['groupMaxGamesPerPlayer'],
@@ -639,7 +688,11 @@ class TournamentStage {
       groupMatchmakingRatings: _stringIntMapFromJson(
         json['groupMatchmakingRatings'],
       ),
-      groupTieBreakers: _groupTieBreakersFromJson(json['groupTieBreakers']),
+      groupTieBreakers: _groupTieBreakersFromJson(
+        json['groupTieBreakers'],
+        swiss: swiss,
+        configVersion: json['tieBreakerConfigVersion'] as int?,
+      ),
       allowGroupTieBreakDeciders:
           json['allowGroupTieBreakDeciders'] as bool? ?? false,
       tieBreakGameFormat: json['tieBreakGameFormat'] is Map<String, dynamic>
@@ -795,6 +848,7 @@ class TournamentStage {
       'groupMatchmakingStrategies': groupMatchmakingStrategies,
       'groupMatchmakingRatings': groupMatchmakingRatings,
       'groupTieBreakers': groupTieBreakers,
+      'tieBreakerConfigVersion': 2,
       'allowGroupTieBreakDeciders': allowGroupTieBreakDeciders,
       'tieBreakGameFormat': tieBreakGameFormat.toJson(),
       'groupDrawOnStart': groupDrawOnStart,
@@ -1640,6 +1694,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
       'groups': groups.map((group) => group.toJson()).toList(),
       'qualificationPlan': qualificationPlan?.toJson(),
       'tieBreakers': tieBreakers,
+      'tieBreakerConfigVersion': 2,
       'allowTieBreakDeciders': allowTieBreakDeciders,
       'tieBreakGameFormat': tieBreakGameFormat.toJson(),
     };
@@ -2224,12 +2279,16 @@ class BestOfCandidate {
     required this.groupNumber,
     required this.place,
     required this.standing,
+    this.buchholz = 0,
+    this.medianBuchholz = 0,
   });
 
   final String groupName;
   final int groupNumber;
   final int place;
   final PlayerStanding standing;
+  final int buchholz;
+  final int medianBuchholz;
 }
 
 class QualificationPlan {

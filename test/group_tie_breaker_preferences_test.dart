@@ -46,10 +46,36 @@ void main() {
     },
   );
 
-  test('rejects an incomplete order when saving', () async {
-    await expectLater(
-      GroupTieBreakerPreferences().save(['points']),
-      throwsArgumentError,
+  test('preserves an explicitly versioned previous order', () async {
+    SharedPreferences.setMockInitialValues({
+      GroupTieBreakerPreferences.key:
+          GroupTieBreakerPreferences.previousDefault,
+      GroupTieBreakerPreferences.groupConfigVersionKey: 2,
+    });
+
+    expect(
+      await GroupTieBreakerPreferences().load(),
+      GroupTieBreakerPreferences.previousDefault,
     );
+  });
+
+  test('persists independent, incomplete Swiss and group selections', () async {
+    final preferences = GroupTieBreakerPreferences();
+    const groups = ['points'];
+    const swiss = ['points', 'medianBuchholz'];
+
+    await preferences.save(groups);
+    await preferences.save(swiss, swiss: true);
+
+    expect(await preferences.load(), groups);
+    expect(await preferences.load(swiss: true), swiss);
+  });
+
+  test('allows removing every tie-breaker', () async {
+    final preferences = GroupTieBreakerPreferences();
+
+    await preferences.save([]);
+
+    expect(await preferences.load(), isEmpty);
   });
 }

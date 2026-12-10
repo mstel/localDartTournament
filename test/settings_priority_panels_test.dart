@@ -34,7 +34,7 @@ void main() {
     await tester.tap(find.text('Tie Breaker Standardwerte'));
     await tester.pumpAndSettle();
     expect(find.text('Tie Breaker Standardwerte'), findsOneWidget);
-    expect(find.textContaining('Diese Reihenfolge wird'), findsOneWidget);
+    expect(find.textContaining('Diese Auswahl gilt'), findsOneWidget);
 
     expect(find.text('Ton Modus Einstellungen'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -115,7 +115,7 @@ void main() {
       expect(find.text('Tie Breaker Standardwerte'), findsOneWidget);
       await tester.tap(find.text('Tie Breaker Standardwerte'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Diese Reihenfolge wird'), findsOneWidget);
+      expect(find.textContaining('Diese Auswahl gilt'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

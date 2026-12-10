@@ -139,11 +139,16 @@ class GroupAdvancementForecastEngine {
             ));
           }
         }
+        final allStandingsForSimulation = {
+          for (final group in simulatedStandings)
+            for (final standing in group[simulation]) standing.key: standing,
+        };
         candidates.sort((a, b) {
           final comparison = _compare(
             a.standing,
             b.standing,
             stage.tieBreakers,
+            allStandingsForSimulation,
           );
           return comparison != 0
               ? comparison
@@ -329,9 +334,17 @@ class GroupAdvancementForecastEngine {
           player: player,
         ),
     };
-    for (final match in group.matches.where(
-      (match) => match.hasResult && !match.isDecider,
-    )) {
+    for (final match in group.matches) {
+      if (match.isAnnulled || match.withdrawalIgnored || match.isDecider) {
+        continue;
+      }
+      if (!match.hasPlayers) {
+        if (match.allowsBye && match.winner != null) {
+          standings[_playerKey(match.winner!)]?.points += 3;
+        }
+        continue;
+      }
+      if (!match.hasResult) continue;
       final home = match.homePlayer;
       final away = match.awayPlayer;
       if (home == null || away == null) continue;
@@ -352,7 +365,8 @@ class GroupAdvancementForecastEngine {
     List<_SimulatedStanding> standings,
     List<String> tieBreakers,
   ) {
-    standings.sort((a, b) => _compare(a, b, tieBreakers));
+    final byKey = {for (final standing in standings) standing.key: standing};
+    standings.sort((a, b) => _compare(a, b, tieBreakers, byKey));
     return standings;
   }
 
@@ -360,6 +374,7 @@ class GroupAdvancementForecastEngine {
     _SimulatedStanding a,
     _SimulatedStanding b,
     List<String> tieBreakers,
+    Map<String, _SimulatedStanding> standings,
   ) {
     for (final rule in tieBreakers) {
       final comparison = switch (rule) {
@@ -367,6 +382,14 @@ class GroupAdvancementForecastEngine {
         'headToHead' => _compareHeadToHead(a, b),
         'legDifference' => b.legDifference.compareTo(a.legDifference),
         'legsFor' => b.legsFor.compareTo(a.legsFor),
+        'buchholz' => _buchholz(
+          b,
+          standings,
+        ).compareTo(_buchholz(a, standings)),
+        'medianBuchholz' => _medianBuchholz(
+          b,
+          standings,
+        ).compareTo(_medianBuchholz(a, standings)),
         _ => 0,
       };
       if (comparison != 0) return comparison;
@@ -375,6 +398,31 @@ class GroupAdvancementForecastEngine {
     // everything else is tied. This mirrors the real standings' tie draw.
     final draw = _stableTieDrawKey(a.key).compareTo(_stableTieDrawKey(b.key));
     return draw != 0 ? draw : a.player.name.compareTo(b.player.name);
+  }
+
+  int _buchholz(
+    _SimulatedStanding standing,
+    Map<String, _SimulatedStanding> standings,
+  ) => standing.opponents.fold(
+    0,
+    (total, opponent) => total + (standings[opponent]?.points ?? 0),
+  );
+
+  int _medianBuchholz(
+    _SimulatedStanding standing,
+    Map<String, _SimulatedStanding> standings,
+  ) {
+    final scores = [
+      for (final opponent in standing.opponents)
+        standings[opponent]?.points ?? 0,
+    ]..sort();
+    if (scores.length < 3) {
+      return scores.fold(0, (total, points) => total + points);
+    }
+    return scores
+        .skip(1)
+        .take(scores.length - 2)
+        .fold(0, (total, points) => total + points);
   }
 
   static int _stableTieDrawKey(String value) {
@@ -408,6 +456,8 @@ class GroupAdvancementForecastEngine {
     int homeLegs,
     int awayLegs,
   ) {
+    home.opponents.add(away.key);
+    away.opponents.add(home.key);
     home.played++;
     away.played++;
     home.legsFor += homeLegs;
@@ -461,6 +511,7 @@ class _SimulatedStanding {
   int legsFor = 0;
   int legsAgainst = 0;
   int points = 0;
+  final Set<String> opponents = {};
   final Map<String, _HeadToHeadRecord> headToHead = {};
   int get legDifference => legsFor - legsAgainst;
 
@@ -473,6 +524,7 @@ class _SimulatedStanding {
       ..legsFor = legsFor
       ..legsAgainst = legsAgainst
       ..points = points;
+    copied.opponents.addAll(opponents);
     copied.headToHead.addAll({
       for (final entry in headToHead.entries) entry.key: entry.value.copy(),
     });

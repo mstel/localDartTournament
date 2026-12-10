@@ -1,4 +1,5 @@
 import '../../domain/tournament_models.dart';
+import '../../domain/engines/group_tie_breaker_engine.dart';
 
 /// Dart Swiss: 3/1/0, Buchholz, leg difference, legs won, initial seed.
 /// Future rounds contain empty slots and cannot be scheduled before the barrier.
@@ -11,24 +12,13 @@ class SwissEngine {
     TournamentGroup group,
     TournamentPlayer player,
     List<PlayerStanding> table,
-  ) {
-    final points = {for (final row in table) row.player: row.points};
-    return group.matches
-        .where(
-          (m) =>
-              m.hasPlayers &&
-              m.hasResult &&
-              !m.isAnnulled &&
-              (m.homePlayer == player || m.awayPlayer == player),
-        )
-        .fold(
-          0,
-          (sum, m) =>
-              sum +
-              (points[m.homePlayer == player ? m.awayPlayer : m.homePlayer] ??
-                  0),
-        );
-  }
+  ) => const GroupTieBreakerEngine().buchholz(group, player, table);
+
+  static int medianBuchholz(
+    TournamentGroup group,
+    TournamentPlayer player,
+    List<PlayerStanding> table,
+  ) => const GroupTieBreakerEngine().medianBuchholz(group, player, table);
 
   static List<GroupMatch> build(List<TournamentPlayer> players, int rounds) {
     if (players.length < 3 ||
@@ -55,6 +45,7 @@ class SwissEngine {
   static List<PlayerStanding> standings(
     TournamentGroup group, {
     int? beforeRound,
+    List<String> tieBreakers = defaultSwissTieBreakers,
   }) {
     final rows = {for (final p in group.players) p: PlayerStanding(p)};
     final games = group.matches.where(
@@ -84,30 +75,20 @@ class SwissEngine {
         }
       }
     }
-    int buchholz(TournamentPlayer p) => games
-        .where(
-          (m) =>
-              m.countsForStatistics &&
-              !m.isAnnulled &&
-              (m.homePlayer == p || m.awayPlayer == p),
-        )
-        .fold(
-          0,
-          (sum, m) =>
-              sum +
-              (rows[m.homePlayer == p ? m.awayPlayer : m.homePlayer]?.points ??
-                  0),
-        );
+    final rankedRows = rows.values.toList();
+    const tieBreakerEngine = GroupTieBreakerEngine();
     final sorted = rows.values.toList()
       ..sort((a, b) {
-        for (final cmp in [
-          b.points.compareTo(a.points),
-          buchholz(b.player).compareTo(buchholz(a.player)),
-          b.legDifference.compareTo(a.legDifference),
-          b.legsFor.compareTo(a.legsFor),
-        ]) {
-          if (cmp != 0) return cmp;
-        }
+        final comparison = tieBreakerEngine.compare(
+          a,
+          b,
+          tieBreakers,
+          matches: group.matches,
+          group: group,
+          standings: rankedRows,
+          beforeRound: beforeRound,
+        );
+        if (comparison != 0) return comparison;
         return group.players
             .indexOf(a.player)
             .compareTo(group.players.indexOf(b.player));
@@ -115,7 +96,10 @@ class SwissEngine {
     return sorted;
   }
 
-  static void advance(TournamentGroup group) {
+  static void advance(
+    TournamentGroup group, {
+    List<String> tieBreakers = defaultSwissTieBreakers,
+  }) {
     final rounds = group.matches.map((m) => m.round).toSet().toList()..sort();
     for (final r in rounds) {
       final slots = group.matches.where((m) => m.round == r).toList();
@@ -125,7 +109,7 @@ class SwissEngine {
       }
       final previous = group.matches.where((m) => m.round < r).toList();
       if (previous.any((m) => !m.isResolved)) return;
-      final table = standings(group, beforeRound: r);
+      final table = standings(group, beforeRound: r, tieBreakers: tieBreakers);
       final ranked = table.map((s) => s.player).toList();
       final points = {for (final s in table) s.player: s.points};
       bool met(TournamentPlayer a, TournamentPlayer b) => previous.any(

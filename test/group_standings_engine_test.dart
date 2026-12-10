@@ -10,16 +10,16 @@ void main() {
       'legDifference',
       'legsFor',
     ];
-    final stage = TournamentStage(
-      name: 'Gruppenphase',
-      type: 'groups',
-      groupSizes: const [2],
-      groupTieBreakers: previousDefault,
-    );
+    final stage = {
+      'name': 'Gruppenphase',
+      'type': 'groups',
+      'groupSizes': const [2],
+      'groupTieBreakers': previousDefault,
+    };
     final tournament = CreatedTournament.fromJson({
       'name': 'Testturnier',
       'players': const [],
-      'stages': [stage.toJson()],
+      'stages': [stage],
       'runStages': [
         {
           'kind': 'groups',
