@@ -515,44 +515,29 @@ void main() {
     );
     expect(linux, contains(r"'/home/O'\''Brien/$app/dart'"));
     expect(linux, contains('kill -0 4321'));
-    expect(
-      DesktopUpdateLauncher.windowsLauncherScript(),
-      contains(r'-File "%~dp0restart.ps1"'),
-    );
   });
 
-  test('Windows launcher runs the restart script through Explorer', () async {
+  test('Windows restart helper runs with the app process token', () async {
     if (!Platform.isWindows) return;
 
-    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
-    final explorer = p.join(systemRoot, 'explorer.exe');
     final marker = File(p.join(temp.path, 'broker-launched.txt'));
     final restartScript = File(p.join(temp.path, 'restart.ps1'))
       ..writeAsStringSync(
         "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
       );
-    final launcher = File(p.join(temp.path, 'restart.cmd'))
-      ..writeAsStringSync(
-        DesktopUpdateLauncher.windowsLauncherScript(),
-        encoding: ascii,
-      );
-    expect(await restartScript.exists(), isTrue);
+    final arguments = DesktopUpdateLauncher.windowsPowerShellArguments(
+      restartScript.path,
+    );
+    expect(arguments, contains('-WindowStyle'));
+    expect(arguments, contains('-File'));
 
-    await Process.start(
-      explorer,
-      [launcher.path],
-      mode: ProcessStartMode.detached,
+    final result = await Process.run(
+      DesktopUpdateLauncher.windowsPowerShellExecutable(),
+      arguments,
       workingDirectory: temp.path,
     );
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
-    String? markerContents;
-    while (markerContents == null && DateTime.now().isBefore(deadline)) {
-      try {
-        markerContents = await marker.readAsString();
-      } on FileSystemException {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final markerContents = await marker.readAsString();
     expect(markerContents, contains('started'));
   });
 

@@ -5,7 +5,7 @@ import 'package:dart_tournament_manager/features/tournaments/domain/engines/qual
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/running_tournament_rules_panel.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
-    show TournamentRunPage;
+    show ProductionTournamentRuntime, TournamentRunPage;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -740,9 +740,63 @@ void main() {
       persistedKo.placementMatches.map((match) => match.placementRank),
       contains(3),
     );
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'running rules can select a top-16 main field for 20 qualifiers',
+    (tester) async {
+      final tournament = _groupThenKnockoutTournament(
+        qualifiedCount: 20,
+        participantCount: 40,
+        groupSizes: List<int>.filled(10, 4),
+        knockoutAdvancingCount: null,
+      );
+      tournament.runStages[1] = ProductionTournamentRuntime(
+        tournament,
+      ).build(tournament.stages[1], tournament.players.take(20).toList());
+      final storage = _MemoryTournamentStorage();
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: const Size(1440, 1600),
+      );
+      await _openSettings(tester);
+      await _expandRulesPanel(tester);
+
+      final bracketSize = find.byKey(
+        const ValueKey('running-knockout-bracket-size-20'),
+      );
+      await tester.ensureVisible(bracketSize);
+      await tester.tap(bracketSize);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Top 16 nach Qualifikationsrunde').last);
+      await tester.pumpAndSettle();
+      final save = find.byKey(_saveKey);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(tournament.stages[1].knockoutBracketSize, 16);
+      final koRun = tournament.runStages[1] as KnockoutTournamentRunStage;
+      expect(koRun.rounds.first, hasLength(16));
+      expect(
+        koRun.rounds.first.where(
+          (match) => match.homePlayer == null || match.awayPlayer == null,
+        ),
+        hasLength(12),
+      );
+      expect(
+        koRun.rounds.first.where(
+          (match) => match.homePlayer != null && match.awayPlayer != null,
+        ),
+        hasLength(4),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'two 4-player groups can add third-place match before and after a result',

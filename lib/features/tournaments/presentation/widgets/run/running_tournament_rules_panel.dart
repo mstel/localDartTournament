@@ -38,6 +38,9 @@ class RunningRulesDraft {
          stage.qualificationPlaceStatuses,
        ),
        knockoutSeedingMode = (knockoutStage ?? stage).knockoutSeedingMode,
+       knockoutBracketSize = _initialKnockoutBracketSize(
+         knockoutStage ?? stage,
+       ),
        placementPlaces = List<int>.from(
          (knockoutStage ?? stage).placementPlaces,
        );
@@ -46,6 +49,7 @@ class RunningRulesDraft {
     if (!stage.qualificationAutoAdjust) {
       return stage.qualificationAdvancementPolicy;
     }
+
     if (stage.qualificationAdvancementPolicy == 'best_rank' &&
             !QualificationPlanEngine.canUseBestRankPolicy(
               groupSizes: stage.groupSizes,
@@ -58,6 +62,15 @@ class RunningRulesDraft {
       return 'automatic';
     }
     return stage.qualificationAdvancementPolicy;
+  }
+
+  static int _initialKnockoutBracketSize(TournamentStage stage) {
+    final storedSize = stage.knockoutBracketSize;
+    if (storedSize != null && storedSize > 0) return storedSize;
+    final options = TournamentStage.knockoutBracketSizeOptions(
+      stage.knockoutParticipantCount ?? 0,
+    );
+    return options.isEmpty ? 0 : options.last;
   }
 
   final int knockoutStageIndex;
@@ -74,6 +87,7 @@ class RunningRulesDraft {
   int? extraQualifierCount;
   Map<String, String> qualificationPlaceStatuses;
   String knockoutSeedingMode;
+  int knockoutBracketSize;
   List<int> placementPlaces;
 
   TextEditingController get qualifiedParticipantCount =>
@@ -148,6 +162,10 @@ class RunningRulesDraft {
     final parsed = int.tryParse(value.trim());
     if (parsed == null || parsed < 0) return;
     _knockoutAdvancingCount.text = '$parsed';
+  }
+
+  void setKnockoutBracketSize(int size) {
+    knockoutBracketSize = size;
   }
 
   void setPlaysKnockoutFully(bool enabled, int participants) {
@@ -325,6 +343,7 @@ class RunningRulesDraft {
         (!playsKnockoutFully &&
             parsedKnockoutAdvancingCount != knockout.knockoutAdvancingCount) ||
         knockoutSeedingMode != knockout.knockoutSeedingMode ||
+        knockoutBracketSize != knockout.knockoutBracketSize ||
         !_sameInts(placementPlaces, knockout.placementPlaces) ||
         messages.isNotEmpty;
   }
@@ -334,6 +353,7 @@ class RunningRulesDraft {
         advancingCount: parsedKnockoutAdvancingCount,
         seedingMode: knockoutSeedingMode,
         placementPlaces: List<int>.from(placementPlaces),
+        bracketSize: knockoutBracketSize,
       );
 
   TournamentStage applyTo(TournamentStage stage) {
@@ -366,6 +386,7 @@ class RunningRulesDraft {
         stage.qualificationPlaceStatuses,
       ),
       knockoutAdvancingCount: parsedKnockoutAdvancingCount,
+      knockoutBracketSize: knockoutBracketSize,
       knockoutSeedingMode: knockoutSeedingMode,
       placementPlaces: List<int>.from(placementPlaces),
     );
@@ -652,6 +673,15 @@ class _RunningTournamentRulesPanelState
   }) {
     final participants =
         participantCountOverride ?? stage.knockoutParticipantCount ?? 0;
+    final bracketOptions = TournamentStage.knockoutBracketSizeOptions(
+      participants,
+    );
+    final selectedBracketSize =
+        bracketOptions.contains(widget.draft.knockoutBracketSize)
+        ? widget.draft.knockoutBracketSize
+        : bracketOptions.isEmpty
+        ? null
+        : bracketOptions.last;
     final canPlayFully = allowPlayFully && participants >= 5;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -696,6 +726,47 @@ class _RunningTournamentRulesPanelState
               },
             ),
           ],
+        ],
+        if (bracketOptions.length > 1) ...[
+          DropdownButtonFormField<int>(
+            key: ValueKey('running-knockout-bracket-size-$participants'),
+            initialValue: selectedBracketSize,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: 'KO-Baum',
+            ),
+            items: [
+              for (final size in bracketOptions)
+                DropdownMenuItem(
+                  value: size,
+                  child: Text(
+                    size < participants
+                        ? 'Top $size nach Qualifikationsrunde'
+                        : 'Top $size mit Freilosen',
+                  ),
+                ),
+            ],
+            onChanged: widget.enabled
+                ? (size) {
+                    if (size == null) return;
+                    widget.draft.setKnockoutBracketSize(size);
+                    _changed();
+                  }
+                : null,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            selectedBracketSize != null && selectedBracketSize < participants
+                ? 'Top $selectedBracketSize: '
+                      '${participants - selectedBracketSize} '
+                      'Qualifikationsspiele; '
+                      '${2 * selectedBracketSize - participants} '
+                      'Teilnehmer steigen direkt im Hauptfeld ein.'
+                : 'Top ${selectedBracketSize ?? participants}: '
+                      '${bracketOptions.last - participants} '
+                      'Freilose in der ersten Runde.',
+          ),
         ],
         const SizedBox(height: 12),
         Text(

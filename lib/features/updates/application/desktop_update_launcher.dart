@@ -24,6 +24,25 @@ class DesktopUpdateLauncher {
   static bool validId(String id) =>
       RegExp(r'^build-[0-9]+-[0-9]+$').hasMatch(id);
 
+  static String windowsPowerShellExecutable() => p.join(
+    Platform.environment['SystemRoot'] ?? r'C:\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
+
+  static List<String> windowsPowerShellArguments(String scriptPath) => [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    scriptPath,
+  ];
+
   static Future<String?> target(Directory base, String id) async {
     if (!validId(id)) return null;
     final exe = File(p.join(base.path, id, 'bundle', executableName()));
@@ -214,10 +233,6 @@ try {
 ''';
   }
 
-  static String windowsLauncherScript() => r'''@echo off
-start "" /b "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1"
-''';
-
   static String linuxScript(
     String exe,
     String id,
@@ -257,7 +272,6 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     final script = File(
       p.join(base.path, id, Platform.isWindows ? 'restart.ps1' : 'restart.sh'),
     );
-    final windowsLauncher = File(p.join(base.path, id, 'restart.cmd'));
     final activeFile = p.join(base.path, 'active.json');
     final originalExe = Platform.resolvedExecutable;
     final scriptContents = Platform.isWindows
@@ -278,24 +292,16 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
       flush: true,
     );
     if (Platform.isWindows) {
-      await windowsLauncher.writeAsString(
-        windowsLauncherScript(),
-        encoding: ascii,
-        flush: true,
-      );
       await failureFile.writeAsString(
         'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}',
         flush: true,
       );
       try {
         await Process.start(
-          p.join(
-            Platform.environment['SystemRoot'] ?? r'C:\Windows',
-            'explorer.exe',
-          ),
-          [windowsLauncher.path],
+          windowsPowerShellExecutable(),
+          windowsPowerShellArguments(script.path),
           mode: ProcessStartMode.detached,
-          workingDirectory: p.dirname(windowsLauncher.path),
+          workingDirectory: p.dirname(script.path),
         );
       } catch (error) {
         const message = 'Update-Hilfsprogramm konnte nicht gestartet werden.';
@@ -319,18 +325,15 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
       const message =
           'Update-Hilfsprogramm hat den Start innerhalb von 120 Sekunden nicht bestätigt.';
       await logFile.writeAsString(
-        '${DateTime.now().toUtc().toIso8601String()} $message Starter: ${windowsLauncher.path}.\n',
+        '${DateTime.now().toUtc().toIso8601String()} $message Starter: ${script.path}.\n',
         mode: FileMode.append,
         flush: true,
       );
       await failureFile.writeAsString(
-        '$message\nStarter: ${windowsLauncher.path}\nLog: ${logFile.path}',
+        '$message\nStarter: ${script.path}\nLog: ${logFile.path}',
         flush: true,
       );
-      throw FileSystemException(
-        '$message Log: ${logFile.path}',
-        windowsLauncher.path,
-      );
+      throw FileSystemException('$message Log: ${logFile.path}', script.path);
     } else {
       await Process.start('/bin/sh', [
         script.path,

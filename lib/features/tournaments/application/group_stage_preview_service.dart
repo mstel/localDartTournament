@@ -1,6 +1,7 @@
 import '../domain/engines/group_standings_engine.dart';
 import '../domain/engines/qualification_certainty.dart';
 import '../domain/tournament_models.dart';
+import 'tournament_simulation_runtime.dart';
 
 class GroupStagePreviewService {
   const GroupStagePreviewService();
@@ -9,28 +10,22 @@ class GroupStagePreviewService {
     required TournamentRunStage stage,
     required List<TournamentPlayer> projectedPlayers,
     required CreatedTournament tournament,
+    int? targetCount,
   }) {
-    final targetCount = _placeholderCount(
-      stage,
-      tournament,
-      projectedPlayers,
-    );
+    final count =
+        targetCount ?? _placeholderCount(stage, tournament, projectedPlayers);
     final stageIsSet = isStageSet(stage);
     final presented = [
-      for (final player in projectedPlayers)
+      for (final player in projectedPlayers.take(count))
         player.copyWith(
-          name: '${player.name} · ${_statusMarker(
-            stage,
-            player,
-            tournament,
-            stageIsSet,
-          )}',
+          name:
+              '${player.name} · ${_statusMarker(stage, player, tournament, stageIsSet)}',
         ),
     ];
-    if (presented.length < targetCount) {
+    if (presented.length < count) {
       presented.addAll(
         List.generate(
-          targetCount - presented.length,
+          count - presented.length,
           (index) => TournamentPlayer(
             name: 'Teilnehmer ${presented.length + index + 1} (noch offen)',
             isGenerated: true,
@@ -39,6 +34,35 @@ class GroupStagePreviewService {
       );
     }
     return presented;
+  }
+
+  TournamentRunStage? buildNextStage({
+    required CreatedTournament tournament,
+    required int sourceStageIndex,
+    required TournamentSimulationRuntime runtime,
+  }) {
+    final targetStageIndex = sourceStageIndex + 1;
+    if (sourceStageIndex < 0 ||
+        sourceStageIndex >= tournament.runStages.length ||
+        targetStageIndex >= tournament.stages.length) {
+      return null;
+    }
+
+    final sourceStage = tournament.runStages[sourceStageIndex];
+    final targetConfig = tournament.stages[targetStageIndex];
+    var incomingPlayers = runtime.qualifiers(sourceStage);
+    if (sourceStage is GroupTournamentRunStage) {
+      final targetCount = targetConfig.isGroupStage
+          ? targetConfig.groupSizes.fold<int>(0, (sum, size) => sum + size)
+          : targetConfig.knockoutParticipantCount;
+      incomingPlayers = presentProjectedPlayers(
+        stage: sourceStage,
+        projectedPlayers: incomingPlayers,
+        tournament: tournament,
+        targetCount: targetCount,
+      );
+    }
+    return runtime.build(targetConfig, incomingPlayers);
   }
 
   String _statusMarker(

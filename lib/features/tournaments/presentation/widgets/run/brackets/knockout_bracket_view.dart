@@ -11,6 +11,7 @@ class KnockoutBracketView extends StatelessWidget {
     this.isEditMode = false,
     this.onSwapSlot,
     this.drawMethodLabel,
+    this.bracketFormatLabel,
   });
 
   final KnockoutTournamentRunStage stage;
@@ -24,23 +25,36 @@ class KnockoutBracketView extends StatelessWidget {
   /// Optionaler Hinweis auf die im Turnier gewählte Auslosungsmethode.
   /// Wird nur gesetzt, wenn der Aufrufer die Planungsphase kennt.
   final String? drawMethodLabel;
+  final String? bracketFormatLabel;
 
   @override
   Widget build(BuildContext context) {
     final body = _buildBracketBody(context);
-    final label = drawMethodLabel;
-    if (label == null || label.isEmpty) return body;
-
-    final caption = Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        'Auslosungsmethode: $label',
-        textAlign: TextAlign.start,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+    final captions = [
+      if (bracketFormatLabel case final label? when label.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            label,
+            textAlign: TextAlign.start,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
-      ),
-    );
+      if (drawMethodLabel case final label? when label.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Auslosungsmethode: $label',
+            textAlign: TextAlign.start,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+    ];
+    if (captions.isEmpty) return body;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -52,14 +66,14 @@ class KnockoutBracketView extends StatelessWidget {
             crossAxisAlignment: crossAxisAlignment,
             children: [
               Flexible(child: body),
-              caption,
+              ...captions,
             ],
           );
         }
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: crossAxisAlignment,
-          children: [body, caption],
+          children: [body, ...captions],
         );
       },
     );

@@ -3366,6 +3366,9 @@ class _TournamentSecondScreenViewState
             ? activeStage
             : _nextKnockoutStage(tournament, activeIndex, activeStage);
         if (stage == null || stage.isKratzer) return const SizedBox.shrink();
+        final formatStageIndex = activeStage is KnockoutTournamentRunStage
+            ? activeIndex
+            : _nextKnockoutStageIndex(tournament, activeIndex, activeStage);
         if (activeStage is GroupTournamentRunStage) {
           final nextIndex = _nextKnockoutStageIndex(
             tournament,
@@ -3374,16 +3377,10 @@ class _TournamentSecondScreenViewState
           );
           if (nextIndex != null && nextIndex < tournament.stages.length) {
             final runtime = ProductionTournamentRuntime(tournament);
-            final projectedPlayers = runtime.qualifiers(activeStage);
-            final presentedPlayers = const GroupStagePreviewService()
-                .presentProjectedPlayers(
-                  stage: activeStage,
-                  projectedPlayers: projectedPlayers,
-                  tournament: tournament,
-                );
-            final rebuilt = runtime.build(
-              tournament.stages[nextIndex],
-              presentedPlayers,
+            final rebuilt = const GroupStagePreviewService().buildNextStage(
+              tournament: tournament,
+              sourceStageIndex: activeIndex,
+              runtime: runtime,
             );
             if (rebuilt is KnockoutTournamentRunStage) {
               stage = rebuilt;
@@ -3399,6 +3396,14 @@ class _TournamentSecondScreenViewState
               placementMatches: stage.placementMatches,
               onEditResult: (_) {},
               canEditResults: false,
+              bracketFormatLabel:
+                  formatStageIndex != null &&
+                      formatStageIndex >= 0 &&
+                      formatStageIndex < tournament.stages.length
+                  ? knockoutBracketFormatDescription(
+                      tournament.stages[formatStageIndex],
+                    )
+                  : null,
               drawMethodLabel: knockoutSeedingModeLabelForStage(
                 tournament,
                 stage,
@@ -4793,7 +4798,9 @@ class _TournamentSecondScreenViewState
     final stage =
         _nextKnockoutStage(t, activeIndex, activeStage) ??
         (isViewingKnockout ? activeStage : null);
-    final stageIndex = _nextKnockoutStageIndex(t, activeIndex, activeStage);
+    final stageIndex = isViewingKnockout
+        ? activeIndex
+        : _nextKnockoutStageIndex(t, activeIndex, activeStage);
     if (stage == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4858,16 +4865,10 @@ class _TournamentSecondScreenViewState
         stageIndex >= 0 &&
         stageIndex < t.stages.length) {
       final runtime = ProductionTournamentRuntime(t);
-      final projectedPlayers = runtime.qualifiers(groupStage);
-      final presentedPlayers = const GroupStagePreviewService()
-          .presentProjectedPlayers(
-            stage: groupStage,
-            projectedPlayers: projectedPlayers,
-            tournament: t,
-          );
-      final rebuiltStage = runtime.build(
-        t.stages[stageIndex],
-        presentedPlayers,
+      final rebuiltStage = const GroupStagePreviewService().buildNextStage(
+        tournament: t,
+        sourceStageIndex: stageIndex - 1,
+        runtime: runtime,
       );
       if (rebuiltStage is KnockoutTournamentRunStage) {
         final preservedPlacement = previewStage.placementMatches.isNotEmpty
@@ -4907,6 +4908,10 @@ class _TournamentSecondScreenViewState
         const GroupStagePreviewService().isStageSet(groupStage);
     final rounds = previewStage.rounds;
     final displayStage = previewStage;
+    final formatStage =
+        stageIndex != null && stageIndex >= 0 && stageIndex < t.stages.length
+        ? t.stages[stageIndex]
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4980,6 +4985,9 @@ class _TournamentSecondScreenViewState
                       placementMatches: displayStage.placementMatches,
                       onEditResult: (_) {},
                       canEditResults: false,
+                      bracketFormatLabel: formatStage == null
+                          ? null
+                          : knockoutBracketFormatDescription(formatStage),
                       drawMethodLabel: widget.showDrawMethodInNextStagePreview
                           ? knockoutSeedingModeLabelForStage(
                               widget.tournament,
@@ -6077,6 +6085,11 @@ class _TournamentSecondScreenViewState
     BuildContext context,
     KnockoutTournamentRunStage koStage,
   ) {
+    final stageIndex = widget.tournament.runStages.indexOf(koStage);
+    final formatStage =
+        stageIndex >= 0 && stageIndex < widget.tournament.stages.length
+        ? widget.tournament.stages[stageIndex]
+        : null;
     // Dieselbe Turnierbaum-Darstellung wie im Vorschau- und Live-Bereich,
     // damit Aufbau, Datenstand und Bedienung überall identisch sind.
     return KnockoutBracketView(
@@ -6085,6 +6098,9 @@ class _TournamentSecondScreenViewState
       placementMatches: koStage.placementMatches,
       onEditResult: (_) {},
       canEditResults: false,
+      bracketFormatLabel: formatStage == null
+          ? null
+          : knockoutBracketFormatDescription(formatStage),
       drawMethodLabel: knockoutSeedingModeLabelForStage(
         widget.tournament,
         koStage,

@@ -495,6 +495,16 @@ class TournamentPlayer {
 }
 
 class TournamentStage {
+  static List<int> knockoutBracketSizeOptions(int participantCount) {
+    if (participantCount < 2) return const [];
+    var upper = 2;
+    while (upper < participantCount) {
+      upper *= 2;
+    }
+    if (upper == participantCount) return [upper];
+    return [upper ~/ 2, upper];
+  }
+
   const TournamentStage({
     required this.name,
     required this.type,
@@ -978,9 +988,10 @@ class TournamentStage {
     required int? advancingCount,
     required String seedingMode,
     required List<int> placementPlaces,
+    int? bracketSize,
   }) => withKnockoutPlan(
     participantCount: knockoutParticipantCount ?? 0,
-    bracketSize: knockoutBracketSize ?? 0,
+    bracketSize: bracketSize ?? knockoutBracketSize ?? 0,
     byeCount: knockoutByeCount,
     slotOrder: knockoutSlotOrder,
     seedingMode: seedingMode,
@@ -1003,6 +1014,7 @@ class TournamentStage {
     required int? extraQualifierCount,
     required Map<String, String> qualificationPlaceStatuses,
     required int? knockoutAdvancingCount,
+    int? knockoutBracketSize,
     required String knockoutSeedingMode,
     required List<int> placementPlaces,
   }) => TournamentStage(
@@ -1038,7 +1050,7 @@ class TournamentStage {
     groupAssignmentMode: groupAssignmentMode,
     knockoutParticipantCount: knockoutParticipantCount,
     knockoutAdvancingCount: knockoutAdvancingCount,
-    knockoutBracketSize: knockoutBracketSize,
+    knockoutBracketSize: knockoutBracketSize ?? this.knockoutBracketSize,
     knockoutByeCount: knockoutByeCount,
     knockoutSlotOrder: knockoutSlotOrder,
     knockoutSeedingMode: knockoutSeedingMode,
@@ -1054,6 +1066,21 @@ class TournamentStage {
     qualificationPlaceStatuses: qualificationPlaceStatuses,
     gameFormat: gameFormat,
   );
+}
+
+String? knockoutBracketFormatDescription(TournamentStage stage) {
+  final participants = stage.knockoutParticipantCount;
+  final size = stage.knockoutBracketSize;
+  if (participants == null || participants < 2 || size == null) return null;
+  final options = TournamentStage.knockoutBracketSizeOptions(participants);
+  if (options.length < 2) return null;
+  if (size < participants) {
+    final qualifyingMatches = participants - size;
+    final directEntries = participants - 2 * qualifyingMatches;
+    return 'Top $size nach Qualifikationsrunde: $qualifyingMatches Spiele, '
+        '$directEntries direkte Einzüge ins Hauptfeld.';
+  }
+  return 'Top $size mit ${size - participants} Freilosen in der ersten Runde.';
 }
 
 /// Das tatsächlich gespielte Format einer Phase. Es ist bewusst unabhängig

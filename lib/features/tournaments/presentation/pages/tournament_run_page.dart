@@ -4580,6 +4580,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                 advancingCount: draft.parsedKnockoutAdvancingCount,
                 seedingMode: draft.knockoutSeedingMode,
                 placementPlaces: List<int>.from(draft.placementPlaces),
+                bracketSize: draft.knockoutBracketSize,
               )
         : null;
     if (updatedFollowUpStage != null && !draft.playsKnockoutFully) {
@@ -7210,12 +7211,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
 
     final sourceStage = widget.tournament.runStages[_activeStageIndex];
-    var incomingPlayers = const GroupStagePreviewService()
-        .presentProjectedPlayers(
-          stage: sourceStage,
-          projectedPlayers: _advancingPlayersFromStage(sourceStage),
-          tournament: widget.tournament,
-        );
+    var incomingPlayers = _advancingPlayersFromStage(sourceStage);
     late TournamentRunStage previewStage;
 
     for (
@@ -7223,10 +7219,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       index <= stageIndex && index < widget.tournament.stages.length;
       index++
     ) {
-      previewStage = _buildRunStageFromPlayers(
-        widget.tournament.stages[index],
-        incomingPlayers,
-      );
+      if (index == _activeStageIndex + 1) {
+        previewStage =
+            const GroupStagePreviewService().buildNextStage(
+              tournament: widget.tournament,
+              sourceStageIndex: _activeStageIndex,
+              runtime: ProductionTournamentRuntime(widget.tournament),
+            ) ??
+            _buildRunStageFromPlayers(
+              widget.tournament.stages[index],
+              incomingPlayers,
+            );
+      } else {
+        previewStage = _buildRunStageFromPlayers(
+          widget.tournament.stages[index],
+          incomingPlayers,
+        );
+      }
       if (index < stageIndex) {
         incomingPlayers = _advancingPlayersFromStage(previewStage);
       }
@@ -10556,6 +10565,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                         canEditResults: canEditResults,
                                         isEditMode: isEditMode,
                                         onSwapSlot: onSwapSlot,
+                                        bracketFormatLabel:
+                                            displayedStageIndex >= 0 &&
+                                                displayedStageIndex <
+                                                    displayedTournament
+                                                        .stages
+                                                        .length
+                                            ? knockoutBracketFormatDescription(
+                                                displayedTournament
+                                                    .stages[displayedStageIndex],
+                                              )
+                                            : null,
                                         drawMethodLabel:
                                             knockoutSeedingModeLabelForStage(
                                               displayedTournament,

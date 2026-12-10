@@ -106,6 +106,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   final Set<int> _placementPlaces = {};
   bool _finalEndsTournament = true;
   int? _knockoutAdvancingCount;
+  int? _selectedKnockoutBracketSize;
   bool _playKnockoutFully = true;
   int _kratzerLives = 3;
   int get _selectedLossLimit => _selectedStageType == 'kratzer'
@@ -943,17 +944,27 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       return null;
     }
 
+    final options = TournamentStage.knockoutBracketSizeOptions(
+      participantCount,
+    );
+    return options.contains(_selectedKnockoutBracketSize)
+        ? _selectedKnockoutBracketSize
+        : options.last;
+  }
+
+  int? _knockoutTreeSize() {
+    final participantCount = _knockoutParticipantCount();
+    if (participantCount == null) return null;
     var bracketSize = 2;
     while (bracketSize < participantCount) {
       bracketSize *= 2;
     }
-
     return bracketSize;
   }
 
   int _knockoutByeCount() {
     final participantCount = _knockoutParticipantCount();
-    final bracketSize = _knockoutBracketSize();
+    final bracketSize = _knockoutTreeSize();
     if (participantCount == null || bracketSize == null) {
       return 0;
     }
@@ -1273,7 +1284,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
   List<int?> _knockoutSlotOrder() {
     final participantCount = _knockoutParticipantCount();
-    final bracketSize = _knockoutBracketSize();
+    final bracketSize = _knockoutTreeSize();
     if (participantCount == null || bracketSize == null) {
       return const [];
     }
@@ -1390,7 +1401,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     setState(() {
       if (_effectiveKnockoutSeedingMode() == 'random_cross') {
         final participantCount = _knockoutParticipantCount();
-        final bracketSize = _knockoutBracketSize();
+        final bracketSize = _knockoutTreeSize();
         _manualKnockoutSlotOrder =
             participantCount == null || bracketSize == null
             ? null
@@ -1409,7 +1420,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     setState(() {
       _knockoutSeedingMode = mode;
       final participantCount = _knockoutParticipantCount();
-      final bracketSize = _knockoutBracketSize();
+      final bracketSize = _knockoutTreeSize();
       _manualKnockoutSlotOrder =
           mode == 'random_cross' &&
               participantCount != null &&
@@ -2131,6 +2142,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _placementPlaces.clear();
     _finalEndsTournament = true;
     _knockoutAdvancingCount = null;
+    _selectedKnockoutBracketSize = null;
     _playKnockoutFully = true;
     _kratzerLives = 3;
     _kratzerBoardDistribution = 'balanced';
@@ -2284,11 +2296,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       }
 
       if (_isKnockoutStageType(stage.type)) {
+        _selectedKnockoutBracketSize = stage.knockoutBracketSize;
         _knockoutSeedingMode = stage.knockoutSeedingMode;
         _manualKnockoutSlotOrder = stage.knockoutSlotOrder.isEmpty
             ? null
             : List<int?>.from(stage.knockoutSlotOrder);
       } else {
+        _selectedKnockoutBracketSize = null;
         _knockoutSeedingMode = 'cross';
         _manualKnockoutSlotOrder = null;
       }
@@ -3413,6 +3427,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     final latestGroupStage = _latestGroupStage();
     final knockoutParticipantCount = _knockoutParticipantCount();
     final knockoutBracketSize = _knockoutBracketSize();
+    final knockoutBracketTreeSize = _knockoutTreeSize();
     final knockoutByeCount = _knockoutByeCount();
     final groupQualificationPlan = _groupQualificationPlan();
     final inheritedQualificationPlan = _storedGroupQualificationPlan(
@@ -4384,12 +4399,57 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     ),
                   if (_playKnockoutFully) _placementSelection(),
                   const SizedBox(height: 12),
+                  if ((knockoutParticipantCount ?? 0) >= 3 &&
+                      TournamentStage.knockoutBracketSizeOptions(
+                            knockoutParticipantCount!,
+                          ).length >
+                          1) ...[
+                    DropdownButtonFormField<int>(
+                      key: const ValueKey('knockout-bracket-format'),
+                      initialValue: knockoutBracketSize,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        labelText: 'KO-Baum',
+                      ),
+                      items: [
+                        for (final size
+                            in TournamentStage.knockoutBracketSizeOptions(
+                              knockoutParticipantCount,
+                            ))
+                          DropdownMenuItem(
+                            value: size,
+                            child: Text(
+                              size < knockoutParticipantCount
+                                  ? 'Top $size nach Qualifikationsrunde'
+                                  : 'Top $size mit Freilosen',
+                            ),
+                          ),
+                      ],
+                      onChanged: (size) => setState(() {
+                        _markDirty();
+                        _selectedKnockoutBracketSize = size;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      knockoutBracketSize! < knockoutParticipantCount
+                          ? 'Top $knockoutBracketSize: '
+                                '${knockoutParticipantCount - knockoutBracketSize} '
+                                'Qualifikationsspiele; '
+                                '${2 * knockoutBracketSize - knockoutParticipantCount} '
+                                'Teilnehmer steigen direkt im Hauptfeld ein.'
+                          : 'Top $knockoutBracketSize: '
+                                '$knockoutByeCount Freilose in der ersten Runde.',
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   _InheritedKnockoutSetup(
                     placementPlaces: _placementPlaces.toList(),
                     previousStage: _previousStageForCurrentForm(),
                     qualificationPlan: inheritedQualificationPlan,
                     participantCount: knockoutParticipantCount,
-                    bracketSize: knockoutBracketSize,
+                    bracketSize: knockoutBracketTreeSize,
                     byeCount: knockoutByeCount,
                     eliminationLossLimit: _selectedLossLimit,
                     seedingMode: _effectiveKnockoutSeedingMode(),

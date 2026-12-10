@@ -1,20 +1,32 @@
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/tournament_second_screen_view.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/group_stage_preview_service.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/tournament_workspace.dart'
+    show KnockoutBracketView, ProductionTournamentRuntime;
+import 'package:flutter/material.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   const service = GroupStagePreviewService();
 
-  test('labels projected qualifiers as provisional before any group result', () {
-    final tournament = _tournament();
-    final projected = service.presentProjectedPlayers(
-      stage: tournament.runStages.single,
-      projectedPlayers: [tournament.players.first],
-      tournament: tournament,
-    );
+  test(
+    'labels projected qualifiers as provisional before any group result',
+    () {
+      final tournament = _tournament();
+      final projected = service.presentProjectedPlayers(
+        stage: tournament.runStages.single,
+        projectedPlayers: [tournament.players.first],
+        tournament: tournament,
+      );
 
-    expect(projected.single.name, 'Teilnehmer 1 · vorläufig');
-  });
+      expect(projected.single.name, 'Teilnehmer 1 · vorläufig');
+    },
+  );
 
   test('labels a projected but catchable leader as provisional', () {
     final tournament = _tournament();
@@ -51,7 +63,169 @@ void main() {
 
     expect(projected.single.name, 'Teilnehmer 1 · gesetzt');
   });
+
+  test('builds the same 20-player top-32 preview with all twelve byes', () {
+    final tournament = _fortyPlayerTournament(bracketSize: 32);
+    final nextStage = service.buildNextStage(
+      tournament: tournament,
+      sourceStageIndex: 0,
+      runtime: ProductionTournamentRuntime(tournament),
+    );
+
+    expect(nextStage, isA<KnockoutTournamentRunStage>());
+    final bracket = nextStage! as KnockoutTournamentRunStage;
+    expect(_playersInFirstRound(bracket), hasLength(20));
+    expect(bracket.rounds.first, hasLength(16));
+    expect(
+      bracket.rounds.first.where(
+        (match) => match.homePlayer == null || match.awayPlayer == null,
+      ),
+      hasLength(12),
+    );
+    expect(
+      bracket.rounds.first.where(
+        (match) => match.homePlayer != null && match.awayPlayer != null,
+      ),
+      hasLength(4),
+    );
+  });
+
+  test('keeps all 20 entrants for a top-16 main field', () {
+    final tournament = _fortyPlayerTournament(bracketSize: 16);
+    final nextStage =
+        service.buildNextStage(
+              tournament: tournament,
+              sourceStageIndex: 0,
+              runtime: ProductionTournamentRuntime(tournament),
+            )!
+            as KnockoutTournamentRunStage;
+
+    expect(_playersInFirstRound(nextStage), hasLength(20));
+    expect(
+      nextStage.rounds.first.where(
+        (match) => match.homePlayer != null && match.awayPlayer != null,
+      ),
+      hasLength(4),
+    );
+    expect(
+      knockoutBracketFormatDescription(tournament.stages[1]),
+      'Top 16 nach Qualifikationsrunde: 4 Spiele, '
+      '12 direkte Einzüge ins Hauptfeld.',
+    );
+  });
+
+  testWidgets('second-screen preview matches the 40-player runtime tree', (
+    tester,
+  ) async {
+    final tournament = _fortyPlayerTournament(bracketSize: 32);
+    final expected =
+        service.buildNextStage(
+              tournament: tournament,
+              sourceStageIndex: 0,
+              runtime: ProductionTournamentRuntime(tournament),
+            )!
+            as KnockoutTournamentRunStage;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            tournament: tournament,
+            isStandaloneWindow: true,
+            showNextStagePreviewInitially: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final displayed = tester.widget<KnockoutBracketView>(
+      find.byType(KnockoutBracketView),
+    );
+    expect(_pairings(displayed.stage), _pairings(expected));
+    expect(
+      find.text('Top 32 mit 12 Freilosen in der ersten Runde.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
+
+List<String> _pairings(KnockoutTournamentRunStage stage) => [
+  for (final round in stage.rounds)
+    for (final match in round)
+      '${match.homePlayer?.name ?? 'Freilos'}|'
+          '${match.awayPlayer?.name ?? 'Freilos'}',
+];
+
+CreatedTournament _fortyPlayerTournament({required int bracketSize}) {
+  final players = [
+    for (var index = 1; index <= 40; index++)
+      TournamentPlayer.generated(index).copyWith(name: 'Teilnehmer $index'),
+  ];
+  final groups = [
+    for (var groupIndex = 0; groupIndex < 10; groupIndex++)
+      TournamentGroup(
+        name: groupLabel(groupIndex + 1),
+        playType: 'round_robin',
+        players: players.sublist(groupIndex * 4, groupIndex * 4 + 4),
+        matches: const [],
+      ),
+  ];
+  final groupStage = GroupTournamentRunStage(
+    name: 'Gruppenphase',
+    groupPlayType: 'round_robin',
+    groups: groups,
+    qualificationPlan: const QualificationPlan(
+      totalQualifiers: 20,
+      fixedPerGroup: 2,
+      extraCount: 0,
+      extraRank: 0,
+      eligibleGroupSize: null,
+      extraGroups: [],
+      fixedByGroup: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+    ),
+    tieBreakers: defaultGroupTieBreakers,
+  );
+  return CreatedTournament(
+    name: '40er Turnier',
+    players: players,
+    stages: [
+      TournamentStage(
+        name: 'Gruppenphase',
+        type: 'groups',
+        groupCount: 10,
+        groupSizes: const [4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+        qualifiedParticipantCount: 20,
+      ),
+      TournamentStage(
+        name: 'KO',
+        type: 'single_knockout',
+        knockoutParticipantCount: 20,
+        knockoutBracketSize: bracketSize,
+        knockoutByeCount: 12,
+      ),
+    ],
+    runStages: [
+      groupStage,
+      KnockoutTournamentRunStage(
+        name: 'KO',
+        participants: players.take(20).toList(),
+        rounds: const [],
+      ),
+    ],
+  );
+}
+
+List<TournamentPlayer> _playersInFirstRound(KnockoutTournamentRunStage stage) =>
+    stage.rounds.first
+        .expand(
+          (match) => [
+            if (match.homePlayer != null) match.homePlayer!,
+            if (match.awayPlayer != null) match.awayPlayer!,
+          ],
+        )
+        .toList();
 
 CreatedTournament _tournament() {
   final players = [
