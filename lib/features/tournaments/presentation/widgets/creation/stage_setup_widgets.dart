@@ -243,6 +243,7 @@ class GroupTieBreakerSetup extends StatelessWidget {
     this.onRemoveTieBreaker,
     this.swiss = false,
     this.allowSelectionChanges = true,
+    this.availableTieBreakers,
   });
 
   final List<String> tieBreakers;
@@ -251,15 +252,17 @@ class GroupTieBreakerSetup extends StatelessWidget {
   final Future<void> Function(String tieBreaker)? onRemoveTieBreaker;
   final bool swiss;
   final bool allowSelectionChanges;
+  final List<String>? availableTieBreakers;
 
   @override
   Widget build(BuildContext context) {
-    final available = swiss
-        ? availableGroupTieBreakers
-        : defaultGroupTieBreakers;
+    final available =
+        availableTieBreakers ??
+        (swiss ? availableGroupTieBreakers : defaultGroupTieBreakers);
+    final visible = tieBreakers.where(available.contains).toList();
     final addable = allowSelectionChanges && onAddTieBreaker != null
         ? available
-              .where((tieBreaker) => !tieBreakers.contains(tieBreaker))
+              .where((tieBreaker) => !visible.contains(tieBreaker))
               .toList()
         : const <String>[];
     return Column(
@@ -271,7 +274,7 @@ class GroupTieBreakerSetup extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (var index = 0; index < tieBreakers.length; index++)
+            for (var index = 0; index < visible.length; index++)
               Container(
                 constraints: const BoxConstraints(minWidth: 250),
                 padding: const EdgeInsets.all(8),
@@ -288,11 +291,9 @@ class GroupTieBreakerSetup extends StatelessWidget {
                       children: [
                         CircleAvatar(radius: 12, child: Text('${index + 1}')),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(tieBreakerLabel(tieBreakers[index])),
-                        ),
+                        Expanded(child: Text(tieBreakerLabel(visible[index]))),
                         Tooltip(
-                          message: tieBreakerExplanation(tieBreakers[index]),
+                          message: tieBreakerExplanation(visible[index]),
                           child: const SizedBox.square(
                             dimension: 48,
                             child: Center(
@@ -313,7 +314,10 @@ class GroupTieBreakerSetup extends StatelessWidget {
                           padding: EdgeInsets.zero,
                           onPressed: index == 0
                               ? null
-                              : () async => onMoveTieBreaker(index, -1),
+                              : () async => onMoveTieBreaker(
+                                  tieBreakers.indexOf(visible[index]),
+                                  -1,
+                                ),
                           icon: const Icon(Icons.keyboard_arrow_up),
                           tooltip: 'Tie-Breaker nach oben',
                         ),
@@ -323,16 +327,19 @@ class GroupTieBreakerSetup extends StatelessWidget {
                             height: 48,
                           ),
                           padding: EdgeInsets.zero,
-                          onPressed: index == tieBreakers.length - 1
+                          onPressed: index == visible.length - 1
                               ? null
-                              : () async => onMoveTieBreaker(index, 1),
+                              : () async => onMoveTieBreaker(
+                                  tieBreakers.indexOf(visible[index]),
+                                  1,
+                                ),
                           icon: const Icon(Icons.keyboard_arrow_down),
                           tooltip: 'Tie-Breaker nach unten',
                         ),
                         if (allowSelectionChanges && onRemoveTieBreaker != null)
                           IconButton(
                             key: ValueKey(
-                              'group-tie-breaker-remove-${tieBreakers[index]}',
+                              'group-tie-breaker-remove-${visible[index]}',
                             ),
                             constraints: const BoxConstraints.tightFor(
                               width: 48,
@@ -340,10 +347,10 @@ class GroupTieBreakerSetup extends StatelessWidget {
                             ),
                             padding: EdgeInsets.zero,
                             onPressed: () async =>
-                                onRemoveTieBreaker!(tieBreakers[index]),
+                                onRemoveTieBreaker!(visible[index]),
                             icon: const Icon(Icons.remove_circle_outline),
                             tooltip:
-                                '${tieBreakerLabel(tieBreakers[index])} entfernen',
+                                '${tieBreakerLabel(visible[index])} entfernen',
                           ),
                       ],
                     ),
@@ -382,7 +389,14 @@ class GroupTieBreakerSetup extends StatelessWidget {
               ),
           ],
         ),
-        if (tieBreakers.isEmpty)
+        if (visible.length < tieBreakers.length)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Elo ist nur mit verknüpfter Rangliste und verfügbaren Elo-Werten nutzbar.',
+            ),
+          ),
+        if (visible.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text('Es werden keine Tie-Breaker zur Wertung verwendet.'),
@@ -396,6 +410,8 @@ String tieBreakerExplanation(String tieBreaker) => switch (tieBreaker) {
   'points' =>
     'Matchpunkte: Sieg = 3 Punkte, Unentschieden = 1 Punkt, Niederlage = 0. '
         'Es zählen Match-Ergebnisse, nicht die Anzahl einzelner Legs.',
+  'elo' =>
+    'Elo der verknüpften Rangliste zum Turnierstart. Nur für Ranglistenturniere mit vorhandenen Elo-Werten verfügbar.',
   'buchholz' =>
     'Buchholz (Swiss): Summe der Matchpunkte aller gewerteten Gegner dieses '
         'Turniers. Freilose zählen nicht mit.',

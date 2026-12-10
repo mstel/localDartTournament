@@ -97,7 +97,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   Map<String, QualificationPlaceStatus> _qualificationPlaceStatuses = const {};
   bool _autoAdjustQualification = true;
   String _qualificationAdvancementPolicy = 'automatic';
-  bool _allowGroupTieBreakDeciders = true;
+  bool _allowGroupTieBreakDeciders = false;
   TournamentGameFormat _tieBreakGameFormat = const TournamentGameFormat(
     bestOfLegs: 1,
   );
@@ -381,6 +381,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         );
     if (available == _hasSelectedEloRanking) return;
     setState(() => _hasSelectedEloRanking = available);
+    if (available && _eloRatingsByPlayerId.isEmpty) {
+      unawaited(_loadEloRatingsForSeeding());
+    }
   }
 
   Future<void> _loadEloRatingsForSeeding() async {
@@ -2040,9 +2043,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           : const [],
       groupTieBreakers: _isGroupStageForm
           ? List.unmodifiable(
-              _selectedStageType == 'swiss'
-                  ? _swissTieBreakers
-                  : _groupTieBreakers,
+              (_selectedStageType == 'swiss'
+                      ? _swissTieBreakers
+                      : _groupTieBreakers)
+                  .where(
+                    (rule) =>
+                        (_selectedStageType == 'swiss' ||
+                            (rule != 'buchholz' && rule != 'medianBuchholz')) &&
+                        (rule != 'elo' ||
+                            (_hasSelectedEloRanking &&
+                                _eloRatingsByPlayerId.isNotEmpty)),
+                  ),
             )
           : defaultGroupTieBreakers,
       allowGroupTieBreakDeciders:
@@ -2164,7 +2175,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _qualificationPlaceStatuses = const {};
     _autoAdjustQualification = true;
     _qualificationAdvancementPolicy = 'automatic';
-    _allowGroupTieBreakDeciders = true;
+    _allowGroupTieBreakDeciders = false;
     _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
     _selectedExtraGroups.clear();
     _groupTieBreakers
@@ -2211,7 +2222,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _kratzerBonusLifeForHighFinish = stage.kratzerBonusLifeForHighFinish;
       _kratzerHandicapsEnabled = stage.kratzerHandicapsEnabled;
       _stageGameFormat = stage.gameFormat;
-      _allowGroupTieBreakDeciders = stage.allowGroupTieBreakDeciders;
+      _allowGroupTieBreakDeciders = false;
       _tieBreakGameFormat = stage.tieBreakGameFormat;
 
       if (stage.isGroupStage) {
@@ -2298,7 +2309,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _qualificationPlaceStatuses = const {};
         _autoAdjustQualification = true;
         _qualificationAdvancementPolicy = 'automatic';
-        _allowGroupTieBreakDeciders = true;
+        _allowGroupTieBreakDeciders = false;
         _tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1);
         _groupTieBreakers
           ..clear()
@@ -2643,7 +2654,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         ),
       );
       final loadedGroupRatings =
-          needsMatchmakingRatings || _groupMatchmakingRatings.isNotEmpty
+          needsMatchmakingRatings ||
+              _groupMatchmakingRatings.isNotEmpty ||
+              (_effectiveCountsForRanking && _localRankingIds.isNotEmpty)
           ? await _loadGroupRatings()
           : const <String, int>{};
       final stages = List<TournamentStage>.unmodifiable([
@@ -2695,6 +2708,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           boardCount: _plannedBoardCount,
           countsForRanking: _effectiveCountsForRanking,
           rankingIds: _effectiveRankingIds,
+          tieBreakEloRatings: loadedGroupRatings,
           name: name,
           players: _players,
           stages: stages,
@@ -2712,6 +2726,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           boardCount: _plannedBoardCount,
           countsForRanking: _effectiveCountsForRanking,
           rankingIds: _effectiveRankingIds,
+          tieBreakEloRatings: loadedGroupRatings,
           name: name,
           players: _players,
           stages: stages,
@@ -2728,6 +2743,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           boardCount: _plannedBoardCount,
           countsForRanking: _effectiveCountsForRanking,
           rankingIds: _effectiveRankingIds,
+          tieBreakEloRatings: loadedGroupRatings,
           name: name,
           players: _players,
           stages: stages,
@@ -4333,6 +4349,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                             ? _swissTieBreakers
                             : _groupTieBreakers,
                         swiss: _selectedStageType == 'swiss',
+                        availableTieBreakers: availableGroupTieBreakers
+                            .where(
+                              (rule) =>
+                                  (_selectedStageType == 'swiss' ||
+                                      (rule != 'buchholz' &&
+                                          rule != 'medianBuchholz')) &&
+                                  (rule != 'elo' ||
+                                      (_hasSelectedEloRanking &&
+                                          _eloRatingsByPlayerId.isNotEmpty)),
+                            )
+                            .toList(),
                         onMoveTieBreaker: (index, direction) =>
                             _moveGroupTieBreaker(
                               index,
@@ -4349,54 +4376,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                               swiss: _selectedStageType == 'swiss',
                             ),
                       ),
-                      SwitchListTile(
-                        key: const ValueKey('allow-group-deciders'),
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Stechen bei Gleichstand erlauben'),
-                        subtitle: const Text(
-                          'Entscheidungsspiele werden nur bei einem Gleichstand an einer Weiterkommensgrenze angelegt.',
-                        ),
-                        value: _allowGroupTieBreakDeciders,
-                        onChanged: (value) => setState(() {
-                          _markDirty();
-                          _allowGroupTieBreakDeciders = value;
-                        }),
-                      ),
-                      if (_allowGroupTieBreakDeciders) ...[
-                        Text(
-                          'Spielformat fürs Stechen: ${_tieBreakGameFormat.x01Score} Double Out',
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<int>(
-                          key: const ValueKey('tie-break-best-of-legs'),
-                          isExpanded: true,
-                          initialValue: _tieBreakGameFormat.bestOfLegs,
-                          decoration: const InputDecoration(
-                            border: OutlineInputBorder(),
-                            labelText: 'Stechen · Best of Legs',
-                          ),
-                          items: TournamentGameFormat.supportedBestOfLegs
-                              .map(
-                                (legs) => DropdownMenuItem(
-                                  value: legs,
-                                  child: Text('Best of $legs Legs'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (legs) {
-                            if (legs == null) return;
-                            _markDirty();
-                            setState(
-                              () => _tieBreakGameFormat = TournamentGameFormat(
-                                gameType: 'x01',
-                                x01Score: 501,
-                                checkoutType: 'double_out',
-                                bestOfLegs: legs,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
                     ],
                   ),
                 ],

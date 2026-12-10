@@ -608,6 +608,7 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
 
     final parameters = TournamentPlanningParameters.fromJson(saved);
     final planner = TournamentFormatPlanner(parameters: parameters);
+    final activity = TournamentTiming.activitySummary(tournament);
     final formats = <String, TournamentGameFormat>{};
     if (tournament.stages.isEmpty) {
       formats['501-double-out'] = const TournamentGameFormat(
@@ -644,8 +645,95 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
           'Board-Leerstand: '
           '${formatPlanningMinutes(parameters.boardIdleMinutes)} min je Wechsel',
         ),
+        if (activity != null) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Tatsächliche Board-Nutzung',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(
+            'Board-Aktivzeit (Summe): '
+            '${_formatActivityDuration(activity.activeBoardTime)} '
+            'in ${activity.measuredMatches} zeitgemessenen Begegnungen',
+          ),
+          if (activity.averageBoardIdle != null)
+            Text(
+              'Mittlerer Board-Leerstand bis zur nächsten Partie: '
+              '${formatPlanningMinutes(activity.averageBoardIdle!.inSeconds / 60)} min '
+              '(${activity.boardTransitions} Boardwechsel)',
+            ),
+          const SizedBox(height: 8),
+          const Text(
+            'Empfohlene Maßnahmen zur Zeitoptimierung',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          ..._timeOptimizationRecommendations(activity, planner, parameters),
+        ],
       ],
     );
+  }
+
+  List<Widget> _timeOptimizationRecommendations(
+    TournamentActivitySummary activity,
+    TournamentFormatPlanner planner,
+    TournamentPlanningParameters parameters,
+  ) {
+    final recommendations = <Widget>[];
+    for (final observation in activity.formatObservations) {
+      if (observation.matches < 3 || observation.legs < 6) continue;
+      final current = planner.estimatedMinutesPerLeg(observation.format);
+      final suggested = (observation.minutesPerLeg * 10).round() / 10;
+      if ((suggested - current).abs() < 0.1) continue;
+      final format = observation.format;
+      final formatLabel = format.gameType == 'cricket'
+          ? 'Cricket'
+          : '${format.x01Score} ${format.doubleIn ? 'Double In / ' : ''}${format.checkoutLabel}';
+      recommendations.add(
+        Text(
+          '$formatLabel: ca. ${formatPlanningMinutes(suggested)} min/Leg '
+          'statt ${formatPlanningMinutes(current)} min einstellen '
+          '(gemessen: ${observation.legs} Legs in ${observation.matches} Begegnungen).',
+        ),
+      );
+    }
+
+    final averageIdle = activity.averageBoardIdle;
+    if (averageIdle != null && activity.boardTransitions >= 3) {
+      final measuredIdleMinutes = averageIdle.inSeconds / 60;
+      final suggestedIdle = (measuredIdleMinutes * 10).round() / 10;
+      if ((suggestedIdle - parameters.boardIdleMinutes).abs() >= 0.1) {
+        recommendations.add(
+          Text(
+            'Board-Leerstand: ca. ${formatPlanningMinutes(suggestedIdle)} min '
+            'statt ${formatPlanningMinutes(parameters.boardIdleMinutes)} '
+            'min je Wechsel einstellen.',
+          ),
+        );
+      }
+    }
+
+    if (recommendations.isNotEmpty) return recommendations;
+    if (activity.formatObservations.isEmpty && activity.boardTransitions < 3) {
+      return const [
+        Text(
+          'Noch zu wenige verwertbare Zeitmessungen für belastbare Empfehlungen.',
+        ),
+      ];
+    }
+    return const [
+      Text(
+        'Die gemessenen Werte liegen nahe an den eingestellten Zeitannahmen.',
+      ),
+    ];
+  }
+
+  String _formatActivityDuration(Duration duration) {
+    final minutes = duration.inMinutes;
+    final hours = minutes ~/ 60;
+    final remainingMinutes = minutes % 60;
+    return hours == 0
+        ? '$remainingMinutes min'
+        : '$hours h $remainingMinutes min';
   }
 
   void _openPlayer(BuildContext context, TournamentPlayer player) {

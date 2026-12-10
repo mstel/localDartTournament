@@ -12,7 +12,51 @@ class GroupStandingsEngine {
     CreatedTournament? tournament,
   }) {
     if (group.playType == 'swiss') {
-      final rows = SwissEngine.standings(group, tieBreakers: tieBreakers);
+      final eloRatings =
+          tournament != null &&
+              tournament.countsForRanking &&
+              tournament.rankingIds.isNotEmpty
+          ? tournament.tieBreakEloRatings
+          : const <String, int>{};
+      final rows = SwissEngine.standings(
+        group,
+        tieBreakers: tieBreakers,
+        eloRatings: eloRatings,
+      );
+      for (final row in rows) {
+        row.eloRating = _eloFor(tournament, row.player);
+        row.buchholz = SwissEngine.buchholz(group, row.player, rows);
+        row.medianBuchholz = SwissEngine.medianBuchholz(
+          group,
+          row.player,
+          rows,
+        );
+      }
+      rows.sort((a, b) {
+        final comparison = compare(
+          a,
+          b,
+          tieBreakers,
+          matches: group.matches,
+          group: group,
+          standings: rows,
+        );
+        if (comparison != 0) return comparison;
+        if (tournament != null && group.tieResolutionSeed != 0) {
+          final aId = a.player.profileId ?? a.player.name;
+          final bId = b.player.profileId ?? b.player.name;
+          final drawComparison =
+              _stableTieDrawKey(
+                '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$aId',
+              ).compareTo(
+                _stableTieDrawKey(
+                  '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$bId',
+                ),
+              );
+          if (drawComparison != 0) return drawComparison;
+        }
+        return a.player.name.compareTo(b.player.name);
+      });
       if (tournament == null) return rows;
       return [
         ...rows.where(
@@ -28,6 +72,9 @@ class GroupStandingsEngine {
     final standings = {
       for (final player in group.players) player.name: PlayerStanding(player),
     };
+    for (final standing in standings.values) {
+      standing.eloRating = _eloFor(tournament, standing.player);
+    }
 
     for (final match in group.matches.where(
       (match) => match.countsForStatistics && !match.isDecider,
@@ -65,6 +112,18 @@ class GroupStandingsEngine {
     }
 
     final sorted = standings.values.toList();
+    for (final standing in sorted) {
+      standing.buchholz = const GroupTieBreakerEngine().buchholz(
+        group,
+        standing.player,
+        sorted,
+      );
+      standing.medianBuchholz = const GroupTieBreakerEngine().medianBuchholz(
+        group,
+        standing.player,
+        sorted,
+      );
+    }
     sorted.sort((a, b) {
       if (tournament != null) {
         final withdrawalOrder =
@@ -87,12 +146,17 @@ class GroupStandingsEngine {
         standings: sorted,
       );
       if (comparison != 0) return comparison;
-      if (tournament != null) {
+      if (tournament != null && group.tieResolutionSeed != 0) {
         final aId = a.player.profileId ?? a.player.name;
         final bId = b.player.profileId ?? b.player.name;
-        final drawComparison = _stableTieDrawKey(
-          '${tournament.id}|${group.name}|$aId',
-        ).compareTo(_stableTieDrawKey('${tournament.id}|${group.name}|$bId'));
+        final drawComparison =
+            _stableTieDrawKey(
+              '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$aId',
+            ).compareTo(
+              _stableTieDrawKey(
+                '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$bId',
+              ),
+            );
         if (drawComparison != 0) return drawComparison;
       }
       return a.player.name.compareTo(b.player.name);
@@ -121,6 +185,8 @@ class GroupStandingsEngine {
         'points' => second.points.compareTo(first.points),
         'legDifference' => second.legDifference.compareTo(first.legDifference),
         'legsFor' => second.legsFor.compareTo(first.legsFor),
+        'elo' when first.eloRating != null && second.eloRating != null =>
+          second.eloRating!.compareTo(first.eloRating!),
         'headToHead' => _compareHeadToHead(first, second, matches),
         'buchholz' when group != null =>
           const GroupTieBreakerEngine()
@@ -147,6 +213,18 @@ class GroupStandingsEngine {
       if (comparison != 0) return comparison;
     }
     return _compareDecider(first, second, matches);
+  }
+
+  int? _eloFor(CreatedTournament? tournament, TournamentPlayer player) {
+    if (tournament == null ||
+        !tournament.countsForRanking ||
+        tournament.rankingIds.isEmpty ||
+        player.isTeam) {
+      return null;
+    }
+    return tournament.tieBreakEloRatings[player.profileId] ??
+        tournament.tieBreakEloRatings[player.name] ??
+        tournament.tieBreakEloRatings[player.name.trim().toLowerCase()];
   }
 
   int _compareHeadToHead(

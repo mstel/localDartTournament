@@ -59,6 +59,9 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
         'legsFor' => b.standing.legsFor.compareTo(a.standing.legsFor),
         'buchholz' => b.buchholz.compareTo(a.buchholz),
         'medianBuchholz' => b.medianBuchholz.compareTo(a.medianBuchholz),
+        'elo'
+            when a.standing.eloRating != null && b.standing.eloRating != null =>
+          b.standing.eloRating!.compareTo(a.standing.eloRating!),
         _ => 0,
       };
 
@@ -72,11 +75,24 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
       return deciderComparison;
     }
 
-    final groupCompare = a.groupNumber.compareTo(b.groupNumber);
-    if (groupCompare != 0) {
-      return groupCompare;
+    final drawComparison =
+        _tieDrawKey(
+          '${a.tieResolutionSeed}|${a.standing.player.profileId ?? a.standing.player.name}',
+        ).compareTo(
+          _tieDrawKey(
+            '${b.tieResolutionSeed}|${b.standing.player.profileId ?? b.standing.player.name}',
+          ),
+        );
+    if (drawComparison != 0) return drawComparison;
+    return a.groupNumber.compareTo(b.groupNumber);
+  }
+
+  int _tieDrawKey(String value) {
+    var hash = 0x811c9dc5;
+    for (final codeUnit in value.codeUnits) {
+      hash = ((hash ^ codeUnit) * 0x01000193) & 0xffffffff;
     }
-    return a.standing.player.name.compareTo(b.standing.player.name);
+    return hash;
   }
 
   int _compareBestOfDeciders(BestOfCandidate a, BestOfCandidate b) {
@@ -154,6 +170,7 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
             medianBuchholz: group.playType == 'swiss'
                 ? SwissEngine.medianBuchholz(group, standing.player, standings)
                 : 0,
+            tieResolutionSeed: group.tieResolutionSeed,
           ),
         );
       }
@@ -180,8 +197,21 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
+        final showElo =
+            widget.stage.tieBreakers.contains('elo') &&
+            candidates.any((candidate) => candidate.standing.eloRating != null);
+        final showBuchholz = widget.stage.tieBreakers.contains('buchholz');
+        final showMedianBuchholz = widget.stage.tieBreakers.contains(
+          'medianBuchholz',
+        );
+        final extraColumns =
+            (showElo ? 1 : 0) +
+            (showBuchholz ? 1 : 0) +
+            (showMedianBuchholz ? 1 : 0);
         final columnSpacing = availableWidth.isFinite && availableWidth > 260
-            ? ((availableWidth - 260) / 5).clamp(12.0, 36.0).toDouble()
+            ? ((availableWidth - 260) / (5 + extraColumns))
+                  .clamp(12.0, 36.0)
+                  .toDouble()
             : 12.0;
 
         return Container(
@@ -232,13 +262,37 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                     dataTextStyle: textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurface,
                     ),
-                    columns: const [
+                    columns: [
                       DataColumn(label: Text('#')),
                       DataColumn(label: Text('Gruppe')),
                       DataColumn(label: Text('Teilnehmer')),
                       DataColumn(label: Text('Pkt')),
                       DataColumn(label: Text('Legs')),
                       DataColumn(label: Text('Diff')),
+                      if (showBuchholz)
+                        const DataColumn(
+                          label: Tooltip(
+                            message:
+                                'Buchholz (BH): Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
+                            child: Text('BH'),
+                          ),
+                        ),
+                      if (showMedianBuchholz)
+                        const DataColumn(
+                          label: Tooltip(
+                            message:
+                                'Median-Buchholz (MBH): Bei mindestens drei Gegnern entfallen der höchste und niedrigste Wert; bei weniger Gegnern werden alle Matchpunkte addiert.',
+                            child: Text('MBH'),
+                          ),
+                        ),
+                      if (showElo)
+                        const DataColumn(
+                          label: Tooltip(
+                            message:
+                                'Elo-Wertung aus der zum Turnier verknüpften Rangliste.',
+                            child: Text('Elo'),
+                          ),
+                        ),
                     ],
                     rows: [
                       for (var index = 0; index < candidates.length; index++)
@@ -252,6 +306,9 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                           sureTextColor: sureTextColor,
                           possibleRowColor: possibleRowColor,
                           possibleTextColor: possibleTextColor,
+                          showElo: showElo,
+                          showBuchholz: showBuchholz,
+                          showMedianBuchholz: showMedianBuchholz,
                         ),
                     ],
                   ),
@@ -274,6 +331,9 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
     required Color sureTextColor,
     required Color possibleRowColor,
     required Color possibleTextColor,
+    required bool showElo,
+    required bool showBuchholz,
+    required bool showMedianBuchholz,
   }) {
     Color? rowColor;
     Color? textColor;
@@ -313,6 +373,14 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
           ),
         ),
         DataCell(Text('${candidate.standing.legDifference}', style: cellStyle)),
+        if (showBuchholz)
+          DataCell(Text('${candidate.buchholz}', style: cellStyle)),
+        if (showMedianBuchholz)
+          DataCell(Text('${candidate.medianBuchholz}', style: cellStyle)),
+        if (showElo)
+          DataCell(
+            Text('${candidate.standing.eloRating ?? '—'}', style: cellStyle),
+          ),
       ],
     );
   }

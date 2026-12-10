@@ -132,8 +132,10 @@ void main() {
       await tester.tap(find.text('Einstellungen'));
       await tester.pumpAndSettle();
       await _scrollToText(tester, 'Tie Breaker Einstellungen');
-      await tester.tap(find.text('Tie Breaker Einstellungen'));
-      await tester.pumpAndSettle();
+      if (find.byType(GroupTieBreakerSetup).evaluate().isEmpty) {
+        await tester.tap(find.text('Tie Breaker Einstellungen'));
+        await tester.pumpAndSettle();
+      }
 
       final setup = tester.widget<GroupTieBreakerSetup>(
         find.byType(GroupTieBreakerSetup),

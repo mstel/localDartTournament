@@ -68,6 +68,9 @@ void main() {
         'legDifference',
         'legsFor',
         'headToHead',
+        'buchholz',
+        'elo',
+        'medianBuchholz',
       ]);
       expect(
         const GroupStandingsEngine().compare(

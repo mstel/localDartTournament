@@ -681,8 +681,28 @@ void main() {
       MaterialApp(home: TournamentRunPage(tournament: tournament)),
     );
     await tester.pumpAndSettle();
+    expect(group.matches.where((match) => match.isDecider), isEmpty);
+    await selectTournamentResults(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phase abschließen'));
+    await tester.tap(find.text('Phase abschließen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
+    await tester.pumpAndSettle();
     expect(group.matches.where((match) => match.isDecider), isNotEmpty);
-    await selectTournamentDashboard(tester);
+    await tester.tap(find.text('Verstanden'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Phase zurücksetzen'));
     await tester.tap(find.text('Phase zurücksetzen'));
     await tester.pumpAndSettle();
@@ -1225,6 +1245,24 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: TournamentRunPage(tournament: tournament)),
     );
+    await tester.pumpAndSettle();
+
+    expect(
+      groups
+          .expand((group) => group.matches)
+          .where((match) => match.label == 'Beste-N Decider'),
+      isEmpty,
+    );
+    await selectTournamentResults(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phase abschließen'));
+    await tester.tap(find.text('Phase abschließen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
     await tester.pumpAndSettle();
 
     final bestOfDeciders = groups

@@ -300,12 +300,12 @@ class TournamentStageActionsMenu extends StatelessWidget {
         border: Border.all(color: Theme.of(context).colorScheme.outline),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.more_horiz),
-          SizedBox(width: 8),
-          Text('Phasenaktionen'),
+          const Icon(Icons.more_horiz),
+          const SizedBox(width: 8),
+          Flexible(child: Text('Phasenaktionen', softWrap: true)),
         ],
       ),
     ),

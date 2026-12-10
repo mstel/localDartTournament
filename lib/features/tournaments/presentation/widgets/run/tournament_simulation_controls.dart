@@ -19,11 +19,13 @@ class TournamentSimulationControls extends StatelessWidget {
     required this.elapsed,
     required this.canUndo,
     required this.isComplete,
+    required this.isStageComplete,
     required this.eventLog,
     required this.onNextStep,
     required this.onUndo,
     required this.onStop,
     required this.onReset,
+    required this.onAdoptResults,
   });
 
   final TournamentSimulationMode mode;
@@ -39,11 +41,13 @@ class TournamentSimulationControls extends StatelessWidget {
   final Duration elapsed;
   final bool canUndo;
   final bool isComplete;
+  final bool isStageComplete;
   final List<String> eventLog;
   final VoidCallback onNextStep;
   final VoidCallback onUndo;
   final VoidCallback onStop;
   final VoidCallback onReset;
+  final VoidCallback onAdoptResults;
 
   String _elapsedLabel(Duration value) {
     final minutes = value.inMinutes;
@@ -198,12 +202,23 @@ class TournamentSimulationControls extends StatelessWidget {
         runSpacing: 8,
         children: [
           FilledButton.icon(
-            onPressed: isComplete ? null : onNextStep,
+            onPressed: isComplete || isStageComplete ? null : onNextStep,
             icon: const Icon(Icons.skip_next),
             label: Text(
-              isComplete ? 'Simulation abgeschlossen' : 'Nächster Schritt',
+              isComplete
+                  ? 'Simulation abgeschlossen'
+                  : isStageComplete
+                  ? 'Phase simuliert'
+                  : 'Nächster Schritt',
             ),
           ),
+          if (isStageComplete)
+            FilledButton.icon(
+              key: const ValueKey('simulation-adopt-results-button'),
+              onPressed: onAdoptResults,
+              icon: const Icon(Icons.download_done),
+              label: const Text('Ergebnisse übernehmen'),
+            ),
           OutlinedButton.icon(
             onPressed: onStop,
             icon: const Icon(Icons.stop_circle_outlined),

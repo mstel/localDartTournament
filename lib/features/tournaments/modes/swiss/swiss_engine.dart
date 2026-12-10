@@ -1,8 +1,8 @@
 import '../../domain/tournament_models.dart';
 import '../../domain/engines/group_tie_breaker_engine.dart';
 
-/// Dart Swiss: 3/1/0, Buchholz, leg difference, legs won, initial seed.
-/// Future rounds contain empty slots and cannot be scheduled before the barrier.
+/// Swiss scoring and pairing. Tie-break order is supplied by the tournament;
+/// future rounds cannot be scheduled before the previous-round barrier.
 class SwissEngine {
   // Keeping at least half the complete graph available guarantees another
   // perfect matching (an odd field includes a virtual bye opponent).
@@ -46,8 +46,15 @@ class SwissEngine {
     TournamentGroup group, {
     int? beforeRound,
     List<String> tieBreakers = defaultSwissTieBreakers,
+    Map<String, int> eloRatings = const {},
   }) {
     final rows = {for (final p in group.players) p: PlayerStanding(p)};
+    for (final row in rows.values) {
+      row.eloRating =
+          eloRatings[row.player.profileId] ??
+          eloRatings[row.player.name] ??
+          eloRatings[row.player.name.trim().toLowerCase()];
+    }
     final games = group.matches.where(
       (m) => beforeRound == null || m.round < beforeRound,
     );
@@ -99,6 +106,7 @@ class SwissEngine {
   static void advance(
     TournamentGroup group, {
     List<String> tieBreakers = defaultSwissTieBreakers,
+    Map<String, int> eloRatings = const {},
   }) {
     final rounds = group.matches.map((m) => m.round).toSet().toList()..sort();
     for (final r in rounds) {
@@ -109,7 +117,12 @@ class SwissEngine {
       }
       final previous = group.matches.where((m) => m.round < r).toList();
       if (previous.any((m) => !m.isResolved)) return;
-      final table = standings(group, beforeRound: r, tieBreakers: tieBreakers);
+      final table = standings(
+        group,
+        beforeRound: r,
+        tieBreakers: tieBreakers,
+        eloRatings: eloRatings,
+      );
       final ranked = table.map((s) => s.player).toList();
       final points = {for (final s in table) s.player: s.points};
       bool met(TournamentPlayer a, TournamentPlayer b) => previous.any(

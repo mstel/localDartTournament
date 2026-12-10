@@ -72,7 +72,11 @@ void main() {
                           groupPlayType: 'swiss',
                           groups: [group],
                           qualificationPlan: null,
-                          tieBreakers: const ['points'],
+                          tieBreakers: const [
+                            'points',
+                            'buchholz',
+                            'medianBuchholz',
+                          ],
                         ),
                         standingsFor: (g, _) => SwissEngine.standings(g),
                         onEditResult: (_) {},
@@ -89,8 +93,24 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.textContaining('Nächste Runde erst'), findsOneWidget);
-        expect(find.text('Buchholz', skipOffstage: false), findsOneWidget);
+        expect(
+          find.textContaining('Swiss: Die nächste Runde startet'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            'Tie-Breaker: Matchpunkte → Buchholz → Median-Buchholz',
+          ),
+          findsOneWidget,
+        );
+        final standingsExpansion = find.text('Tabelle & Weiterkommen');
+        if (standingsExpansion.evaluate().isNotEmpty) {
+          await tester.ensureVisible(standingsExpansion);
+          await tester.tap(standingsExpansion);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('BH'), findsOneWidget);
+        expect(find.text('MBH'), findsOneWidget);
         if (font.isNotEmpty) {
           await tester.runAsync(() async {
             final render =

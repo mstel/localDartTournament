@@ -1,8 +1,92 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_tie_breaker_engine.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_standings_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Elo resolves equal Swiss results from the tournament snapshot', () {
+    final lower = TournamentPlayer(
+      name: 'Lower Elo',
+      isGenerated: false,
+      profileId: 'lower',
+    );
+    final higher = TournamentPlayer(
+      name: 'Higher Elo',
+      isGenerated: false,
+      profileId: 'higher',
+    );
+    final group = TournamentGroup(
+      name: 'Swiss',
+      playType: 'swiss',
+      players: [lower, higher],
+      matches: [
+        GroupMatch(
+          round: 1,
+          homePlayer: lower,
+          awayPlayer: higher,
+          homeLegs: 2,
+          awayLegs: 2,
+        ),
+      ],
+    );
+    final tournament = CreatedTournament(
+      name: 'Elo test',
+      players: [lower, higher],
+      stages: const [],
+      runStages: const [],
+      countsForRanking: true,
+      rankingIds: const ['elo-ranking'],
+      tieBreakEloRatings: const {'lower': 1100, 'higher': 1400},
+    );
+
+    final standings = const GroupStandingsEngine().calculate(group, const [
+      'points',
+      'elo',
+    ], tournament: tournament);
+
+    expect(standings.map((standing) => standing.player.name), [
+      'Higher Elo',
+      'Lower Elo',
+    ]);
+    expect(standings.first.eloRating, 1400);
+    expect(
+      CreatedTournament.fromJson(tournament.toJson()).tieBreakEloRatings,
+      tournament.tieBreakEloRatings,
+    );
+  });
+
+  test('random tie resolution choice and seed survive persistence', () {
+    final player = _player('Player');
+    final group = TournamentGroup(
+      name: 'Group',
+      playType: 'round_robin',
+      players: [player],
+      matches: const [],
+      tieResolutionSeed: 12345,
+    );
+    final tournament = CreatedTournament(
+      name: 'Tie resolution',
+      players: [player],
+      stages: const [],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Groups',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: null,
+          tieBreakers: const ['points'],
+          tieResolutionMode: 'random',
+        ),
+      ],
+    );
+
+    final restored = CreatedTournament.fromJson(tournament.toJson());
+    final restoredStage = restored.runStages.single as GroupTournamentRunStage;
+
+    expect(restoredStage.tieResolutionMode, 'random');
+    expect(restoredStage.groups.single.tieResolutionSeed, 12345);
+  });
+
   test('median Buchholz omits the highest and lowest opponent scores', () {
     final first = _player('First');
     final second = _player('Second');

@@ -17,6 +17,8 @@ class GroupTieBreakerEngine {
         'points' => second.points.compareTo(first.points),
         'legDifference' => second.legDifference.compareTo(first.legDifference),
         'legsFor' => second.legsFor.compareTo(first.legsFor),
+        'elo' when first.eloRating != null && second.eloRating != null =>
+          second.eloRating!.compareTo(first.eloRating!),
         'headToHead' => _compareHeadToHead(first, second, matches),
         'buchholz' when group != null =>
           buchholz(

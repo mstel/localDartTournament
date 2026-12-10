@@ -16,7 +16,15 @@ void main() {
   });
 
   test('remembers a reordered list on the device', () async {
-    const order = ['legDifference', 'points', 'legsFor', 'headToHead'];
+    const order = [
+      'legDifference',
+      'points',
+      'legsFor',
+      'headToHead',
+      'buchholz',
+      'elo',
+      'medianBuchholz',
+    ];
     final preferences = GroupTieBreakerPreferences();
 
     await preferences.save(order);
@@ -64,7 +72,11 @@ void main() {
     });
 
     final order = await GroupTieBreakerPreferences().load(swiss: true);
-    expect(order, [...defaultSwissTieBreakers.take(5), 'medianBuchholz']);
+    expect(order, [
+      ...defaultSwissTieBreakers.take(5),
+      'elo',
+      'medianBuchholz',
+    ]);
     expect(order.last, 'medianBuchholz');
   });
 

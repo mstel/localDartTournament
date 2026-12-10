@@ -59,6 +59,7 @@ void main() {
     TournamentSimulationMode mode = TournamentSimulationMode.randomStep,
     int minimumMinutes = 1,
     int maximumMinutes = 5,
+    bool stopAtStageBoundary = false,
   }) => TournamentRunSimulation(
     source: source,
     planningParameters: planningParameters,
@@ -67,7 +68,29 @@ void main() {
     minimumMinutes: minimumMinutes,
     maximumMinutes: maximumMinutes,
     runtimeFactory: ProductionTournamentRuntime.new,
+    stopAtStageBoundary: stopAtStageBoundary,
   );
+
+  test('simulation can stop with one completed phase ready to adopt', () {
+    final run = simulation(fixture(boards: 2), 42, stopAtStageBoundary: true);
+
+    var steps = 0;
+    while (!run.isStageComplete && steps++ < 10) {
+      expect(run.nextStep(), isTrue);
+    }
+
+    expect(run.isStageComplete, isTrue);
+    expect(run.isComplete, isFalse);
+    expect(run.tournament.activeStageIndex, 0);
+    final matches = (run.tournament.runStages.single as GroupTournamentRunStage)
+        .groups
+        .single
+        .matches;
+    expect(
+      matches,
+      everyElement(predicate<GroupMatch>((match) => match.hasResult)),
+    );
+  });
 
   test(
     'random boards advance independently and undo restores the full state',

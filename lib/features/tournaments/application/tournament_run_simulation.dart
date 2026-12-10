@@ -22,6 +22,7 @@ class TournamentRunSimulation {
     required int maximumMinutes,
     required TournamentSimulationRuntimeFactory runtimeFactory,
     bool autoStartMatches = true,
+    bool stopAtStageBoundary = false,
   }) : _tournament = CreatedTournament.fromJson(source.toJson()),
        _planningParameters = planningParameters,
        _seed = seed,
@@ -29,6 +30,7 @@ class TournamentRunSimulation {
        _minimumMinutes = minimumMinutes,
        _maximumMinutes = maximumMinutes,
        _autoStartMatches = autoStartMatches,
+       _stopAtStageBoundary = stopAtStageBoundary,
        _runtimeFactory = runtimeFactory,
        _random = _SimulationRandom(seed) {
     if (minimumMinutes < 1 ||
@@ -71,6 +73,9 @@ class TournamentRunSimulation {
     }
     _leagueRuntime?.writeTo(_tournament);
     _appendLog('Simulation gestartet.');
+    _initialResolvedMatchCount = _allMatches()
+        .where((match) => match.isResolved)
+        .length;
     _initialSnapshot = _takeSnapshot();
   }
 
@@ -83,6 +88,7 @@ class TournamentRunSimulation {
   final Map<String, int> _durationByMatch = {};
   final Map<int, int> _boardAvailableAt = {};
   late final _SimulationSnapshot _initialSnapshot;
+  late final int _initialResolvedMatchCount;
   late CreatedTournament _tournament;
   late TournamentSimulationRuntime _runtime;
   LeagueBoardRuntime? _leagueRuntime;
@@ -93,7 +99,9 @@ class TournamentRunSimulation {
   int _maximumMinutes;
   int _elapsedSeconds = 0;
   bool _autoStartMatches;
+  final bool _stopAtStageBoundary;
   bool _isComplete = false;
+  bool _isStageComplete = false;
 
   CreatedTournament get tournament => _tournament;
   int get seed => _seed;
@@ -101,13 +109,27 @@ class TournamentRunSimulation {
   int get minimumMinutes => _minimumMinutes;
   int get maximumMinutes => _maximumMinutes;
   bool get isComplete => _isComplete;
+  bool get isStageComplete => _isStageComplete;
   bool get canUndo => _undoStack.isNotEmpty;
   bool get autoStartMatches => _autoStartMatches;
   List<String> get eventLog => List.unmodifiable(_eventLog);
   Duration get elapsed => Duration(seconds: _elapsedSeconds);
-  int get stepCount => _allMatches().where((match) => match.isResolved).length;
-  int get totalSteps =>
-      math.max(stepCount, _orderOfPlay.entries(_tournament).length);
+  int get stepCount => math.max(
+    0,
+    _allMatches().where((match) => match.isResolved).length -
+        _initialResolvedMatchCount,
+  );
+  int get totalSteps {
+    final entries = _orderOfPlay.entries(_tournament);
+    final relevantEntries = _stopAtStageBoundary
+        ? entries
+              .where(
+                (entry) => entry.stageIndex == _tournament.activeStageIndex,
+              )
+              .length
+        : entries.length;
+    return math.max(stepCount, relevantEntries);
+  }
 
   void setAutoStartMatches(bool value) {
     if (_autoStartMatches == value) return;
@@ -143,12 +165,12 @@ class TournamentRunSimulation {
   }
 
   bool nextStep() {
-    if (_isComplete) return false;
+    if (_isComplete || _isStageComplete) return false;
     final snapshot = _takeSnapshot();
     _undoStack.add(snapshot);
     try {
       _prepareCurrentStage();
-      if (_isComplete) return true;
+      if (_isComplete || _isStageComplete) return true;
 
       _startAvailableMatches();
       var schedule = _currentSchedule();
@@ -171,7 +193,7 @@ class TournamentRunSimulation {
         }
       }
       if (schedule.running.isEmpty) {
-        if (_isComplete) return true;
+        if (_isComplete || _isStageComplete) return true;
         if (!_autoStartMatches) {
           _undoStack.removeLast();
           _appendLog(
@@ -214,7 +236,7 @@ class TournamentRunSimulation {
       }
       _prepareCurrentStage();
       _leagueRuntime?.writeTo(_tournament);
-      if (!_isComplete) _startAvailableMatches();
+      if (!_isComplete && !_isStageComplete) _startAvailableMatches();
       _appendLog('Simulationsschritt abgeschlossen.');
       return true;
     } catch (_) {
@@ -319,7 +341,7 @@ class TournamentRunSimulation {
 
   void _prepareCurrentStage() {
     var transitions = 0;
-    while (!_isComplete) {
+    while (!_isComplete && !_isStageComplete) {
       final stageIndex = _tournament.activeStageIndex;
       if (stageIndex < 0 || stageIndex >= _tournament.stages.length) {
         _isComplete = true;
@@ -340,6 +362,14 @@ class TournamentRunSimulation {
       if (_runtime.hasOpen(stage)) return;
 
       _tournament.completedStageIndexes.add(stageIndex);
+      if (_stopAtStageBoundary) {
+        _isStageComplete = true;
+        _leagueRuntime?.writeTo(_tournament);
+        _appendLog(
+          'Phase abgeschlossen: ${_tournament.stages[stageIndex].name}.',
+        );
+        return;
+      }
       if (stageIndex == _tournament.stages.length - 1) {
         _isComplete = true;
         _tournament.finishedAt = _simulationTime;
@@ -543,6 +573,7 @@ class TournamentRunSimulation {
     durationByMatch: Map<String, int>.from(_durationByMatch),
     eventLog: List<String>.from(_eventLog),
     isComplete: _isComplete,
+    isStageComplete: _isStageComplete,
   );
 
   void _appendLog(String event) {
@@ -570,6 +601,7 @@ class TournamentRunSimulation {
       ..clear()
       ..addAll(snapshot.eventLog);
     _isComplete = snapshot.isComplete;
+    _isStageComplete = snapshot.isStageComplete;
     if (_tournament.leagueMatch == null) {
       _leagueRuntime = null;
     } else {
@@ -589,6 +621,7 @@ class _SimulationSnapshot {
     required this.durationByMatch,
     required this.eventLog,
     required this.isComplete,
+    required this.isStageComplete,
   });
 
   final Map<String, dynamic> tournament;
@@ -598,6 +631,7 @@ class _SimulationSnapshot {
   final Map<String, int> durationByMatch;
   final List<String> eventLog;
   final bool isComplete;
+  final bool isStageComplete;
 }
 
 class _SimulationRandom {

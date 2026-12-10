@@ -83,6 +83,73 @@ void main() {
     expect(TournamentTiming.snapshot(t, start).averageSeconds, isNull);
   });
   test(
+    'activity summary totals board time and averages same-board idle gaps',
+    () {
+      final c = TournamentPlayer.generated(3),
+          d = TournamentPlayer.generated(4);
+      final matches = [
+        GroupMatch(
+          homePlayer: a,
+          awayPlayer: b,
+          round: 1,
+          homeLegs: 2,
+          awayLegs: 0,
+          boardNumber: 1,
+          startedAt: start,
+          finishedAt: start.add(const Duration(minutes: 8)),
+        ),
+        GroupMatch(
+          homePlayer: c,
+          awayPlayer: d,
+          round: 1,
+          homeLegs: 2,
+          awayLegs: 1,
+          boardNumber: 2,
+          startedAt: start,
+          finishedAt: start.add(const Duration(minutes: 10)),
+        ),
+        GroupMatch(
+          homePlayer: a,
+          awayPlayer: c,
+          round: 2,
+          homeLegs: 2,
+          awayLegs: 0,
+          boardNumber: 1,
+          startedAt: start.add(const Duration(minutes: 13)),
+          finishedAt: start.add(const Duration(minutes: 20)),
+        ),
+      ];
+      final tournament = CreatedTournament(
+        name: 'Board usage',
+        players: [a, b, c, d],
+        boardCount: 2,
+        stages: const [
+          TournamentStage(
+            name: 'Groups',
+            type: 'groups',
+            gameFormat: TournamentGameFormat(bestOfLegs: 3),
+          ),
+        ],
+        runStages: [
+          KnockoutTournamentRunStage(name: 'Groups', rounds: [matches]),
+        ],
+      );
+
+      final summary = TournamentTiming.activitySummary(tournament)!;
+
+      expect(summary.activeBoardTime, const Duration(minutes: 25));
+      expect(summary.measuredMatches, 3);
+      expect(summary.boardTransitions, 1);
+      expect(summary.averageBoardIdle, const Duration(minutes: 5));
+      expect(summary.formatObservations.single.legs, 7);
+      expect(summary.formatObservations.single.matches, 3);
+      expect(
+        summary.formatObservations.single.minutesPerLeg,
+        closeTo(25 / 7, 0.001),
+      );
+    },
+  );
+  test(
     'first result backdates the clock by match time without initial board wait',
     () {
       final t = fixture();
@@ -187,10 +254,7 @@ void main() {
     expect(tournament.finishedAt, isNotNull);
 
     league.games[1].score(null, null);
-    TournamentTiming.capture(
-      tournament,
-      const TournamentPlanningParameters(),
-    );
+    TournamentTiming.capture(tournament, const TournamentPlanningParameters());
 
     expect(tournament.finishedAt, isNull);
   });

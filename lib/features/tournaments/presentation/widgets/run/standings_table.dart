@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/tournament_models.dart';
 import '../../../domain/engines/qualification_certainty.dart';
-import '../../../modes/swiss/swiss_engine.dart';
 
 class StandingsTable extends StatefulWidget {
   const StandingsTable({
@@ -53,6 +52,15 @@ class _StandingsTableState extends State<StandingsTable> {
 
   bool _isBestOfCandidatePlace(int place) =>
       _qualificationStatus(place) == QualificationPlaceStatus.comparison;
+  bool get _showBuchholz =>
+      widget.group.playType == 'swiss' &&
+      widget.tieBreakers.contains('buchholz');
+  bool get _showMedianBuchholz =>
+      widget.group.playType == 'swiss' &&
+      widget.tieBreakers.contains('medianBuchholz');
+  bool get _showElo =>
+      widget.tieBreakers.contains('elo') &&
+      widget.standings.any((standing) => standing.eloRating != null);
 
   void _sortBy(int columnIndex) {
     setState(() {
@@ -141,7 +149,9 @@ class _StandingsTableState extends State<StandingsTable> {
         final columnCount =
             8 +
             (widget.showDraws ? 1 : 0) +
-            (widget.group.playType == 'swiss' ? 1 : 0);
+            (_showBuchholz ? 1 : 0) +
+            (_showMedianBuchholz ? 1 : 0) +
+            (_showElo ? 1 : 0);
         final baseSpacing = widget.compact ? 8.0 : 16.0;
         final widestName = widget.standings.fold<double>(
           72,
@@ -211,18 +221,31 @@ class _StandingsTableState extends State<StandingsTable> {
                 const DataColumn(numeric: true, label: Text('Legs')),
                 const DataColumn(numeric: true, label: Text('Diff')),
                 const DataColumn(numeric: true, label: Text('Pkt')),
-                if (widget.group.playType == 'swiss')
-                  DataColumn(
+                if (_showBuchholz)
+                  const DataColumn(
                     numeric: true,
                     label: Tooltip(
-                      message: widget.tieBreakers.contains('medianBuchholz')
-                          ? 'Median-Buchholz: Bei mindestens drei Gegnern entfallen der höchste und niedrigste Wert; bei weniger Gegnern werden alle Matchpunkte addiert.'
-                          : 'Buchholz: Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
-                      child: Text(
-                        widget.tieBreakers.contains('medianBuchholz')
-                            ? 'Median-Buchholz'
-                            : 'Buchholz',
-                      ),
+                      message:
+                          'Buchholz (BH): Summe der Matchpunkte aller gewerteten Gegner; Freilose zählen nicht mit.',
+                      child: Text('BH'),
+                    ),
+                  ),
+                if (_showMedianBuchholz)
+                  const DataColumn(
+                    numeric: true,
+                    label: Tooltip(
+                      message:
+                          'Median-Buchholz (MBH): Bei mindestens drei Gegnern entfallen der höchste und niedrigste Wert; bei weniger Gegnern werden alle Matchpunkte addiert.',
+                      child: Text('MBH'),
+                    ),
+                  ),
+                if (_showElo)
+                  const DataColumn(
+                    numeric: true,
+                    label: Tooltip(
+                      message:
+                          'Elo-Wertung aus der zum Turnier verknüpften Rangliste.',
+                      child: Text('Elo'),
                     ),
                   ),
               ],
@@ -369,10 +392,26 @@ class _StandingsTableState extends State<StandingsTable> {
             fontWeight: fontWeight,
           ),
         ),
-        if (widget.group.playType == 'swiss')
+        if (_showBuchholz)
           DataCell(
             _StandingText(
-              '${widget.tieBreakers.contains('medianBuchholz') ? SwissEngine.medianBuchholz(widget.group, standing.player, widget.standings) : SwissEngine.buchholz(widget.group, standing.player, widget.standings)}',
+              '${standing.buchholz}',
+              textColor: cellTextColor,
+              fontWeight: fontWeight,
+            ),
+          ),
+        if (_showMedianBuchholz)
+          DataCell(
+            _StandingText(
+              '${standing.medianBuchholz}',
+              textColor: cellTextColor,
+              fontWeight: fontWeight,
+            ),
+          ),
+        if (_showElo)
+          DataCell(
+            _StandingText(
+              '${standing.eloRating ?? '—'}',
               textColor: cellTextColor,
               fontWeight: fontWeight,
             ),

@@ -73,7 +73,8 @@ class TournamentWinner {
       tournament: tournament,
     );
     if (standings.isEmpty) return null;
-    if (standings.length > 1 &&
+    if (group.tieResolutionSeed == 0 &&
+        standings.length > 1 &&
         const GroupStandingsEngine().compare(
               standings.first,
               standings[1],

@@ -71,6 +71,51 @@ void main() {
     expect(TournamentWinner.name(tournament), tournament.players[2].name);
   });
 
+  test('a chosen random tie resolution yields a stable tournament winner', () {
+    final players = [
+      TournamentPlayer.generated(1).copyWith(name: 'Ada'),
+      TournamentPlayer.generated(2).copyWith(name: 'Bert'),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: [
+        GroupMatch(
+          homePlayer: players[0],
+          awayPlayer: players[1],
+          round: 1,
+          homeLegs: 1,
+          awayLegs: 1,
+        ),
+      ],
+    );
+    final tournament = CreatedTournament(
+      name: 'Gleichstand',
+      players: players,
+      stages: const [],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppen',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: null,
+          tieBreakers: const [],
+          tieResolutionMode: 'random',
+        ),
+      ],
+      completedStageIndexes: {0},
+      finishedAt: DateTime.utc(2026, 1, 1),
+    );
+
+    expect(TournamentWinner.name(tournament), isNull);
+    group.tieResolutionSeed = 123;
+
+    final winner = TournamentWinner.name(tournament);
+    expect(winner, isIn(['Ada', 'Bert']));
+    expect(TournamentWinner.name(tournament), winner);
+  });
+
   testWidgets('completed Kratzer results page renders without crashing', (
     tester,
   ) async {

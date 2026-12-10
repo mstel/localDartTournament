@@ -17,6 +17,9 @@ const List<String> defaultGroupTieBreakers = [
   'legDifference',
   'legsFor',
   'headToHead',
+  'buchholz',
+  'elo',
+  'medianBuchholz',
 ];
 
 const List<String> defaultSwissTieBreakers = [
@@ -25,16 +28,18 @@ const List<String> defaultSwissTieBreakers = [
   'legDifference',
   'legsFor',
   'headToHead',
+  'elo',
   'medianBuchholz',
 ];
 
 const List<String> availableGroupTieBreakers = [
   'points',
-  'buchholz',
-  'medianBuchholz',
   'legDifference',
   'legsFor',
   'headToHead',
+  'buchholz',
+  'elo',
+  'medianBuchholz',
 ];
 
 enum QualificationPlaceStatus {
@@ -95,6 +100,7 @@ String tieBreakerLabel(String tieBreaker) {
     'points' => 'Matchpunkte',
     'buchholz' => 'Buchholz',
     'medianBuchholz' => 'Median-Buchholz',
+    'elo' => 'Elo',
     'legDifference' => 'Leg-Differenz',
     'legsFor' => 'Gewonnene Legs',
     'headToHead' => 'Direkter Vergleich',
@@ -400,6 +406,7 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
       configVersion: json['tieBreakerConfigVersion'] as int?,
     ),
     allowTieBreakDeciders: json['allowTieBreakDeciders'] as bool? ?? false,
+    tieResolutionMode: json['tieResolutionMode'] as String?,
     tieBreakGameFormat: json['tieBreakGameFormat'] is Map<String, dynamic>
         ? TournamentGameFormat.fromJson(
             json['tieBreakGameFormat'] as Map<String, dynamic>,
@@ -1224,6 +1231,7 @@ class CreatedTournament {
     this.importedArchive,
     bool countsForRanking = true,
     List<String> rankingIds = const [],
+    Map<String, int> tieBreakEloRatings = const {},
     this.activeStageIndex = 0,
     this.boardCount = 1,
     Map<int, String> directorBoardNames = const {},
@@ -1314,6 +1322,7 @@ class CreatedTournament {
        },
        directorGlobalWaitlist = directorGlobalWaitlist ?? GlobalWaitlistState(),
        rankingIds = List<String>.from(rankingIds.take(1)),
+       tieBreakEloRatings = Map<String, int>.unmodifiable(tieBreakEloRatings),
        withdrawals = List<PlayerWithdrawal>.of(withdrawals ?? const []),
        activityLog = List<TournamentActivityEntry>.of(activityLog ?? const []);
 
@@ -1356,6 +1365,11 @@ class CreatedTournament {
       rankingIds: List<String>.unmodifiable(
         (json['rankingIds'] as List? ?? const []).cast<String>(),
       ),
+      tieBreakEloRatings: {
+        for (final entry in (json['tieBreakEloRatings'] as Map? ?? {}).entries)
+          if (entry.key is String && entry.value is int)
+            entry.key as String: entry.value as int,
+      },
       activeStageIndex: json['activeStageIndex'] as int? ?? 0,
       boardCount: (json['boardCount'] as int? ?? 1).clamp(1, 64),
       directorBoardNames: {
@@ -1501,6 +1515,7 @@ class CreatedTournament {
   set countsForRanking(bool value) => _countsForRanking = value;
   String tournamentNotes;
   List<String> rankingIds;
+  Map<String, int> tieBreakEloRatings;
   int activeStageIndex;
   int boardCount;
   final Map<int, String> directorBoardNames;
@@ -1584,6 +1599,8 @@ class CreatedTournament {
       if (importedArchive != null) 'importedArchive': importedArchive!.toJson(),
       if (!countsForRanking) 'countsForRanking': false,
       if (rankingIds.isNotEmpty) 'rankingIds': rankingIds,
+      if (tieBreakEloRatings.isNotEmpty)
+        'tieBreakEloRatings': tieBreakEloRatings,
       'activeStageIndex': activeStageIndex,
       'boardCount': boardCount,
       if (directorBoardNames.isNotEmpty)
@@ -1677,6 +1694,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
     required this.qualificationPlan,
     required this.tieBreakers,
     this.allowTieBreakDeciders = false,
+    this.tieResolutionMode,
     this.tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1),
   });
 
@@ -1685,6 +1703,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
   final QualificationPlan? qualificationPlan;
   final List<String> tieBreakers;
   final bool allowTieBreakDeciders;
+  final String? tieResolutionMode;
   final TournamentGameFormat tieBreakGameFormat;
 
   Map<String, dynamic> toJson() {
@@ -1697,6 +1716,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
       'tieBreakers': tieBreakers,
       'tieBreakerConfigVersion': 2,
       'allowTieBreakDeciders': allowTieBreakDeciders,
+      if (tieResolutionMode != null) 'tieResolutionMode': tieResolutionMode,
       'tieBreakGameFormat': tieBreakGameFormat.toJson(),
     };
   }
@@ -1843,6 +1863,7 @@ class TournamentGroup {
     this.placementMatches = const [],
     this.eliminationLossLimit = 1,
     this.finalEndsTournament = false,
+    this.tieResolutionSeed = 0,
   });
 
   final String name;
@@ -1853,6 +1874,7 @@ class TournamentGroup {
   final List<GroupMatch> placementMatches;
   final int eliminationLossLimit;
   final bool finalEndsTournament;
+  int tieResolutionSeed;
 
   factory TournamentGroup.fromJson(Map<String, dynamic> json) {
     final storedMatches = _mapListFromJson(
@@ -1896,6 +1918,7 @@ class TournamentGroup {
       placementMatches: placements,
       eliminationLossLimit: json['eliminationLossLimit'] as int? ?? 1,
       finalEndsTournament: json['finalEndsTournament'] as bool? ?? false,
+      tieResolutionSeed: json['tieResolutionSeed'] as int? ?? 0,
     );
   }
 
@@ -1913,6 +1936,7 @@ class TournamentGroup {
           .toList(),
       'eliminationLossLimit': eliminationLossLimit,
       'finalEndsTournament': finalEndsTournament,
+      if (tieResolutionSeed != 0) 'tieResolutionSeed': tieResolutionSeed,
     };
   }
 }
@@ -2270,6 +2294,9 @@ class PlayerStanding {
   int legsFor = 0;
   int legsAgainst = 0;
   int points = 0;
+  int? eloRating;
+  int buchholz = 0;
+  int medianBuchholz = 0;
 
   int get legDifference => legsFor - legsAgainst;
 }
@@ -2282,6 +2309,7 @@ class BestOfCandidate {
     required this.standing,
     this.buchholz = 0,
     this.medianBuchholz = 0,
+    this.tieResolutionSeed = 0,
   });
 
   final String groupName;
@@ -2290,6 +2318,7 @@ class BestOfCandidate {
   final PlayerStanding standing;
   final int buchholz;
   final int medianBuchholz;
+  final int tieResolutionSeed;
 }
 
 class QualificationPlan {

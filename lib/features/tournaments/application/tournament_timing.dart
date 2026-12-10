@@ -377,6 +377,99 @@ class TournamentTiming {
       averageMatchDuration: avgDuration,
     );
   }
+
+  static TournamentActivitySummary? activitySummary(
+    CreatedTournament tournament,
+  ) {
+    final measured = matches(tournament)
+        .where(
+          (match) =>
+              match.hasResult &&
+              !match.isAnnulled &&
+              match.startedAt != null &&
+              match.finishedAt != null &&
+              !match.finishedAt!.isBefore(match.startedAt!),
+        )
+        .toList();
+    if (measured.isEmpty) return null;
+
+    final activeSeconds = measured.fold<int>(
+      0,
+      (sum, match) =>
+          sum + match.finishedAt!.difference(match.startedAt!).inSeconds,
+    );
+    final byBoard = <int, List<GroupMatch>>{};
+    for (final match in measured) {
+      final board = match.boardNumber;
+      if (board != null) byBoard.putIfAbsent(board, () => []).add(match);
+    }
+
+    var idleSeconds = 0;
+    var idleTransitions = 0;
+    for (final boardMatches in byBoard.values) {
+      boardMatches.sort((a, b) => a.startedAt!.compareTo(b.startedAt!));
+      for (var index = 1; index < boardMatches.length; index++) {
+        final previous = boardMatches[index - 1];
+        final next = boardMatches[index];
+        final idle = next.startedAt!.difference(previous.finishedAt!);
+        idleSeconds += max(0, idle.inSeconds);
+        idleTransitions++;
+      }
+    }
+
+    final formatsByMatch = <GroupMatch, TournamentGameFormat>{};
+    final league = tournament.leagueMatch;
+    if (league != null) {
+      for (final match in measured) {
+        formatsByMatch[match] = league.gameFormat;
+      }
+    } else {
+      for (final entry in const OrderOfPlayController().entries(tournament)) {
+        if (entry.stageIndex >= 0 &&
+            entry.stageIndex < tournament.stages.length) {
+          formatsByMatch[entry.match] =
+              tournament.stages[entry.stageIndex].gameFormat;
+        }
+      }
+    }
+
+    final observations = <String, _FormatTimingObservation>{};
+    for (final match in measured) {
+      final format = formatsByMatch[match];
+      final legs = (match.homeLegs ?? 0) + (match.awayLegs ?? 0);
+      if (format == null || !match.countsForStatistics || legs <= 0) continue;
+      final key =
+          '${format.gameType}:${format.x01Score}:${format.checkoutType}:'
+          '${format.doubleIn}:${format.bestOfLegs}';
+      final observation = observations.putIfAbsent(
+        key,
+        () => _FormatTimingObservation(format),
+      );
+      observation.matches++;
+      observation.legs += legs;
+      observation.activeSeconds += match.finishedAt!
+          .difference(match.startedAt!)
+          .inSeconds;
+    }
+
+    return TournamentActivitySummary(
+      activeBoardTime: Duration(seconds: activeSeconds),
+      measuredMatches: measured.length,
+      boardTransitions: idleTransitions,
+      averageBoardIdle: idleTransitions == 0
+          ? null
+          : Duration(seconds: (idleSeconds / idleTransitions).round()),
+      formatObservations: [
+        for (final observation in observations.values)
+          TournamentFormatTimingObservation(
+            format: observation.format,
+            matches: observation.matches,
+            legs: observation.legs,
+            activeBoardTime: Duration(seconds: observation.activeSeconds),
+          ),
+      ],
+    );
+  }
 }
 
 class TournamentDurationSummary {
@@ -389,6 +482,48 @@ class TournamentDurationSummary {
   final Duration totalDuration;
   final int playedMatches;
   final Duration? averageMatchDuration;
+}
+
+class TournamentActivitySummary {
+  const TournamentActivitySummary({
+    required this.activeBoardTime,
+    required this.measuredMatches,
+    required this.boardTransitions,
+    required this.averageBoardIdle,
+    required this.formatObservations,
+  });
+
+  final Duration activeBoardTime;
+  final int measuredMatches;
+  final int boardTransitions;
+  final Duration? averageBoardIdle;
+  final List<TournamentFormatTimingObservation> formatObservations;
+}
+
+class TournamentFormatTimingObservation {
+  const TournamentFormatTimingObservation({
+    required this.format,
+    required this.matches,
+    required this.legs,
+    required this.activeBoardTime,
+  });
+
+  final TournamentGameFormat format;
+  final int matches;
+  final int legs;
+  final Duration activeBoardTime;
+
+  double get minutesPerLeg =>
+      legs == 0 ? 0 : activeBoardTime.inSeconds / 60 / legs;
+}
+
+class _FormatTimingObservation {
+  _FormatTimingObservation(this.format);
+
+  final TournamentGameFormat format;
+  int matches = 0;
+  int legs = 0;
+  int activeSeconds = 0;
 }
 
 class TimingSnapshot {

@@ -92,10 +92,12 @@ class _GroupStageRunSectionState extends State<GroupStageRunSection> {
                 const SizedBox(height: 12),
               ],
               if (stage.groups.any((g) => g.playType == 'swiss'))
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
-                    'Swiss: Nächste Runde erst nach allen Ergebnissen der vorherigen Runde. Wertung: Punkte, Buchholz (Gegnerpunkte), Leg-Differenz, gewonnene Legs, Startreihenfolge. Freilos: 3 Punkte, kein gespieltes Match.',
+                    'Swiss: Die nächste Runde startet nach allen Ergebnissen der vorherigen Runde. '
+                    'Tie-Breaker: ${stage.tieBreakers.isEmpty ? 'keine' : stage.tieBreakers.map(tieBreakerLabel).join(' → ')}. '
+                    'Freilos: 3 Punkte, kein gespieltes Match.',
                   ),
                 ),
               if (compact && stage.groups.length > 1) ...[

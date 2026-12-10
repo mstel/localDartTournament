@@ -40,7 +40,13 @@ void main() {
   testWidgets('results statistics show zero and recorded best performances', (
     tester,
   ) async {
-    final tournament = resultsFixture();
+    final tournament = CreatedTournament.fromJson({
+      ...resultsFixture().toJson(),
+      'planningParameterSnapshot': const {
+        'minutes501DoubleOut': 3.5,
+        'boardIdleMinutes': 3.5,
+      },
+    });
     final stage = tournament.runStages.single as KnockoutTournamentRunStage;
     stage.matches.single.bestPerformances = const [
       BestPerformance(
@@ -169,6 +175,83 @@ void main() {
       'Geschätzte Turnierdauer: 3h 40m (2h 56m–4h 24m)',
     );
     expect(find.textContaining('Ø '), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('completed results recommend timing values from measured play', (
+    tester,
+  ) async {
+    final tournament = CreatedTournament.fromJson({
+      ...resultsFixture().toJson(),
+      'planningParameterSnapshot': const {
+        'minutes501DoubleOut': 3.5,
+        'boardIdleMinutes': 3.5,
+      },
+    });
+    final stage = tournament.runStages.single as KnockoutTournamentRunStage;
+    final start = DateTime(2026, 1, 1, 10);
+    for (var index = 0; index < 4; index++) {
+      final matchStart = start.add(Duration(minutes: index * 12));
+      stage.rounds.first.add(
+        GroupMatch(
+          homePlayer: tournament.players.first,
+          awayPlayer: tournament.players.last,
+          round: 1,
+          homeLegs: 2,
+          awayLegs: 1,
+          boardNumber: 1,
+          startedAt: matchStart,
+          finishedAt: matchStart.add(const Duration(minutes: 7)),
+        ),
+      );
+    }
+    tournament
+      ..startedAt = start
+      ..finishedAt = start.add(const Duration(hours: 1));
+    tournament.stages.add(
+      const TournamentStage(
+        name: 'Finale',
+        type: 'single_knockout',
+        gameFormat: TournamentGameFormat(bestOfLegs: 3),
+        knockoutParticipantCount: 2,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentResultsPage(
+          tournament: tournament,
+          database: _EmptyRankingDatabase(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Empfohlene Maßnahmen zur Zeitoptimierung'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Board-Aktivzeit (Summe): 28 min'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Mittlerer Board-Leerstand bis zur nächsten Partie: 5 min',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        '501 Double Out: ca. 2,3 min/Leg statt 3,5 min einstellen',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Board-Leerstand: ca. 5 min statt 3,5 min je Wechsel einstellen',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
   testWidgets(
