@@ -1351,7 +1351,7 @@ void main() {
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Anzahl Teilnehmende'),
-      '6',
+      '16',
     );
     await revealPlayerGenerator(tester);
     await tester.tap(find.text('Teilnehmer erzeugen'));
@@ -1372,7 +1372,11 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey('group-count-field')),
-      '2',
+      '4',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('group-qualifier-count-field')),
+      '8',
     );
     await tester.pumpAndSettle();
     expect(
@@ -1429,6 +1433,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gruppenphase').last);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-count-field')), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('group-qualifier-count-field')),
+          )
+          .controller!
+          .text,
+      '0',
+    );
+    expect(
+      find.textContaining('Eine Gruppe mit allen Weiterkommenden aus'),
+      findsOneWidget,
+    );
+    expect(find.text('28 Begegnungen in dieser Phase'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byTooltip('Phase hinzufügen'),
       -400,

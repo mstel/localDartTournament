@@ -6103,6 +6103,10 @@ class _TournamentSecondScreenViewState
     bool expand = true,
   }) {
     final colors = _displayColors(context);
+    final pendingManualGroupAssignment =
+        activeIndex >= 0 &&
+        activeIndex < t.stages.length &&
+        t.stages[activeIndex].hasPendingManualGroupAssignment;
     final runningMatches = const OrderOfPlayController()
         .plan(t, activeIndex)
         .running;
@@ -6119,9 +6123,11 @@ class _TournamentSecondScreenViewState
     );
     final previewGate = TournamentDirectorSnapshot(t, activeIndex);
     final scheduleOverview = previewGate.scheduleOverview;
-    final previewableEntries = orderedEntries
-        .where((entry) => previewGate.isPreviewableMatch(entry.match))
-        .toList();
+    final previewableEntries = pendingManualGroupAssignment
+        ? const <PlayEntry>[]
+        : orderedEntries
+              .where((entry) => previewGate.isPreviewableMatch(entry.match))
+              .toList();
     final legacyGroups = stage is GroupTournamentRunStage
         ? [
             for (final group in stage.groups)
@@ -6153,72 +6159,107 @@ class _TournamentSecondScreenViewState
                 totalMatches: _countMatchesForProgress(stage),
               ),
           ];
-    final recommendedGroups = switch (scheduleOverview.presentation) {
-      DirectorSchedulePresentation.groupFull ||
-      DirectorSchedulePresentation.groupFirstOnly =>
-        stage is GroupTournamentRunStage
-            ? [
-                for (final group in stage.groups)
-                  RecommendedMatchGroup(
-                    name: group.name,
-                    matches: [
-                      for (final assignment
-                          in scheduleOverview.groups[tournamentGroupBoardKey(
-                                activeIndex,
-                                group.name,
-                              )] ??
-                              const <BoardAssignment>[])
-                        assignment.entry.match,
+    final recommendedGroups = pendingManualGroupAssignment
+        ? const <RecommendedMatchGroup>[]
+        : switch (scheduleOverview.presentation) {
+            DirectorSchedulePresentation.groupFull ||
+            DirectorSchedulePresentation.groupFirstOnly =>
+              stage is GroupTournamentRunStage
+                  ? [
+                      for (final group in stage.groups)
+                        RecommendedMatchGroup(
+                          name: group.name,
+                          matches: [
+                            for (final assignment
+                                in scheduleOverview
+                                        .groups[tournamentGroupBoardKey(
+                                      activeIndex,
+                                      group.name,
+                                    )] ??
+                                    const <BoardAssignment>[])
+                              assignment.entry.match,
+                          ],
+                          isDelayed: flowPriority.delayedGroups.contains(
+                            group.name,
+                          ),
+                          playedMatches: _matchesOfGroup(group)
+                              .where(
+                                (match) => match.hasPlayers && match.hasResult,
+                              )
+                              .length,
+                          totalMatches: _matchesOfGroup(
+                            group,
+                          ).where((match) => match.hasPlayers).length,
+                        ),
+                    ]
+                  : [
+                      if (stage != null)
+                        RecommendedMatchGroup(
+                          name: stage.name,
+                          matches: [
+                            for (final assignments
+                                in scheduleOverview.groups.values)
+                              for (final assignment in assignments)
+                                assignment.entry.match,
+                          ],
+                          playedMatches: _matchesOf(
+                            stage,
+                          ).where((match) => match.hasResult).length,
+                          totalMatches: _countMatchesForProgress(stage),
+                        ),
                     ],
-                    isDelayed: flowPriority.delayedGroups.contains(group.name),
-                    playedMatches: _matchesOfGroup(group)
-                        .where((match) => match.hasPlayers && match.hasResult)
-                        .length,
-                    totalMatches: _matchesOfGroup(
-                      group,
-                    ).where((match) => match.hasPlayers).length,
-                  ),
-              ]
-            : [
-                if (stage != null)
-                  RecommendedMatchGroup(
-                    name: stage.name,
-                    matches: [
-                      for (final assignments in scheduleOverview.groups.values)
-                        for (final assignment in assignments)
-                          assignment.entry.match,
-                    ],
-                    playedMatches: _matchesOf(
-                      stage,
-                    ).where((match) => match.hasResult).length,
-                    totalMatches: _countMatchesForProgress(stage),
-                  ),
-              ],
-      DirectorSchedulePresentation.globalFlat ||
-      DirectorSchedulePresentation.globalPerBoard => [
-        RecommendedMatchGroup(
-          name:
-              scheduleOverview.presentation ==
-                  DirectorSchedulePresentation.globalFlat
-              ? 'Vorschläge für freie Boards'
-              : 'Vorschläge je Board',
-          matches: [
-            for (final assignment in scheduleOverview.suggestions)
-              assignment.entry.match,
-          ],
-          playedMatches: stage == null
-              ? null
-              : _matchesOf(stage).where((match) => match.hasResult).length,
-          totalMatches: stage == null ? null : _countMatchesForProgress(stage),
-        ),
-      ],
-      _ => legacyGroups,
-    };
+            DirectorSchedulePresentation.globalFlat ||
+            DirectorSchedulePresentation.globalPerBoard => [
+              RecommendedMatchGroup(
+                name:
+                    scheduleOverview.presentation ==
+                        DirectorSchedulePresentation.globalFlat
+                    ? 'Vorschläge für freie Boards'
+                    : 'Vorschläge je Board',
+                matches: [
+                  for (final assignment in scheduleOverview.suggestions)
+                    assignment.entry.match,
+                ],
+                playedMatches: stage == null
+                    ? null
+                    : _matchesOf(
+                        stage,
+                      ).where((match) => match.hasResult).length,
+                totalMatches: stage == null
+                    ? null
+                    : _countMatchesForProgress(stage),
+              ),
+            ],
+            _ => legacyGroups,
+          };
     final hasOpenMatches = recommendedGroups.any(
       (group) =>
           group.matches.any((match) => match.hasPlayers && !match.isResolved),
     );
-    final recommendedContent = widget.tournament.directorModeEnabled
+    final recommendedContent =
+        pendingManualGroupAssignment && !widget.tournament.directorModeEnabled
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final columns = constraints.maxWidth >= 460 ? 2 : 1;
+              final width =
+                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (var board = 1; board <= t.boardCount; board++)
+                    _buildGroupAssignmentWaitingBoardTile(
+                      context,
+                      t,
+                      board,
+                      width: width,
+                    ),
+                ],
+              );
+            },
+          )
+        : widget.tournament.directorModeEnabled
         ? FutureBuilder<Map<String, List<PlayerInsight>>>(
             future: _playerInsights,
             builder: (context, snapshot) => _buildDirectorBoardQueue(
@@ -6415,6 +6456,14 @@ class _TournamentSecondScreenViewState
                                 width: width,
                                 playerInsights:
                                     insightSnapshot.data ?? const {},
+                              );
+                            }
+                            if (pendingManualGroupAssignment) {
+                              return _buildGroupAssignmentWaitingBoardTile(
+                                context,
+                                widget.tournament,
+                                board,
+                                width: width,
                               );
                             }
                             if (widget.tournament.blockedBoards.contains(
@@ -6911,6 +6960,31 @@ class _TournamentSecondScreenViewState
     Object? playerInsightsError,
   }) {
     final colors = _displayColors(context);
+    if (activeIndex >= 0 &&
+        activeIndex < tournament.stages.length &&
+        tournament.stages[activeIndex].hasPendingManualGroupAssignment) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 6.0;
+          final columns = constraints.maxWidth >= 460 ? 2 : 1;
+          final width =
+              (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              for (var board = 1; board <= tournament.boardCount; board++)
+                _buildGroupAssignmentWaitingBoardTile(
+                  context,
+                  tournament,
+                  board,
+                  width: width,
+                ),
+            ],
+          );
+        },
+      );
+    }
     final snapshot = TournamentDirectorSnapshot(tournament, activeIndex);
     if (snapshot.usesGlobalWaitlist) {
       return _buildGlobalWaitlistSecondScreen(
@@ -6919,6 +6993,7 @@ class _TournamentSecondScreenViewState
         playerInsightsError: playerInsightsError,
       );
     }
+
     final flowPriority = TournamentFlowPriority.forStage(
       tournament.runStages[activeIndex],
       settings: _prioritySettings,
@@ -7318,6 +7393,19 @@ class _TournamentSecondScreenViewState
                                                                         CrossAxisAlignment
                                                                             .start,
                                                                     children: [
+                                                                      if (upcoming[index]
+                                                                          .isPlayabilityFallback)
+                                                                        Text(
+                                                                          'Spielbare Alternative · nicht in fester Reihenfolge',
+                                                                          style: TextStyle(
+                                                                            color:
+                                                                                colors.accent,
+                                                                            fontSize:
+                                                                                10,
+                                                                            fontWeight:
+                                                                                FontWeight.w600,
+                                                                          ),
+                                                                        ),
                                                                       Text(
                                                                         upcoming[index]
                                                                             .entry
@@ -7391,6 +7479,41 @@ class _TournamentSecondScreenViewState
           ),
         );
       },
+    );
+  }
+
+  Widget _buildGroupAssignmentWaitingBoardTile(
+    BuildContext context,
+    CreatedTournament tournament,
+    int board, {
+    required double width,
+  }) {
+    final colors = _displayColors(context);
+    return SizedBox(
+      width: width,
+      child: Container(
+        key: ValueKey('second-screen-group-assignment-wait-board-$board'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: colors.card,
+          border: Border.all(color: colors.accent, width: 2),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tournament.boardDisplayName(board),
+              style: TextStyle(color: colors.text, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Warte auf Gruppenzuweisung',
+              style: TextStyle(color: colors.mutedText),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -125,6 +125,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   String _selectedStageType = 'groups';
   bool get _isGroupStageForm =>
       _selectedStageType == 'groups' || _selectedStageType == 'swiss';
+  bool get _isFollowUpGroupStage =>
+      _isGroupStageForm && _previousStageForCurrentForm()?.isGroupStage == true;
   String get _selectedGroupPlayType =>
       _selectedStageType == 'swiss' ? 'swiss' : 'round_robin';
   String _knockoutSeedingMode = 'cross';
@@ -596,6 +598,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   }
 
   List<int> _calculateGroupSizes() {
+    if (_selectedStageType == 'groups' && _isFollowUpGroupStage) {
+      final participantCount = _inheritedParticipantCount() ?? 0;
+      return participantCount > 0 ? [participantCount] : const [];
+    }
     if (_selectedStageType == 'swiss') {
       final participantCount = _inheritedParticipantCount() ?? _players.length;
       return participantCount > 0 ? [participantCount] : const [];
@@ -904,7 +910,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
   int? _groupQualifierCount() {
     final participantCount = int.tryParse(_groupQualifierCountController.text);
-    if (participantCount == null || participantCount < 2) {
+    if (participantCount == null || participantCount < 0) {
       return null;
     }
 
@@ -1933,7 +1939,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       return;
     }
     final addKnockoutAfterGroups =
-        _editingStageIndex == null && _selectedStageType == 'groups';
+        _editingStageIndex == null &&
+        _stages.isEmpty &&
+        _selectedStageType == 'groups';
     setState(() {
       final stage = _currentStageConfiguration();
 
@@ -2041,10 +2049,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ? _groupDrawOnStart
           : false,
       groupAssignmentMode: _isGroupStageForm
-          ? _groupAllocationMode.name
+          ? _isFollowUpGroupStage
+                ? GroupPlayerAllocationMode.strengthLevels.name
+                : _groupAllocationMode.name
           : 'strengthLevels',
       groupSlotOrder:
           _selectedStageType == 'groups' &&
+              !_isFollowUpGroupStage &&
               _groupAllocationMode == GroupPlayerAllocationMode.manual
           ? List<int?>.unmodifiable(_manualGroupSlotOrder ?? const [])
           : const [],
@@ -2355,19 +2366,25 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             )
               () {
                 final stage = suggestion.configurations[index];
-                if (suggestion.configurations.length == 1 &&
-                    stage.isGroupStage) {
-                  return TournamentStage.fromJson({
-                    ...stage.toJson(),
-                    'groupAssignmentMode': 'manual',
-                    'qualifiedParticipantCount': null,
-                    'fixedQualifiersByGroup': const <int>[],
-                    'qualificationSummary': null,
-                  });
+                if (!stage.isGroupStage) return stage;
+                final configured = stage.copyWith(
+                  groupAssignmentMode: index == 0
+                      ? GroupPlayerAllocationMode.manual.name
+                      : GroupPlayerAllocationMode.strengthLevels.name,
+                );
+                if (index != suggestion.configurations.length - 1) {
+                  return configured;
                 }
-                return stage.isGroupStage
-                    ? stage.copyWith(groupAssignmentMode: 'manual')
-                    : stage;
+                return TournamentStage.fromJson({
+                  ...configured.toJson(),
+                  'qualifiedParticipantCount': 0,
+                  'fixedQualifiersByGroup': const <int>[],
+                  'qualifiersByGroup': const <int>[],
+                  'extraQualifierRank': null,
+                  'extraQualifierCount': null,
+                  'qualificationSummary': null,
+                  'qualificationPlaceStatuses': const <String, String>{},
+                });
               }(),
           ]);
         _plannedBoardCount = suggestion.boardCount.clamp(1, 64);
@@ -3779,9 +3796,18 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                             }
 
                             final previousStageType = _selectedStageType;
+                            final inheritsGroupParticipants =
+                                value == 'groups' &&
+                                _previousStageForCurrentForm()?.isGroupStage ==
+                                    true;
                             setState(() {
                               _markDirty();
                               _selectedStageType = value;
+                              if (inheritsGroupParticipants) {
+                                _groupCountController.text = '1';
+                                _groupQualifierCountController.text = '0';
+                                _groupQualifierCountEdited = true;
+                              }
                               if (value == 'kratzer') {
                                 _countsForRanking = false;
                                 _localRankingIds.clear();
@@ -4032,7 +4058,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 ),
                 if (_isGroupStageForm) ...[
                   const SizedBox(height: 12),
-                  if (_selectedStageType == 'groups')
+                  if (_selectedStageType == 'groups' && !_isFollowUpGroupStage)
                     _responsiveFormRow(
                       leading: TextField(
                         key: const ValueKey('group-count-field'),
@@ -4052,9 +4078,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                         child: GroupSizePreview(groupSizes: groupSizes),
                       ),
                       breakpoint: 520,
+                    )
+                  else if (_isFollowUpGroupStage)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Eine Gruppe mit allen Weiterkommenden aus '
+                        '${_previousStageForCurrentForm()!.name}.',
+                      ),
                     ),
                   const SizedBox(height: 12),
-                  if (_selectedStageType == 'groups')
+                  if (_selectedStageType == 'groups' && !_isFollowUpGroupStage)
                     ExpertSetupSection(
                       title: 'Gruppenoptionen',
                       summary: 'Verteilung und Wiederholungen',

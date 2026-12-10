@@ -1320,7 +1320,9 @@ class _TournamentDirectorDashboardState
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Text(
-                                    '${identical(assignment.entry.match, suggestion?.entry.match)
+                                    '${assignment.isPlayabilityFallback
+                                        ? 'Spielbare Alternative (außer Reihenfolge): '
+                                        : identical(assignment.entry.match, suggestion?.entry.match)
                                         ? 'Nächste Partie: '
                                         : identical(assignment.entry.match, alternative?.entry.match)
                                         ? 'Alternative Partie: '

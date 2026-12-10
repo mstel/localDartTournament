@@ -22,10 +22,16 @@ class PlayEntry {
 }
 
 class BoardAssignment {
-  const BoardAssignment(this.entry, this.block, this.board);
+  const BoardAssignment(
+    this.entry,
+    this.block,
+    this.board, {
+    this.isPlayabilityFallback = false,
+  });
   final PlayEntry entry;
   final int block;
   final int board;
+  final bool isPlayabilityFallback;
 }
 
 class BoardSchedule {

@@ -44,6 +44,19 @@ void main() {
     );
   });
 
+  test('a terminal group stage with zero qualifiers is valid', () {
+    const finalGroups = TournamentStage(
+      name: 'Finale',
+      type: 'groups',
+      qualifiedParticipantCount: 0,
+    );
+
+    expect(
+      TournamentCreationController.finalStageAdvancementError([finalGroups]),
+      isNull,
+    );
+  });
+
   test(
     'new tournaments default to four boards and persist before returning',
     () async {

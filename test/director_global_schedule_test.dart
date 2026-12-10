@@ -255,6 +255,87 @@ void main() {
   );
 
   test(
+    'fixed group schedule replaces three blocked suggestions with a playable fallback',
+    () {
+      final players = [
+        for (var index = 1; index <= 8; index++)
+          TournamentPlayer.generated(index),
+      ];
+      List<GroupMatch> roundRobin(List<TournamentPlayer> members) => [
+        for (var home = 0; home < members.length; home++)
+          for (var away = home + 1; away < members.length; away++)
+            GroupMatch(
+              homePlayer: members[home],
+              awayPlayer: members[away],
+              round: 1,
+            ),
+      ];
+      final activeGroup = TournamentGroup(
+        name: 'A',
+        playType: 'round_robin',
+        players: players.sublist(0, 5),
+        matches: roundRobin(players.sublist(0, 5)),
+      );
+      final runningMatch = activeGroup.matches[3]
+        ..boardNumber = 2
+        ..startedAt = DateTime(2026);
+      final tournament = CreatedTournament(
+        id: 'fixed-group-playability-fallback',
+        name: 'Fallback',
+        players: players,
+        stages: const [],
+        boardCount: 2,
+        directorModeEnabled: true,
+        directorSchedulingStrategy: 'group',
+        directorPlayOrderMode: 'fixed_schedule',
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Gruppenphase',
+            groupPlayType: 'round_robin',
+            groups: [activeGroup],
+            qualificationPlan: null,
+            tieBreakers: defaultGroupTieBreakers,
+          ),
+        ],
+      )..directorGroupBoardAssignments['0:A'] = [1];
+      runningMatch.startedPlayers = controller
+          .entries(tournament)
+          .singleWhere((entry) => identical(entry.match, runningMatch))
+          .playerSignature;
+      controller.initializeFixedSchedule(tournament);
+
+      final snapshot = TournamentDirectorSnapshot(tournament, 0);
+      final scheduleEntries = snapshot.upcomingForBoard(1);
+      expect(scheduleEntries, hasLength(greaterThanOrEqualTo(3)));
+      expect(
+        scheduleEntries
+            .take(3)
+            .every(
+              (assignment) =>
+                  assignment.entry.match.homePlayer == players[0] ||
+                  assignment.entry.match.awayPlayer == players[0],
+            ),
+        isTrue,
+      );
+      expect(
+        snapshot.schedule.blockingRunning.single.match,
+        same(runningMatch),
+      );
+
+      final suggestions = snapshot.suggestionsForBoard(1);
+      expect(suggestions, hasLength(3));
+      for (var index = 0; index < 2; index++) {
+        expect(
+          suggestions[index].entry.match,
+          same(scheduleEntries[index].entry.match),
+        );
+      }
+      expect(suggestions.last.isPlayabilityFallback, isTrue);
+      expect(snapshot.canStart(suggestions.last.entry), isTrue);
+    },
+  );
+
+  test(
     'fixed + global start suggestion follows the flat list on a stale board',
     () {
       final t = twoGroupFixture(boards: 6)

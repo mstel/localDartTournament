@@ -505,7 +505,35 @@ class TournamentDirectorSnapshot {
     final assignments = isFixedSchedule
         ? upcomingForBoard(board)
         : _selectableAssignments();
-    return assignments.take(limit).toList();
+    final visible = assignments.take(limit).toList();
+    if (!isFixedSchedule ||
+        isGlobalStrategy ||
+        limit < 3 ||
+        visible.length < 3 ||
+        visible.take(3).any((assignment) => canStart(assignment.entry))) {
+      return visible;
+    }
+
+    BoardAssignment? fallback;
+    for (final assignment in _selectableAssignments()) {
+      if (visible.any(
+        (shown) => identical(shown.entry.match, assignment.entry.match),
+      )) {
+        continue;
+      }
+      fallback = assignment;
+      break;
+    }
+    if (fallback == null) return visible;
+    return [
+      ...visible.take(2),
+      BoardAssignment(
+        fallback.entry,
+        fallback.block,
+        board,
+        isPlayabilityFallback: true,
+      ),
+    ];
   }
 
   /// Every entry shown in the shared waitlist, including entries that are

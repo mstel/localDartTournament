@@ -1,3 +1,16 @@
+# 5.0.6+174
+
+- **Turnierform-Suche**: Eine finale Gruppenphase wird mit 0 Weiterkommenden
+  vorgeschlagen. Folge-Gruppenphasen übernehmen nur die tatsächlichen
+  Weiterkommenden, verwenden eine gemeinsame Gruppe und lassen keine erneute
+  Gruppeneinteilung zu.
+- **Gruppenzuweisung**: Solange eine manuelle Gruppenzuweisung offen ist,
+  zeigt der Zweitmonitor an den Boards „Warte auf Gruppenzuweisung“ statt
+  hypothetischer Begegnungen.
+- **Leitungsmodus**: Sind im festen Spielplan alle drei Vorschläge wegen
+  belegter Teilnehmer nicht startbar, ersetzt eine startbare Partie den
+  dritten Vorschlag und wird als Abweichung von der Reihenfolge markiert.
+
 # 5.0.5+173
 
 - **Windows-Desktop-Update**: Der Updater wartet zuerst auf ein reguläres

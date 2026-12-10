@@ -169,6 +169,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'pending manual group assignment hides hypothetical board matches',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final players = [
+        for (var index = 1; index <= 4; index++)
+          TournamentPlayer.generated(index).copyWith(name: 'Teilnehmer $index'),
+      ];
+      final groups = [
+        for (var groupIndex = 0; groupIndex < 2; groupIndex++)
+          TournamentGroup(
+            name: 'Gruppe ${groupIndex == 0 ? 'A' : 'B'}',
+            playType: 'round_robin',
+            players: players.sublist(groupIndex * 2, groupIndex * 2 + 2),
+            matches: [
+              GroupMatch(
+                homePlayer: players[groupIndex * 2],
+                awayPlayer: players[groupIndex * 2 + 1],
+                round: 1,
+              ),
+            ],
+          ),
+      ];
+      final tournament = CreatedTournament(
+        name: 'Manuelle Gruppenzuweisung',
+        players: players,
+        boardCount: 2,
+        directorModeEnabled: true,
+        stages: const [
+          TournamentStage(
+            name: 'Gruppenphase',
+            type: 'groups',
+            groupCount: 2,
+            groupSizes: [2, 2],
+            groupAssignmentMode: 'manual',
+          ),
+        ],
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Gruppenphase',
+            groupPlayType: 'round_robin',
+            groups: groups,
+            qualificationPlan: null,
+            tieBreakers: defaultGroupTieBreakers,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TournamentSecondScreenView(
+              tournament: tournament,
+              isStandaloneWindow: true,
+              storage: _MemoryTournamentStorage([tournament]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Warte auf Gruppenzuweisung'), findsAtLeastNWidgets(2));
+      expect(find.text('Teilnehmer 1 · Teilnehmer 2'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('dynamic + global monitor shows one shared fixed waitlist', (
     tester,
   ) async {

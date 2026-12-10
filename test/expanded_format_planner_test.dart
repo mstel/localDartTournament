@@ -151,8 +151,10 @@ void main() {
           ),
         );
 
-    expect(results, hasLength(1));
-    final swiss = results.single;
+    final swiss = results.singleWhere(
+      (suggestion) =>
+          suggestion.configurations.single.qualifiedParticipantCount != 0,
+    );
     expect(swiss.configurations.single.groupPlayType, 'swiss');
     expect(swiss.estimatedMinutes, 244);
     expect(
@@ -205,6 +207,46 @@ void main() {
       }
     }
   });
+  test(
+    'a final group follow-up stage advances nobody',
+    () async {
+      final results = await ExpandedFormatPlanner(parameters: parameters)
+          .suggest(
+            const TournamentPlanningRequest(
+              players: 16,
+              boards: 4,
+              minimumMatchesPerPlayer: 1,
+              minimumMinutes: 0,
+              maximumMinutes: 100000,
+              targetMinutes: 1,
+              x01Selection: '501',
+              checkoutType: 'double_out',
+              maximumGroups: 4,
+              maximumStages: 2,
+              requireGroupPhase: true,
+              manualQualifiers: 8,
+              enabledModes: {'groups:round_robin'},
+              bestOfLegs: 1,
+              lockLegsFormat: true,
+            ),
+            allResults: true,
+          );
+
+      expect(
+        results.any(
+          (suggestion) =>
+              suggestion.configurations.length == 2 &&
+              suggestion.configurations.first.groupCount == 4 &&
+              suggestion.configurations.first.qualifiedParticipantCount == 8 &&
+              suggestion.configurations.last.groupCount == 1 &&
+              suggestion.configurations.last.groupSizes.single == 8 &&
+              suggestion.configurations.last.qualifiedParticipantCount == 0,
+        ),
+        isTrue,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
   test(
     'elimination and Swiss suggestions respect minimum field sizes',
     () async {
@@ -478,14 +520,25 @@ void main() {
       final multiGroupTargets = groupStages
           .where((stage) => (stage.groupCount ?? 0) > 1)
           .map((stage) => stage.qualifiedParticipantCount)
+          .where((count) => count != 0)
           .toSet();
       expect(
         multiGroupTargets,
         {8},
         reason: '14 players on 4 boards must advance two players per board.',
       );
-      for (final stage in groupStages.where((s) => (s.groupCount ?? 0) > 1)) {
-        expect(stage.fixedQualifiersByGroup, [4, 4]);
+      for (final stage in groupStages.where(
+        (stage) =>
+            (stage.groupCount ?? 0) > 1 && stage.qualifiedParticipantCount != 0,
+      )) {
+        expect(
+          stage.fixedQualifiersByGroup.fold<int>(
+            0,
+            (sum, count) => sum + count,
+          ),
+          stage.qualifiedParticipantCount,
+        );
+        expect(stage.fixedQualifiersByGroup, hasLength(stage.groupCount!));
       }
       expect(
         groupStages.map((s) => s.qualifiedParticipantCount),

@@ -220,7 +220,12 @@ class ExpandedFormatPlanner {
                 duration <= request.maximumMinutes;
           }
           final suggestion = TournamentFormatSuggestion(
-            title: stages.map((s) => s.name).join(' → '),
+            title: stages
+                .map(
+                  (stage) =>
+                      '${stage.name}${stage.isGroupStage && stage.qualifiedParticipantCount == 0 ? ' · ohne Weiterkommende' : ''}',
+                )
+                .join(' → '),
             stages: [
               for (var i = 0; i < stages.length; i++)
                 PlannedStage(
@@ -270,7 +275,8 @@ class ExpandedFormatPlanner {
           cap,
           request.maximumLives,
           request.boards,
-          prefix.isEmpty ? request.manualQualifiers : null,
+          manualQualifiers: prefix.isEmpty ? request.manualQualifiers : null,
+          isFollowUpStage: prefix.isNotEmpty,
         )) {
           if (stage.type == 'kratzer' && prefix.isNotEmpty) continue;
           final mode = stage.isGroupStage
@@ -279,7 +285,9 @@ class ExpandedFormatPlanner {
                     ? 'groups:double_round_robin'
                     : 'groups:${stage.groupMaxGamesPerPlayer.any((limit) => limit != null) ? 'limited_round_robin' : stage.groupPlayType}'
               : stage.type;
-          final terminal = stage.qualifiedParticipantCount == 1;
+          final terminal =
+              stage.qualifiedParticipantCount == 1 ||
+              (stage.isGroupStage && stage.qualifiedParticipantCount == 0);
           final isPreferredFinal =
               terminal &&
               request.preferredFinalStage != null &&
@@ -359,9 +367,10 @@ class ExpandedFormatPlanner {
     int n,
     int maxGroups,
     int maxLives,
-    int boards, [
+    int boards, {
     int? manualQualifiers,
-  ]) sync* {
+    bool isFollowUpStage = false,
+  }) sync* {
     var bracket = 1;
     while (bracket < n) {
       bracket *= 2;
@@ -416,7 +425,8 @@ class ExpandedFormatPlanner {
         }
       }
     }
-    for (var groups = 1; groups <= min(maxGroups, n ~/ 3); groups++) {
+    final stageGroupLimit = isFollowUpStage ? 1 : maxGroups;
+    for (var groups = 1; groups <= min(stageGroupLimit, n ~/ 3); groups++) {
       final sizes = [
         for (var i = 0; i < groups; i++) n ~/ groups + (i < n % groups ? 1 : 0),
       ];
@@ -453,6 +463,7 @@ class ExpandedFormatPlanner {
             );
             qualifierPlans = [
               if (groups == 1) (1, List.filled(groups, 1)),
+              (0, List.filled(groups, 0)),
               if (fixed.every((qualifiers) => qualifiers >= 1) &&
                   fixed.asMap().entries.every(
                     (entry) => entry.value < sizes[entry.key],
@@ -463,15 +474,14 @@ class ExpandedFormatPlanner {
           } else {
             final qualifierOptions = <int>{
               if (groups == 1) 1,
+              0,
               min(parameters.qualifiersPerGroup, sizes.last - 1),
               if (groups > 1 && sizes.last >= 4)
                 min(sizes.last ~/ 2, sizes.last - 1),
             };
             qualifierPlans = [
               for (final perGroup in qualifierOptions)
-                if (perGroup < sizes.last &&
-                    groups * perGroup < n &&
-                    groups * perGroup >= 1)
+                if (perGroup < sizes.last && groups * perGroup < n)
                   (groups * perGroup, List.filled(groups, perGroup)),
             ];
           }
