@@ -1,3 +1,17 @@
+# 5.1.2+179
+
+- **Windows-Updater**: Der Neustart wird wieder über den Windows-Explorer und
+  ein separates `restart.cmd` gestartet. Die Bestätigung wartet bis zu
+  120 Sekunden; bei einem fehlenden Start enthält die Diagnose die verfügbaren
+  Start- und Hilfsprogramm-Logs.
+- **Tie-Breaker-Standardwerte**: Gruppen- und Swiss-Standardwerte enthalten
+  jeweils alle verfügbaren Kriterien und legen nur deren Reihenfolge fest.
+  Kriterien lassen sich weiterhin bei Turniererstellung und in laufenden
+  Turnieren individuell hinzufügen oder entfernen.
+- **Median-Buchholz** ist in der Swiss-Standardreihenfolge enthalten und wird
+  standardmäßig nach den übrigen Kriterien angewendet. Gespeicherte ältere
+  Standardreihenfolgen werden um noch fehlende Kriterien ergänzt.
+
 # 5.0.6+174
 
 - **Turnierform-Suche**: Eine finale Gruppenphase wird mit 0 Weiterkommenden

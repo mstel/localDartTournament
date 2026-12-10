@@ -239,25 +239,29 @@ class GroupTieBreakerSetup extends StatelessWidget {
     super.key,
     required this.tieBreakers,
     required this.onMoveTieBreaker,
-    required this.onAddTieBreaker,
-    required this.onRemoveTieBreaker,
+    this.onAddTieBreaker,
+    this.onRemoveTieBreaker,
     this.swiss = false,
+    this.allowSelectionChanges = true,
   });
 
   final List<String> tieBreakers;
   final Future<void> Function(int index, int direction) onMoveTieBreaker;
-  final Future<void> Function(String tieBreaker) onAddTieBreaker;
-  final Future<void> Function(String tieBreaker) onRemoveTieBreaker;
+  final Future<void> Function(String tieBreaker)? onAddTieBreaker;
+  final Future<void> Function(String tieBreaker)? onRemoveTieBreaker;
   final bool swiss;
+  final bool allowSelectionChanges;
 
   @override
   Widget build(BuildContext context) {
     final available = swiss
         ? availableGroupTieBreakers
         : defaultGroupTieBreakers;
-    final addable = available
-        .where((tieBreaker) => !tieBreakers.contains(tieBreaker))
-        .toList();
+    final addable = allowSelectionChanges && onAddTieBreaker != null
+        ? available
+              .where((tieBreaker) => !tieBreakers.contains(tieBreaker))
+              .toList()
+        : const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -325,21 +329,22 @@ class GroupTieBreakerSetup extends StatelessWidget {
                           icon: const Icon(Icons.keyboard_arrow_down),
                           tooltip: 'Tie-Breaker nach unten',
                         ),
-                        IconButton(
-                          key: ValueKey(
-                            'group-tie-breaker-remove-${tieBreakers[index]}',
+                        if (allowSelectionChanges && onRemoveTieBreaker != null)
+                          IconButton(
+                            key: ValueKey(
+                              'group-tie-breaker-remove-${tieBreakers[index]}',
+                            ),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 48,
+                              height: 48,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () async =>
+                                onRemoveTieBreaker!(tieBreakers[index]),
+                            icon: const Icon(Icons.remove_circle_outline),
+                            tooltip:
+                                '${tieBreakerLabel(tieBreakers[index])} entfernen',
                           ),
-                          constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
-                          ),
-                          padding: EdgeInsets.zero,
-                          onPressed: () async =>
-                              onRemoveTieBreaker(tieBreakers[index]),
-                          icon: const Icon(Icons.remove_circle_outline),
-                          tooltip:
-                              '${tieBreakerLabel(tieBreakers[index])} entfernen',
-                        ),
                       ],
                     ),
                   ],
@@ -348,7 +353,7 @@ class GroupTieBreakerSetup extends StatelessWidget {
             if (addable.isNotEmpty)
               PopupMenuButton<String>(
                 tooltip: 'Tie-Breaker hinzufügen',
-                onSelected: onAddTieBreaker,
+                onSelected: onAddTieBreaker!,
                 itemBuilder: (context) => [
                   for (final tieBreaker in addable)
                     PopupMenuItem(

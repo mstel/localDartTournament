@@ -34,7 +34,11 @@ void main() {
     await tester.tap(find.text('Tie Breaker Standardwerte'));
     await tester.pumpAndSettle();
     expect(find.text('Tie Breaker Standardwerte'), findsOneWidget);
-    expect(find.textContaining('Diese Auswahl gilt'), findsOneWidget);
+    expect(find.textContaining('Alle verfügbaren Kriterien'), findsOneWidget);
+    expect(find.text('Gruppenphasen'), findsOneWidget);
+    expect(find.text('Swiss-Phasen'), findsOneWidget);
+    expect(find.byTooltip('Tie-Breaker hinzufügen'), findsNothing);
+    expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
 
     expect(find.text('Ton Modus Einstellungen'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -115,7 +119,7 @@ void main() {
       expect(find.text('Tie Breaker Standardwerte'), findsOneWidget);
       await tester.tap(find.text('Tie Breaker Standardwerte'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Diese Auswahl gilt'), findsOneWidget);
+      expect(find.textContaining('Alle verfügbaren Kriterien'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

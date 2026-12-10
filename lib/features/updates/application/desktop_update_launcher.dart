@@ -7,6 +7,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// Installs beside the original application. Old shortcuts forward only after
 /// the new application completed bootstrap and acknowledged the new version.
 class DesktopUpdateLauncher {
+  static const windowsHelperStartTimeout = Duration(seconds: 120);
+
   static Future<Directory> root() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'desktop_updates'),
   );
@@ -42,6 +44,10 @@ class DesktopUpdateLauncher {
     '-File',
     scriptPath,
   ];
+
+  static String windowsLauncherScript() => r'''@echo off
+start "" /b "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1" >> "%~dp0restart-bootstrap.log" 2>&1
+''';
 
   static Future<String?> target(Directory base, String id) async {
     if (!validId(id)) return null;
@@ -272,6 +278,7 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     final script = File(
       p.join(base.path, id, Platform.isWindows ? 'restart.ps1' : 'restart.sh'),
     );
+    final windowsLauncher = File(p.join(base.path, id, 'restart.cmd'));
     final activeFile = p.join(base.path, 'active.json');
     final originalExe = Platform.resolvedExecutable;
     final scriptContents = Platform.isWindows
@@ -292,16 +299,25 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
       flush: true,
     );
     if (Platform.isWindows) {
+      final bootstrapLog = File(
+        p.join(p.dirname(script.path), 'restart-bootstrap.log'),
+      );
+      if (await bootstrapLog.exists()) await bootstrapLog.delete();
+      await windowsLauncher.writeAsString(windowsLauncherScript(), flush: true);
       await failureFile.writeAsString(
         'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}',
         flush: true,
       );
       try {
+        final explorer = p.join(
+          Platform.environment['SystemRoot'] ?? r'C:\Windows',
+          'explorer.exe',
+        );
         await Process.start(
-          windowsPowerShellExecutable(),
-          windowsPowerShellArguments(script.path),
+          explorer,
+          [windowsLauncher.path],
           mode: ProcessStartMode.detached,
-          workingDirectory: p.dirname(script.path),
+          workingDirectory: p.dirname(originalExe),
         );
       } catch (error) {
         const message = 'Update-Hilfsprogramm konnte nicht gestartet werden.';
@@ -317,20 +333,25 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
         throw FileSystemException('$message $error Log: ${logFile.path}');
       }
 
-      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      final deadline = DateTime.now().add(windowsHelperStartTimeout);
       while (DateTime.now().isBefore(deadline)) {
         if (await startedFile.exists()) return;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       const message =
-          'Update-Hilfsprogramm hat den Start innerhalb von 30 Sekunden nicht bestätigt.';
+          'Update-Hilfsprogramm hat den Start innerhalb von 120 Sekunden nicht bestätigt.';
+      final diagnostic = [
+        message,
+        'Starter: ${windowsLauncher.path}',
+        if (await logFile.exists()) (await logFile.readAsString()).trim(),
+        if (await bootstrapLog.exists())
+          'Startausgabe:\n${(await bootstrapLog.readAsString()).trim()}',
+        'Log: ${logFile.path}',
+      ].where((line) => line.isNotEmpty).join('\n');
+      await failureFile.writeAsString(diagnostic, flush: true);
       await logFile.writeAsString(
-        '${DateTime.now().toUtc().toIso8601String()} $message Starter: ${script.path}.\n',
+        '${DateTime.now().toUtc().toIso8601String()} $diagnostic\n',
         mode: FileMode.append,
-        flush: true,
-      );
-      await failureFile.writeAsString(
-        '$message\nStarter: ${script.path}\nLog: ${logFile.path}',
         flush: true,
       );
       throw FileSystemException('$message Log: ${logFile.path}', script.path);

@@ -15,6 +15,7 @@ class GroupTieBreakerPreferences {
     'legDifference',
     'legsFor',
   ];
+  static const _currentConfigVersion = 3;
 
   Future<List<String>> load({bool swiss = false}) async {
     final preferences = await SharedPreferences.getInstance();
@@ -35,11 +36,11 @@ class GroupTieBreakerPreferences {
         await save(migrated);
         return migrated;
       }
-      if (configVersion == null) {
-        await preferences.setInt(
-          swiss ? swissConfigVersionKey : groupConfigVersionKey,
-          2,
-        );
+      if (configVersion != _currentConfigVersion ||
+          !_isComplete(stored, swiss: swiss)) {
+        final migrated = _withAvailableRules(stored, swiss: swiss);
+        await save(migrated, swiss: swiss);
+        return migrated;
       }
       return stored;
     }
@@ -49,7 +50,7 @@ class GroupTieBreakerPreferences {
       if (groupStored == null || !_isValid(groupStored)) {
         return List<String>.from(defaultSwissTieBreakers);
       }
-      final migrated = _withBuchholz(groupStored);
+      final migrated = _withAvailableRules(groupStored, swiss: true);
       await save(migrated, swiss: true);
       return migrated;
     }
@@ -58,11 +59,12 @@ class GroupTieBreakerPreferences {
   }
 
   Future<void> save(List<String> tieBreakers, {bool swiss = false}) async {
-    if (!_isValid(tieBreakers, swiss: swiss)) {
+    if (!_isValid(tieBreakers, swiss: swiss) ||
+        !_isComplete(tieBreakers, swiss: swiss)) {
       throw ArgumentError.value(
         tieBreakers,
         'tieBreakers',
-        'Tie-Breaker müssen eindeutig und für das gewählte Format verfügbar sein.',
+        'Alle verfügbaren Tie-Breaker müssen eindeutig und für das gewählte Format enthalten sein.',
       );
     }
     final targetKey = swiss ? swissKey : key;
@@ -76,7 +78,7 @@ class GroupTieBreakerPreferences {
     final configVersionKey = swiss
         ? swissConfigVersionKey
         : groupConfigVersionKey;
-    if (!await preferences.setInt(configVersionKey, 2)) {
+    if (!await preferences.setInt(configVersionKey, _currentConfigVersion)) {
       throw StateError('Tie-Breaker-Version konnte nicht gespeichert werden.');
     }
   }
@@ -89,11 +91,27 @@ class GroupTieBreakerPreferences {
             : defaultGroupTieBreakers.contains(tieBreaker),
       );
 
-  List<String> _withBuchholz(List<String> tieBreakers) {
-    if (tieBreakers.contains('buchholz')) return tieBreakers;
+  bool _isComplete(List<String> tieBreakers, {bool swiss = false}) {
+    final available = swiss
+        ? availableGroupTieBreakers
+        : defaultGroupTieBreakers;
+    return tieBreakers.length == available.length &&
+        available.every(tieBreakers.contains);
+  }
+
+  List<String> _withAvailableRules(
+    List<String> tieBreakers, {
+    bool swiss = false,
+  }) {
     final migrated = List<String>.from(tieBreakers);
-    final pointsIndex = migrated.indexOf('points');
-    migrated.insert(pointsIndex < 0 ? 0 : pointsIndex + 1, 'buchholz');
+    final available = swiss ? defaultSwissTieBreakers : defaultGroupTieBreakers;
+    if (swiss && !migrated.contains('buchholz')) {
+      final pointsIndex = migrated.indexOf('points');
+      migrated.insert(pointsIndex < 0 ? 0 : pointsIndex + 1, 'buchholz');
+    }
+    for (final tieBreaker in available) {
+      if (!migrated.contains(tieBreaker)) migrated.add(tieBreaker);
+    }
     return migrated;
   }
 

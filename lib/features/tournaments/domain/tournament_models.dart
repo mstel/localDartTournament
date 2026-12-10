@@ -25,6 +25,7 @@ const List<String> defaultSwissTieBreakers = [
   'legDifference',
   'legsFor',
   'headToHead',
+  'medianBuchholz',
 ];
 
 const List<String> availableGroupTieBreakers = [

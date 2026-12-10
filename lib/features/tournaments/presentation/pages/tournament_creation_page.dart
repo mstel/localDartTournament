@@ -55,7 +55,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   );
   final GroupTieBreakerPreferences _groupTieBreakerPreferences =
       GroupTieBreakerPreferences();
-  Future<void> _groupTieBreakerSaveQueue = Future<void>.value();
   bool _groupTieBreakersTouched = false;
   bool _swissTieBreakersTouched = false;
   final List<int> _groupRoundRobinRepeats = [];
@@ -271,26 +270,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         ),
       );
     }
-  }
-
-  void _saveGroupTieBreakers({bool swiss = false}) {
-    final selection = List<String>.from(
-      swiss ? _swissTieBreakers : _groupTieBreakers,
-    );
-    _groupTieBreakerSaveQueue = _groupTieBreakerSaveQueue.then((_) async {
-      try {
-        await _groupTieBreakerPreferences.save(selection, swiss: swiss);
-      } catch (error) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Tie-Breaker konnten nicht gespeichert werden: $error',
-            ),
-          ),
-        );
-      }
-    });
   }
 
   Future<void> _applyDefaultRanking() async {
@@ -3381,8 +3360,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       final moved = tieBreakers.removeAt(index);
       tieBreakers.insert(targetIndex, moved);
     });
-    _saveGroupTieBreakers(swiss: swiss);
-    await _groupTieBreakerSaveQueue;
   }
 
   Future<void> _addGroupTieBreaker(
@@ -3400,8 +3377,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       }
       tieBreakers.add(tieBreaker);
     });
-    _saveGroupTieBreakers(swiss: swiss);
-    await _groupTieBreakerSaveQueue;
   }
 
   Future<void> _removeGroupTieBreaker(
@@ -3419,8 +3394,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       }
       tieBreakers.remove(tieBreaker);
     });
-    _saveGroupTieBreakers(swiss: swiss);
-    await _groupTieBreakerSaveQueue;
   }
 
   /// Eine echte Eingabe oder Konfigurationsänderung wurde vorgenommen.

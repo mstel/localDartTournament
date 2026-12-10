@@ -16,7 +16,8 @@ class TieBreakerDefaultsPanel extends StatefulWidget {
 
 class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
   final _preferences = GroupTieBreakerPreferences();
-  List<String> _tieBreakers = List<String>.from(defaultGroupTieBreakers);
+  List<String> _groupTieBreakers = List<String>.from(defaultGroupTieBreakers);
+  List<String> _swissTieBreakers = List<String>.from(defaultSwissTieBreakers);
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -33,9 +34,15 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
       _error = null;
     });
     try {
-      final saved = await _preferences.load();
+      final saved = await Future.wait([
+        _preferences.load(),
+        _preferences.load(swiss: true),
+      ]);
       if (!mounted) return;
-      setState(() => _tieBreakers = List<String>.from(saved));
+      setState(() {
+        _groupTieBreakers = List<String>.from(saved[0]);
+        _swissTieBreakers = List<String>.from(saved[1]);
+      });
     } catch (error) {
       if (!mounted) return;
       setState(
@@ -47,60 +54,35 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
     }
   }
 
-  Future<void> _move(int index, int direction) async {
+  Future<void> _move(int index, int direction, {bool swiss = false}) async {
+    final current = swiss ? _swissTieBreakers : _groupTieBreakers;
     final nextIndex = index + direction;
-    if (nextIndex < 0 ||
-        nextIndex >= _tieBreakers.length ||
-        _loading ||
-        _saving) {
+    if (nextIndex < 0 || nextIndex >= current.length || _loading || _saving) {
       return;
     }
-    final previous = List<String>.from(_tieBreakers);
-    final updated = List<String>.from(_tieBreakers);
+    final previous = List<String>.from(current);
+    final updated = List<String>.from(current);
     final value = updated.removeAt(index);
     updated.insert(nextIndex, value);
     setState(() {
-      _tieBreakers = updated;
+      if (swiss) {
+        _swissTieBreakers = updated;
+      } else {
+        _groupTieBreakers = updated;
+      }
       _saving = true;
       _error = null;
     });
     try {
-      await _preferences.save(updated);
+      await _preferences.save(updated, swiss: swiss);
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _tieBreakers = previous;
-        _error =
-            'Standard-Tie-Breaker konnten nicht gespeichert werden: $error';
-      });
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _add(String tieBreaker) async {
-    if (_loading || _saving || _tieBreakers.contains(tieBreaker)) return;
-    await _save(List<String>.from(_tieBreakers)..add(tieBreaker));
-  }
-
-  Future<void> _remove(String tieBreaker) async {
-    if (_loading || _saving || !_tieBreakers.contains(tieBreaker)) return;
-    await _save(List<String>.from(_tieBreakers)..remove(tieBreaker));
-  }
-
-  Future<void> _save(List<String> updated) async {
-    final previous = List<String>.from(_tieBreakers);
-    setState(() {
-      _tieBreakers = updated;
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await _preferences.save(updated);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _tieBreakers = previous;
+        if (swiss) {
+          _swissTieBreakers = previous;
+        } else {
+          _groupTieBreakers = previous;
+        }
         _error =
             'Standard-Tie-Breaker konnten nicht gespeichert werden: $error';
       });
@@ -115,7 +97,7 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Diese Auswahl gilt als Vorgabe für neue Gruppenphasen. Kriterien lassen sich hinzufügen, entfernen und sortieren.',
+          'Alle verfügbaren Kriterien sind enthalten. Hier legst du nur ihre Reihenfolge fest; in einzelnen Turnierphasen kannst du Kriterien weiterhin hinzufügen oder entfernen.',
         ),
         if (_loading) const LinearProgressIndicator(),
         if (_error case final error?) ...[
@@ -127,15 +109,26 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
           TextButton(onPressed: _load, child: const Text('Erneut laden')),
         ],
         const SizedBox(height: 12),
-        GroupTieBreakerSetup(
-          tieBreakers: _tieBreakers,
-          onMoveTieBreaker: _move,
-          onAddTieBreaker: _add,
-          onRemoveTieBreaker: _remove,
-        ),
-        const SizedBox(height: 12),
         const Text(
-          'Standard: Matchpunkte, Leg-Differenz, gewonnene Legs, direkter Vergleich.',
+          'Gruppenphasen',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        GroupTieBreakerSetup(
+          tieBreakers: _groupTieBreakers,
+          allowSelectionChanges: false,
+          onMoveTieBreaker: _move,
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Swiss-Phasen',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        GroupTieBreakerSetup(
+          tieBreakers: _swissTieBreakers,
+          swiss: true,
+          allowSelectionChanges: false,
+          onMoveTieBreaker: (index, direction) =>
+              _move(index, direction, swiss: true),
         ),
       ],
     );
@@ -144,7 +137,7 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
       leading: const Icon(Icons.rule_folder_outlined),
       title: const Text('Tie Breaker Standardwerte'),
       subtitle: const Text(
-        'Auswahl und Reihenfolge der Tabellenwertung festlegen.',
+        'Reihenfolge der Tabellenwertung für Gruppen- und Swiss-Phasen festlegen.',
       ),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [content],

@@ -8,6 +8,11 @@ void main() {
 
   test('loads the default order when no device preference exists', () async {
     expect(await GroupTieBreakerPreferences().load(), defaultGroupTieBreakers);
+    expect(
+      await GroupTieBreakerPreferences().load(swiss: true),
+      defaultSwissTieBreakers,
+    );
+    expect(defaultSwissTieBreakers.last, 'medianBuchholz');
   });
 
   test('remembers a reordered list on the device', () async {
@@ -46,36 +51,45 @@ void main() {
     },
   );
 
-  test('preserves an explicitly versioned previous order', () async {
+  test('migrates saved Swiss defaults to include median Buchholz', () async {
     SharedPreferences.setMockInitialValues({
-      GroupTieBreakerPreferences.key:
-          GroupTieBreakerPreferences.previousDefault,
-      GroupTieBreakerPreferences.groupConfigVersionKey: 2,
+      GroupTieBreakerPreferences.swissKey: [
+        'points',
+        'buchholz',
+        'legDifference',
+        'legsFor',
+        'headToHead',
+      ],
+      GroupTieBreakerPreferences.swissConfigVersionKey: 2,
     });
 
-    expect(
-      await GroupTieBreakerPreferences().load(),
-      GroupTieBreakerPreferences.previousDefault,
+    final order = await GroupTieBreakerPreferences().load(swiss: true);
+    expect(order, [...defaultSwissTieBreakers.take(5), 'medianBuchholz']);
+    expect(order.last, 'medianBuchholz');
+  });
+
+  test('requires every supported criterion in standard orders', () async {
+    final preferences = GroupTieBreakerPreferences();
+
+    await expectLater(preferences.save(['points']), throwsArgumentError);
+    await expectLater(
+      preferences.save(['points'], swiss: true),
+      throwsArgumentError,
     );
   });
 
-  test('persists independent, incomplete Swiss and group selections', () async {
-    final preferences = GroupTieBreakerPreferences();
-    const groups = ['points'];
-    const swiss = ['points', 'medianBuchholz'];
+  test(
+    'persists separately reordered complete group and Swiss defaults',
+    () async {
+      final preferences = GroupTieBreakerPreferences();
+      final groups = List<String>.from(defaultGroupTieBreakers.reversed);
+      final swiss = List<String>.from(defaultSwissTieBreakers.reversed);
 
-    await preferences.save(groups);
-    await preferences.save(swiss, swiss: true);
+      await preferences.save(groups);
+      await preferences.save(swiss, swiss: true);
 
-    expect(await preferences.load(), groups);
-    expect(await preferences.load(swiss: true), swiss);
-  });
-
-  test('allows removing every tie-breaker', () async {
-    final preferences = GroupTieBreakerPreferences();
-
-    await preferences.save([]);
-
-    expect(await preferences.load(), isEmpty);
-  });
+      expect(await preferences.load(), groups);
+      expect(await preferences.load(swiss: true), swiss);
+    },
+  );
 }
