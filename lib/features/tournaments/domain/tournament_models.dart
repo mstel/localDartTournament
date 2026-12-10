@@ -18,6 +18,7 @@ const List<String> defaultGroupTieBreakers = [
   'legsFor',
   'headToHead',
   'buchholz',
+  'elo',
   'medianBuchholz',
 ];
 

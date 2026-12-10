@@ -248,7 +248,7 @@ void main() {
   });
 
   test('legacy Swiss defaults migrate while explicit empty rules persist', () {
-    expect(defaultGroupTieBreakers, isNot(contains('elo')));
+    expect(defaultGroupTieBreakers, contains('elo'));
 
     final legacy = TournamentStage.fromJson({
       'name': 'Swiss',

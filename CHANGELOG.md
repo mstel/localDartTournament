@@ -1511,6 +1511,8 @@ stehen in [`docs/releases/v1.0.4+4.md`](docs/releases/v1.0.4+4.md).
   Mini-Tabelle aus Matchpunkten, Leg-Differenz und gewonnenen Legs
   aufgeklöst. Gruppenübergreifende Vergleiche normalisieren numerische
   Tie-Breaker pro gewerteter Partie.
+- **Elo und Standardwerte**: Elo ist in den verfügbaren Standard-Tie-Breakern
+  enthalten und wird nur bei vorhandenem Turnier-Elo-Snapshot verwendet.
 - **Swiss-Freilose**: Buchholz und Median-Buchholz behandeln Freilose mit
   einem virtuellen Gegner, dessen Wert die eigenen Turnierpunkte abzüglich
   der Freilospunkte sind.

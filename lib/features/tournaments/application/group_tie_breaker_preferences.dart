@@ -88,13 +88,13 @@ class GroupTieBreakerPreferences {
       tieBreakers.every(
         (tieBreaker) => swiss
             ? availableGroupTieBreakers.contains(tieBreaker)
-            : defaultGroupTieBreakers.contains(tieBreaker),
+            : availableGroupTieBreakers.contains(tieBreaker),
       );
 
   bool _isComplete(List<String> tieBreakers, {bool swiss = false}) {
     final available = swiss
         ? availableGroupTieBreakers
-        : defaultGroupTieBreakers;
+        : availableGroupTieBreakers;
     return tieBreakers.length == available.length &&
         available.every(tieBreakers.contains);
   }
@@ -104,7 +104,9 @@ class GroupTieBreakerPreferences {
     bool swiss = false,
   }) {
     final migrated = List<String>.from(tieBreakers);
-    final available = swiss ? defaultSwissTieBreakers : defaultGroupTieBreakers;
+    final available = swiss
+        ? defaultSwissTieBreakers
+        : availableGroupTieBreakers;
     if (swiss && !migrated.contains('buchholz')) {
       final pointsIndex = migrated.indexOf('points');
       migrated.insert(pointsIndex < 0 ? 0 : pointsIndex + 1, 'buchholz');
