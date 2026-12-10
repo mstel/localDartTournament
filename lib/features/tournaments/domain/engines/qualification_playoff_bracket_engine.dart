@@ -6,6 +6,7 @@ class QualificationPlayoffBracketEngine {
   List<List<GroupMatch>> buildRounds({
     required List<TournamentPlayer> seededPlayers,
     required int advancingCount,
+    Set<String> priorMatchups = const {},
   }) {
     final sizes = roundSizes(
       participantCount: seededPlayers.length,
@@ -21,6 +22,7 @@ class QualificationPlayoffBracketEngine {
                 seededPlayers,
                 survivorCount: survivorCount,
                 roundNumber: index + 1,
+                priorMatchups: priorMatchups,
               )
             : _buildEmptyRound(
                 participantCount: participantCount,
@@ -88,10 +90,10 @@ class QualificationPlayoffBracketEngine {
 
       for (var targetIndex = 0; targetIndex < nextRound.length; targetIndex++) {
         final target = nextRound[targetIndex];
-        final isBye = targetIndex >= matchCount;
+        final isBye = targetIndex < byeCount;
         final firstSourceIndex = isBye
-            ? matchCount * 2 + targetIndex - matchCount
-            : targetIndex * 2;
+            ? targetIndex
+            : byeCount + (targetIndex - byeCount) * 2;
         final homeWinner = currentRound[firstSourceIndex].winner;
         final awayWinner = isBye
             ? null
@@ -106,35 +108,94 @@ class QualificationPlayoffBracketEngine {
   }
 
   int _nextRoundSize(int participantCount, int advancingCount) {
-    if (participantCount <= advancingCount * 2) {
-      return advancingCount;
-    }
-    if (participantCount <= advancingCount * 4) {
-      return advancingCount * 2;
-    }
-    return (participantCount + 1) ~/ 2;
+    final half = (participantCount + 1) ~/ 2;
+    return half < advancingCount ? advancingCount : half;
   }
 
   List<GroupMatch> _buildParticipantRound(
     List<TournamentPlayer> players, {
     required int survivorCount,
     required int roundNumber,
+    required Set<String> priorMatchups,
   }) {
     final gameCount = players.length - survivorCount;
     final byeCount = survivorCount * 2 - players.length;
     final byePlayers = players.take(byeCount).toList();
     final gamePlayers = players.skip(byeCount).toList();
+    final awayPlayers = gamePlayers.reversed.toList();
+    final originalAwayPosition = Map<TournamentPlayer, int>.identity();
+    for (var index = 0; index < awayPlayers.length; index++) {
+      originalAwayPosition[awayPlayers[index]] = index;
+    }
+    var currentRepeats = _repeatCount(gamePlayers, awayPlayers, priorMatchups);
+    while (currentRepeats > 0) {
+      var bestFirst = -1;
+      var bestSecond = -1;
+      var bestRepeats = currentRepeats;
+      var bestDisplacement = 0;
+      for (var first = 0; first < awayPlayers.length; first++) {
+        for (var second = first + 1; second < awayPlayers.length; second++) {
+          final displacedPlayer = awayPlayers[first];
+          awayPlayers[first] = awayPlayers[second];
+          awayPlayers[second] = displacedPlayer;
+          final repeats = _repeatCount(gamePlayers, awayPlayers, priorMatchups);
+          awayPlayers[second] = awayPlayers[first];
+          awayPlayers[first] = displacedPlayer;
+          if (repeats >= currentRepeats) continue;
+          final displacement =
+              (originalAwayPosition[awayPlayers[first]]! - first).abs() +
+              (originalAwayPosition[awayPlayers[second]]! - second).abs();
+          if (bestFirst < 0 ||
+              repeats < bestRepeats ||
+              (repeats == bestRepeats && displacement < bestDisplacement)) {
+            bestFirst = first;
+            bestSecond = second;
+            bestRepeats = repeats;
+            bestDisplacement = displacement;
+          }
+        }
+      }
+      if (bestFirst < 0) break;
+      final displacedPlayer = awayPlayers[bestFirst];
+      awayPlayers[bestFirst] = awayPlayers[bestSecond];
+      awayPlayers[bestSecond] = displacedPlayer;
+      currentRepeats = bestRepeats;
+    }
 
     return [
+      for (final player in byePlayers)
+        GroupMatch(homePlayer: player, round: roundNumber, allowsBye: true),
       for (var index = 0; index < gameCount; index++)
         GroupMatch(
           homePlayer: gamePlayers[index],
-          awayPlayer: gamePlayers[gamePlayers.length - index - 1],
+          awayPlayer: awayPlayers[index],
           round: roundNumber,
         ),
-      for (final player in byePlayers)
-        GroupMatch(homePlayer: player, round: roundNumber, allowsBye: true),
     ];
+  }
+
+  static String matchupKey(TournamentPlayer first, TournamentPlayer second) {
+    final firstId = first.profileId ?? first.name;
+    final secondId = second.profileId ?? second.name;
+    return firstId.compareTo(secondId) < 0
+        ? '$firstId|$secondId'
+        : '$secondId|$firstId';
+  }
+
+  int _repeatCount(
+    List<TournamentPlayer> homePlayers,
+    List<TournamentPlayer> awayPlayers,
+    Set<String> priorMatchups,
+  ) {
+    var repeats = 0;
+    for (var index = 0; index < homePlayers.length; index++) {
+      if (priorMatchups.contains(
+        matchupKey(homePlayers[index], awayPlayers[index]),
+      )) {
+        repeats++;
+      }
+    }
+    return repeats;
   }
 
   List<GroupMatch> _buildEmptyRound({
@@ -143,9 +204,12 @@ class QualificationPlayoffBracketEngine {
     required int roundNumber,
   }) {
     final gameCount = participantCount - survivorCount;
+    final byeCount = survivorCount - gameCount;
     return [
-      for (var index = 0; index < survivorCount; index++)
-        GroupMatch(round: roundNumber, allowsBye: index >= gameCount),
+      for (var index = 0; index < byeCount; index++)
+        GroupMatch(round: roundNumber, allowsBye: true),
+      for (var index = 0; index < gameCount; index++)
+        GroupMatch(round: roundNumber),
     ];
   }
 

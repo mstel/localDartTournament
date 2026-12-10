@@ -134,6 +134,45 @@ void main() {
       );
     },
   );
+  test('deciders do not enter Swiss standings or pairing history', () {
+    final g = group(6, 2);
+    for (final m in g.matches.where((m) => m.round == 1)) {
+      finish(m);
+    }
+    SwissEngine.advance(g);
+    final roundTwoPairs = g.matches
+        .where((m) => m.round == 2)
+        .map((m) => '${m.homePlayer?.name}|${m.awayPlayer?.name}')
+        .toList();
+    final before = SwissEngine.standings(
+      g,
+    ).map((standing) => '${standing.player.name}:${standing.points}').toList();
+    final decision = GroupMatch(
+      round: 3,
+      homePlayer: g.players[0],
+      awayPlayer: g.players[1],
+      homeLegs: 2,
+      awayLegs: 0,
+      isDecider: true,
+    );
+    g.matches.add(decision);
+
+    SwissEngine.advance(g);
+
+    expect(
+      g.matches
+          .where((m) => m.round == 2)
+          .map((m) => '${m.homePlayer?.name}|${m.awayPlayer?.name}')
+          .toList(),
+      roundTwoPairs,
+    );
+    expect(
+      SwissEngine.standings(g)
+          .map((standing) => '${standing.player.name}:${standing.points}')
+          .toList(),
+      before,
+    );
+  });
   test('random Swiss tournaments never repeat opponents or byes', () {
     for (var n = 3; n <= 24; n++) {
       for (var seed = 0; seed < 20; seed++) {

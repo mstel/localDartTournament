@@ -1,6 +1,7 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_tie_breaker_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_standings_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/qualification_decision_record.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -55,6 +56,52 @@ void main() {
     );
   });
 
+  test('tournament defaults omit group Buchholz and place Elo last', () {
+    expect(defaultGroupTieBreakers, isNot(contains('buchholz')));
+    expect(defaultGroupTieBreakers.last, 'elo');
+    expect(defaultSwissTieBreakers.last, 'elo');
+  });
+
+  test('deciders only compare the two players in that decider', () {
+    final first = _player('First');
+    final firstOpponent = _player('First opponent');
+    final second = _player('Second');
+    final secondOpponent = _player('Second opponent');
+    final standings = [
+      _standing(first, 6),
+      _standing(firstOpponent, 6),
+      _standing(second, 6),
+      _standing(secondOpponent, 6),
+    ];
+    final firstDecider = GroupMatch(
+      round: 1,
+      homePlayer: first,
+      awayPlayer: firstOpponent,
+      homeLegs: 3,
+      awayLegs: 0,
+      isDecider: true,
+    );
+    final secondDecider = GroupMatch(
+      round: 1,
+      homePlayer: second,
+      awayPlayer: secondOpponent,
+      homeLegs: 3,
+      awayLegs: 0,
+      isDecider: true,
+    );
+
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[0],
+        standings[2],
+        const [],
+        matches: [firstDecider, secondDecider],
+        includeDeciders: true,
+      ),
+      0,
+    );
+  });
+
   test('random tie resolution choice and seed survive persistence', () {
     final player = _player('Player');
     final group = TournamentGroup(
@@ -85,6 +132,45 @@ void main() {
 
     expect(restoredStage.tieResolutionMode, 'random');
     expect(restoredStage.groups.single.tieResolutionSeed, 12345);
+  });
+
+  test('qualification decision record survives tournament persistence', () {
+    final player = _player('Player');
+    final participant = QualificationDecisionParticipant(
+      playerId: 'player-1',
+      playerName: player.name,
+      groupName: 'Group A',
+      place: 2,
+      activeValues: const {'points': '6', 'elo': '1200'},
+    );
+    final tournament = CreatedTournament(
+      name: 'Decision log',
+      players: [player],
+      stages: const [],
+      runStages: const [],
+      qualificationDecisionLog: [
+        QualificationDecisionRecord(
+          id: 'decision-1',
+          createdAt: DateTime.utc(2026, 1, 1),
+          stageIndex: 0,
+          stageName: 'Groups',
+          action: 'random',
+          reason: 'Unresolved tie',
+          tieBreakers: const ['points', 'elo'],
+          participants: [participant],
+          seed: 1456,
+        ),
+      ],
+    );
+
+    final restored = CreatedTournament.fromJson(tournament.toJson());
+    final record = restored.qualificationDecisionLog.single;
+    expect(record.action, 'random');
+    expect(record.seed, 1456);
+    expect(record.participants.single.activeValues, {
+      'points': '6',
+      'elo': '1200',
+    });
   });
 
   test('median Buchholz omits the highest and lowest opponent scores', () {
@@ -188,6 +274,66 @@ void main() {
     );
   });
 
+  test(
+    'Swiss head-to-head is skipped for an incomplete three-player cohort',
+    () {
+      final first = _player('A');
+      final second = _player('B');
+      final third = _player('C');
+      final standings = [
+        _standing(first, 6)
+          ..legsFor = 8
+          ..legsAgainst = 4,
+        _standing(second, 6)
+          ..legsFor = 10
+          ..legsAgainst = 4,
+        _standing(third, 6)
+          ..legsFor = 5
+          ..legsAgainst = 5,
+      ];
+      final matches = [_result(first, second)];
+      const engine = GroupTieBreakerEngine();
+
+      expect(
+        engine.compare(
+          standings[0],
+          standings[1],
+          const ['points', 'headToHead', 'legDifference'],
+          matches: matches,
+          standings: standings,
+        ),
+        greaterThan(0),
+      );
+      expect(
+        engine.explainDetailedComparison(
+          standings[0],
+          standings[1],
+          const ['points', 'headToHead', 'legDifference'],
+          matches: matches,
+          standings: standings,
+        ),
+        contains('nicht angewendet: unvollständige Mini-Tabelle'),
+      );
+    },
+  );
+
+  test('two-player Swiss head-to-head uses their completed encounter', () {
+    final winner = _player('Winner');
+    final loser = _player('Loser');
+    final standings = [_standing(winner, 6), _standing(loser, 6)];
+
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[0],
+        standings[1],
+        const ['points', 'headToHead'],
+        matches: [_result(winner, loser)],
+        standings: standings,
+      ),
+      lessThan(0),
+    );
+  });
+
   test('Buchholz includes a virtual opponent for a Swiss bye', () {
     final player = _player('Bye recipient');
     final opponent = _player('Played opponent');
@@ -245,6 +391,45 @@ void main() {
       contains('Direkter Vergleich: nicht gruppenübergreifend anwendbar'),
     );
     expect(explanation, contains('Buchholz: 15/3 : 20/4'));
+  });
+
+  test(
+    'cross-group median Buchholz uses retained opponents as denominator',
+    () {
+      final first = _standing(_player('First'), 9)
+        ..played = 3
+        ..medianBuchholz = 9;
+      final second = _standing(_player('Second'), 15)
+        ..played = 5
+        ..medianBuchholz = 20;
+      const engine = GroupTieBreakerEngine();
+
+      expect(
+        engine.compareAcrossGroups(first, second, const ['medianBuchholz']),
+        lessThan(0),
+      );
+      expect(
+        engine.explainAcrossGroups(first, second, const ['medianBuchholz']),
+        contains('9/1 : 20/3'),
+      );
+    },
+  );
+
+  test('cross-group Elo stays absolute and empty samples are skipped', () {
+    final first = _standing(_player('First'), 0)
+      ..played = 0
+      ..eloRating = 1200;
+    final second = _standing(_player('Second'), 3)
+      ..played = 1
+      ..eloRating = 1100;
+
+    expect(
+      const GroupTieBreakerEngine().compareAcrossGroups(first, second, const [
+        'points',
+        'elo',
+      ]),
+      lessThan(0),
+    );
   });
 
   test('legacy Swiss defaults migrate while explicit empty rules persist', () {

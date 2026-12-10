@@ -2,7 +2,7 @@
 
 Stand: 2026-11-17. Die führende Versionskonstante ist
 `TournamentStorage.schemaVersion` in
-`lib/features/tournaments/data/tournament_storage.dart` (aktuell **53**).
+`lib/features/tournaments/data/tournament_storage.dart` (aktuell **54**).
 Änderungen an gespeicherten Turnierdaten müssen die Version dort, diese
 Chronik und die Migrations-/Backup-Tests gemeinsam aktualisieren. Ältere
 Speicherstände werden beim nächsten Schreiben auf die aktuelle Version
@@ -39,6 +39,7 @@ versionsgebundene Sicherung an. Höhere unbekannte Versionen werden abgelehnt.
 | 45 | Strategie und Einschätzungen für begrenztes Round-Robin je Gruppe | Alte Turniere nutzen `elo` und leere Bewertungen |
 | 46–52 | Weitere featurebezogene Feld- und Migrationsschritte; im Quelltext nicht einzeln dokumentiert | Bestehende Felder bleiben über Model-Defaults lesbar |
 | 53 | Konfigurierbare Tie-Breaker sowie Swiss-Median-Buchholz | Alte Swiss-Tie-Breaker erhalten die bestehende Buchholz-Regel; explizite neue Auswahlen bleiben erhalten |
+| 54 | Persistiertes Protokoll knapper Qualifikationsentscheidungen | Ältere Turniere starten mit leerem Entscheidungsprotokoll; bestehende Phasen und Ergebnisse bleiben unverändert |
 
 Der veröffentlichte Tag `v1.0.3+3` setzte die Versionskonstante auf 24;
 `v1.0.4+4` senkte sie ohne eine entsprechende JSON-Migration auf 23 zurück.

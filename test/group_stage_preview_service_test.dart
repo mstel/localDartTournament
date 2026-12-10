@@ -152,11 +152,11 @@ void main() {
     expect(preview.qualificationPlayoffQualifiedPlayers, hasLength(12));
     expect(preview.participants, hasLength(12));
     expect(preview.rounds, hasLength(2));
-    expect(preview.rounds.first, hasLength(8));
+    expect(preview.rounds.first, hasLength(6));
     expect(preview.rounds.last, hasLength(4));
     expect(
       preview.rounds.first.where((match) => match.hasPlayers),
-      hasLength(4),
+      hasLength(6),
     );
     preview.rounds.first.firstWhere((match) => match.hasPlayers)
       ..homeLegs = 3

@@ -714,83 +714,84 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Swiss tie decider choice cannot silently complete the phase', (
-    tester,
-  ) async {
-    final players = [
-      for (var index = 1; index <= 3; index++)
-        TournamentPlayer.generated(index),
-    ];
-    final matches = [
-      for (var home = 0; home < players.length; home++)
-        for (var away = home + 1; away < players.length; away++)
-          GroupMatch(
-            homePlayer: players[home],
-            awayPlayer: players[away],
-            round: 1,
-            homeLegs: 1,
-            awayLegs: 1,
-          ),
-    ];
-    final group = TournamentGroup(
-      name: 'Swiss-Gruppe',
-      playType: 'swiss',
-      players: players,
-      matches: matches,
-    );
-    final stage = GroupTournamentRunStage(
-      name: 'Swiss',
-      groupPlayType: 'swiss',
-      groups: [group],
-      qualificationPlan: const QualificationPlan(
-        totalQualifiers: 2,
-        fixedPerGroup: 2,
-        extraCount: 0,
-        extraRank: 0,
-        eligibleGroupSize: null,
-        extraGroups: [],
-        fixedByGroup: [2],
-      ),
-      tieBreakers: const ['points', 'legDifference', 'legsFor'],
-    );
-    final tournament = CreatedTournament(
-      name: 'Swiss-Stechen',
-      players: players,
-      stages: const [
-        TournamentStage(
-          name: 'Swiss',
-          type: 'swiss',
-          groupSizes: [3],
-          qualifiedParticipantCount: 2,
+  testWidgets(
+    'Swiss tie decider choice schedules matches without completing the phase',
+    (tester) async {
+      final players = [
+        for (var index = 1; index <= 3; index++)
+          TournamentPlayer.generated(index),
+      ];
+      final matches = [
+        for (var home = 0; home < players.length; home++)
+          for (var away = home + 1; away < players.length; away++)
+            GroupMatch(
+              homePlayer: players[home],
+              awayPlayer: players[away],
+              round: 1,
+              homeLegs: 1,
+              awayLegs: 1,
+            ),
+      ];
+      final group = TournamentGroup(
+        name: 'Swiss-Gruppe',
+        playType: 'swiss',
+        players: players,
+        matches: matches,
+      );
+      final stage = GroupTournamentRunStage(
+        name: 'Swiss',
+        groupPlayType: 'swiss',
+        groups: [group],
+        qualificationPlan: const QualificationPlan(
+          totalQualifiers: 2,
+          fixedPerGroup: 2,
+          extraCount: 0,
+          extraRank: 0,
+          eligibleGroupSize: null,
+          extraGroups: [],
+          fixedByGroup: [2],
         ),
-      ],
-      runStages: [stage],
-    );
+        tieBreakers: const ['points', 'legDifference', 'legsFor'],
+      );
+      final tournament = CreatedTournament(
+        name: 'Swiss-Stechen',
+        players: players,
+        stages: const [
+          TournamentStage(
+            name: 'Swiss',
+            type: 'swiss',
+            groupSizes: [3],
+            qualifiedParticipantCount: 2,
+          ),
+        ],
+        runStages: [stage],
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(home: TournamentRunPage(tournament: tournament)),
-    );
-    await tester.pumpAndSettle();
-    await selectTournamentResults(tester);
-    await tester.tap(
-      find.byKey(const ValueKey('tournament-stage-actions-menu')),
-    );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Phase abschließen'));
-    await tester.tap(find.text('Phase abschließen'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(home: TournamentRunPage(tournament: tournament)),
+      );
+      await tester.pumpAndSettle();
+      await selectTournamentResults(tester);
+      await tester.tap(
+        find.byKey(const ValueKey('tournament-stage-actions-menu')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Phase abschließen'));
+      await tester.tap(find.text('Phase abschließen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
+      await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(
-      find.textContaining('Swiss-Gruppen wird derzeit nicht unterstützt'),
-      findsOneWidget,
-    );
-    expect(group.matches.where((match) => match.isDecider), isEmpty);
-    expect(stage.tieResolutionMode, isNull);
-    expect(tournament.completedStageIndexes, isEmpty);
-  });
+      expect(tester.takeException(), isNull);
+      expect(group.matches.where((match) => match.isDecider), hasLength(3));
+      expect(
+        (tournament.runStages.single as GroupTournamentRunStage)
+            .tieResolutionMode,
+        'decider',
+      );
+      expect(tournament.completedStageIndexes, isEmpty);
+    },
+  );
 
   testWidgets('terminal qualification playoffs offer a KO final', (
     tester,

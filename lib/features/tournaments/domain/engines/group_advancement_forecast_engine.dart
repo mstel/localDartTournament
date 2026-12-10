@@ -342,7 +342,11 @@ class GroupAdvancementForecastEngine {
       }
       if (!match.hasPlayers) {
         if (match.allowsBye && match.winner != null) {
-          standings[_playerKey(match.winner!)]?.points += 3;
+          final byeStanding = standings[_playerKey(match.winner!)];
+          if (byeStanding != null) {
+            byeStanding.points += 3;
+            byeStanding.byes++;
+          }
         }
         continue;
       }
@@ -382,13 +386,19 @@ class GroupAdvancementForecastEngine {
     Map<String, _SimulatedStanding> standings, {
     bool crossGroup = false,
     Map<String, GroupAdvancementPlayerData> playerData = const {},
+    bool applyStableTie = true,
   }) {
     for (var index = 0; index < tieBreakers.length; index++) {
       final rule = tieBreakers[index];
       final comparison = switch (rule) {
         'points' =>
           crossGroup
-              ? _compareRate(a.points, a.played, b.points, b.played)
+              ? _compareRate(
+                  a.points,
+                  a.played + a.byes,
+                  b.points,
+                  b.played + b.byes,
+                )
               : b.points.compareTo(a.points),
         'headToHead' =>
           crossGroup
@@ -421,18 +431,18 @@ class GroupAdvancementForecastEngine {
           crossGroup
               ? _compareRate(
                   _buchholz(a, standings),
-                  a.opponents.length,
+                  a.opponents.length + a.byes,
                   _buchholz(b, standings),
-                  b.opponents.length,
+                  b.opponents.length + b.byes,
                 )
               : _buchholz(b, standings).compareTo(_buchholz(a, standings)),
         'medianBuchholz' =>
           crossGroup
               ? _compareRate(
                   _medianBuchholz(a, standings),
-                  a.opponents.length,
+                  _medianBuchholzSampleCount(a),
                   _medianBuchholz(b, standings),
-                  b.opponents.length,
+                  _medianBuchholzSampleCount(b),
                 )
               : _medianBuchholz(
                   b,
@@ -444,6 +454,7 @@ class GroupAdvancementForecastEngine {
       };
       if (comparison != 0) return comparison;
     }
+    if (!applyStableTie) return 0;
     // A stable, neutral draw avoids favouring alphabetically early names when
     // everything else is tied. This mirrors the real standings' tie draw.
     final draw = _stableTieDrawKey(a.key).compareTo(_stableTieDrawKey(b.key));
@@ -467,6 +478,7 @@ class GroupAdvancementForecastEngine {
               [rule],
               standings,
               playerData: playerData,
+              applyStableTie: false,
             ) ==
             0,
       );
@@ -479,8 +491,9 @@ class GroupAdvancementForecastEngine {
     int secondValue,
     int secondGames,
   ) {
-    final firstDenominator = firstGames > 0 ? firstGames : 1;
-    final secondDenominator = secondGames > 0 ? secondGames : 1;
+    if (firstGames <= 0 || secondGames <= 0) return 0;
+    final firstDenominator = firstGames;
+    final secondDenominator = secondGames;
     return (secondValue * firstDenominator).compareTo(
       firstValue * secondDenominator,
     );
@@ -489,10 +502,14 @@ class GroupAdvancementForecastEngine {
   int _buchholz(
     _SimulatedStanding standing,
     Map<String, _SimulatedStanding> standings,
-  ) => standing.opponents.fold(
-    0,
-    (total, opponent) => total + (standings[opponent]?.points ?? 0),
-  );
+  ) {
+    final opponents = standing.opponents.fold(
+      0,
+      (total, opponent) => total + (standings[opponent]?.points ?? 0),
+    );
+    final virtualOpponentScore = max(0, standing.points - standing.byes * 3);
+    return opponents + virtualOpponentScore * standing.byes;
+  }
 
   int _medianBuchholz(
     _SimulatedStanding standing,
@@ -501,6 +518,8 @@ class GroupAdvancementForecastEngine {
     final scores = [
       for (final opponent in standing.opponents)
         standings[opponent]?.points ?? 0,
+      for (var index = 0; index < standing.byes; index++)
+        max(0, standing.points - standing.byes * 3),
     ]..sort();
     if (scores.length < 3) {
       return scores.fold(0, (total, points) => total + points);
@@ -509,6 +528,11 @@ class GroupAdvancementForecastEngine {
         .skip(1)
         .take(scores.length - 2)
         .fold(0, (total, points) => total + points);
+  }
+
+  int _medianBuchholzSampleCount(_SimulatedStanding standing) {
+    final opponentCount = standing.opponents.length + standing.byes;
+    return opponentCount >= 3 ? opponentCount - 2 : opponentCount;
   }
 
   static int _stableTieDrawKey(String value) {
@@ -524,6 +548,7 @@ class GroupAdvancementForecastEngine {
     _SimulatedStanding second,
     List<_SimulatedStanding> cohort,
   ) {
+    if (!_hasCompleteHeadToHead(cohort)) return 0;
     final firstRecord = _aggregateHeadToHead(first, cohort);
     final secondRecord = _aggregateHeadToHead(second, cohort);
     final points = secondRecord.points.compareTo(firstRecord.points);
@@ -534,6 +559,18 @@ class GroupAdvancementForecastEngine {
     final difference = secondDifference.compareTo(firstDifference);
     if (difference != 0) return difference;
     return secondRecord.legsFor.compareTo(firstRecord.legsFor);
+  }
+
+  bool _hasCompleteHeadToHead(List<_SimulatedStanding> cohort) {
+    if (cohort.length < 2) return false;
+    for (var first = 0; first < cohort.length; first++) {
+      for (var second = first + 1; second < cohort.length; second++) {
+        if (!cohort[first].headToHead.containsKey(cohort[second].key)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   _HeadToHeadRecord _aggregateHeadToHead(
@@ -611,10 +648,11 @@ class _SimulatedStanding {
   int wins = 0;
   int draws = 0;
   int losses = 0;
+  int byes = 0;
   int legsFor = 0;
   int legsAgainst = 0;
   int points = 0;
-  final Set<String> opponents = {};
+  final List<String> opponents = [];
   final Map<String, _HeadToHeadRecord> headToHead = {};
   int get legDifference => legsFor - legsAgainst;
 
@@ -624,6 +662,7 @@ class _SimulatedStanding {
       ..wins = wins
       ..draws = draws
       ..losses = losses
+      ..byes = byes
       ..legsFor = legsFor
       ..legsAgainst = legsAgainst
       ..points = points;

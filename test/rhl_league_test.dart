@@ -281,7 +281,7 @@ void main() {
       final restored = (await storage.loadTournaments()).single;
       expect(restored.leagueMatch!.toJson(), league.toJson());
       expect(await File('${file.path}.v8.bak').exists(), isTrue);
-      expect(jsonDecode(await file.readAsString())['schemaVersion'], 53);
+      expect(jsonDecode(await file.readAsString())['schemaVersion'], 54);
     },
   );
   test('legacy tournaments remain ordinary tournaments', () {

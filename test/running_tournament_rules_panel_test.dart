@@ -1,7 +1,9 @@
 import 'package:dart_tournament_manager/features/league/domain/league_match.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_run_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/tournament_trash.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_plan_engine.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/qualification_decision_record.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/running_tournament_rules_panel.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
@@ -16,6 +18,16 @@ const _saveKey = ValueKey('running-rules-save');
 
 class _MemoryTournamentStorage extends TournamentStorage {
   CreatedTournament? _saved;
+  int snapshotCount = 0;
+
+  @override
+  Future<void> snapshotTournament(
+    CreatedTournament tournament, {
+    required TournamentTrashReason reason,
+    String? note,
+  }) async {
+    snapshotCount++;
+  }
 
   @override
   Future<void> saveTournament(CreatedTournament tournament) async {
@@ -805,6 +817,59 @@ void main() {
   );
 
   testWidgets(
+    'changing qualification rules previews and confirms a downstream reset',
+    (tester) async {
+      final tournament = _groupThenKnockoutTournament();
+      final knockout = tournament.runStages[1] as KnockoutTournamentRunStage;
+      knockout.rounds.first.first
+        ..homeLegs = 2
+        ..awayLegs = 1;
+      final storage = _MemoryTournamentStorage();
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: const Size(1440, 1600),
+      );
+      await _openSettings(tester);
+      await _expandRulesPanel(tester);
+
+      final qualifierField = find.byKey(
+        const ValueKey('group-qualifier-count-field'),
+      );
+      await tester.ensureVisible(qualifierField);
+      await tester.enterText(qualifierField, '6');
+      await tester.pumpAndSettle();
+      final save = find.byKey(_saveKey);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Folgephasen neu aufsetzen?'), findsOneWidget);
+      expect(find.text('Bisherige Ergebnisse: 1'), findsOneWidget);
+      expect(knockout.rounds.first.first.homeLegs, 2);
+      expect(storage.snapshotCount, 0);
+
+      await tester.tap(find.text('Folgephasen zurücksetzen'));
+      await tester.pumpAndSettle();
+
+      expect(storage.snapshotCount, 1);
+      expect(tournament.stages.first.qualifiedParticipantCount, 6);
+      final resetKnockout =
+          tournament.runStages[1] as KnockoutTournamentRunStage;
+      final resetParticipants = resetKnockout.rounds
+          .expand((round) => round)
+          .expand((match) => [match.homePlayer, match.awayPlayer])
+          .whereType<TournamentPlayer>()
+          .toSet();
+      expect(resetParticipants, hasLength(6));
+      expect(resetKnockout.rounds.first.first.hasResult, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'two 4-player groups can add third-place match before and after a result',
     (tester) async {
       for (final recordGroupResult in [false, true]) {
@@ -943,10 +1008,10 @@ void main() {
         hasLength(12),
       );
       expect(initialPlayoffRun.rounds, hasLength(2));
-      expect(initialPlayoffRun.rounds.first, hasLength(8));
+      expect(initialPlayoffRun.rounds.first, hasLength(6));
       expect(
         initialPlayoffRun.rounds.first.where((match) => match.hasPlayers),
-        hasLength(4),
+        hasLength(6),
       );
       expect(tournament.activeStageIndex, 1);
 
@@ -1065,6 +1130,54 @@ void main() {
     await _openSettings(tester);
     expect(find.byKey(const ValueKey('stage-phase-switcher')), findsNothing);
     expect(find.byKey(_panelKey), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('settings expose saved qualification decision details', (
+    tester,
+  ) async {
+    final tournament = _groupTournament();
+    tournament.qualificationDecisionLog.add(
+      QualificationDecisionRecord(
+        id: 'decision-1',
+        createdAt: DateTime.utc(2026, 1, 1),
+        stageIndex: 0,
+        stageName: 'Gruppen',
+        action: 'random',
+        reason: 'Gleichstand auf der Qualifikationsgrenze',
+        tieBreakers: const ['points', 'elo'],
+        participants: const [
+          QualificationDecisionParticipant(
+            playerId: 'player-1',
+            playerName: 'Spieler 1',
+            groupName: 'Gruppe A',
+            place: 2,
+            activeValues: {'points': '6', 'elo': '1200'},
+          ),
+        ],
+        seed: 945,
+        resolvedOrder: const ['player-1'],
+      ),
+    );
+    await _pumpRunPage(
+      tester,
+      tournament: tournament,
+      storage: _MemoryTournamentStorage(),
+    );
+    await _openSettings(tester);
+
+    expect(find.text('Qualifikationsentscheidungen'), findsOneWidget);
+    await tester.ensureVisible(find.text('Qualifikationsentscheidungen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Qualifikationsentscheidungen'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Gleichstand auf der Qualifikationsgrenze'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zufalls-Seed: 945'), findsOneWidget);
+    expect(find.textContaining('Matchpunkte: 6'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

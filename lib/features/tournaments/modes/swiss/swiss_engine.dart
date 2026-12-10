@@ -56,7 +56,7 @@ class SwissEngine {
           eloRatings[row.player.name.trim().toLowerCase()];
     }
     final games = group.matches.where(
-      (m) => beforeRound == null || m.round < beforeRound,
+      (m) => !m.isDecider && (beforeRound == null || m.round < beforeRound),
     );
     for (final m in games) {
       if (m.isAnnulled || m.withdrawalIgnored) continue;
@@ -114,14 +114,24 @@ class SwissEngine {
     List<String> tieBreakers = defaultSwissTieBreakers,
     Map<String, int> eloRatings = const {},
   }) {
-    final rounds = group.matches.map((m) => m.round).toSet().toList()..sort();
+    final rounds =
+        group.matches
+            .where((match) => !match.isDecider)
+            .map((m) => m.round)
+            .toSet()
+            .toList()
+          ..sort();
     for (final r in rounds) {
-      final slots = group.matches.where((m) => m.round == r).toList();
+      final slots = group.matches
+          .where((m) => !m.isDecider && m.round == r)
+          .toList();
       if (slots.every((m) => m.homePlayer != null)) {
         if (slots.any((m) => !m.isResolved)) return;
         continue;
       }
-      final previous = group.matches.where((m) => m.round < r).toList();
+      final previous = group.matches
+          .where((m) => !m.isDecider && m.round < r)
+          .toList();
       if (previous.any((m) => !m.isResolved)) return;
       final table = standings(
         group,
@@ -137,7 +147,7 @@ class SwissEngine {
             (m.homePlayer == b && m.awayPlayer == a),
       );
       final byes = previous
-          .where((m) => m.allowsBye && !m.hasPlayers)
+          .where((m) => !m.isDecider && m.allowsBye && !m.hasPlayers)
           .map((m) => m.winner)
           .toSet();
       var attempts = 0;

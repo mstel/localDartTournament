@@ -119,9 +119,9 @@ void main() {
         reference.tournamentWinProbability,
       );
     }
-    expect(reference.groupWinProbability, 25);
-    expect(reference.advancementProbability, 50);
-    expect(reference.tournamentWinProbability, 12.5);
+    expect(reference.groupWinProbability, closeTo(25, 1e-9));
+    expect(reference.advancementProbability, closeTo(50, 1e-9));
+    expect(reference.tournamentWinProbability, closeTo(12.5, 1e-9));
   });
 
   test('forecast combines Elo and historical win rate', () {
@@ -261,6 +261,126 @@ void main() {
 
       expect(result[second.name]!.groupWinProbability, 100);
       expect(result[first.name]!.groupWinProbability, 0);
+    },
+  );
+
+  test(
+    'Swiss forecast skips direct comparison for an incomplete tied cohort',
+    () {
+      final first = TournamentPlayer.generated(1).copyWith(name: 'A');
+      final second = TournamentPlayer.generated(2).copyWith(name: 'B');
+      final third = TournamentPlayer.generated(3).copyWith(name: 'C');
+      final fourth = TournamentPlayer.generated(4).copyWith(name: 'D');
+      final fifth = TournamentPlayer.generated(5).copyWith(name: 'E');
+      final stage = GroupTournamentRunStage(
+        name: 'Swiss',
+        groupPlayType: 'swiss',
+        groups: [
+          TournamentGroup(
+            name: 'Swiss',
+            playType: 'swiss',
+            players: [first, second, third, fourth, fifth],
+            matches: [
+              GroupMatch(
+                homePlayer: first,
+                awayPlayer: second,
+                round: 1,
+                homeLegs: 2,
+                awayLegs: 1,
+              ),
+              GroupMatch(
+                homePlayer: fourth,
+                awayPlayer: first,
+                round: 1,
+                homeLegs: 2,
+                awayLegs: 1,
+              ),
+              GroupMatch(
+                homePlayer: second,
+                awayPlayer: fifth,
+                round: 1,
+                homeLegs: 2,
+                awayLegs: 0,
+              ),
+              GroupMatch(homePlayer: third, round: 1, allowsBye: true),
+            ],
+          ),
+        ],
+        qualificationPlan: const QualificationPlan(
+          totalQualifiers: 1,
+          fixedPerGroup: 1,
+          extraCount: 0,
+          extraRank: 0,
+          eligibleGroupSize: 5,
+          extraGroups: [],
+        ),
+        tieBreakers: const ['points', 'headToHead', 'legDifference', 'legsFor'],
+      );
+
+      final result = const GroupAdvancementForecastEngine().calculate(
+        stage: stage,
+        simulations: 1,
+        seed: 7,
+      );
+
+      expect(result[second.name]!.groupWinProbability, 100);
+      expect(result[first.name]!.groupWinProbability, 0);
+    },
+  );
+
+  test(
+    'cross-group forecast skips unavailable samples before absolute Elo',
+    () {
+      final first = TournamentPlayer(
+        name: 'Lower Elo',
+        isGenerated: false,
+        profileId: 'lower',
+      );
+      final second = TournamentPlayer(
+        name: 'Higher Elo',
+        isGenerated: false,
+        profileId: 'higher',
+      );
+      final stage = GroupTournamentRunStage(
+        name: 'Gruppen',
+        groupPlayType: 'swiss',
+        groups: [
+          TournamentGroup(
+            name: 'Swiss A',
+            playType: 'swiss',
+            players: [first],
+            matches: [GroupMatch(homePlayer: first, round: 1, allowsBye: true)],
+          ),
+          TournamentGroup(
+            name: 'Swiss B',
+            playType: 'swiss',
+            players: [second],
+            matches: const [],
+          ),
+        ],
+        qualificationPlan: const QualificationPlan(
+          totalQualifiers: 1,
+          fixedPerGroup: 0,
+          extraCount: 1,
+          extraRank: 1,
+          eligibleGroupSize: 1,
+          extraGroups: [1, 2],
+          fixedByGroup: [0, 0],
+        ),
+        tieBreakers: const ['points', 'elo'],
+      );
+
+      final result = const GroupAdvancementForecastEngine().calculate(
+        stage: stage,
+        players: const {
+          'lower': GroupAdvancementPlayerData(rating: 1100),
+          'higher': GroupAdvancementPlayerData(rating: 1300),
+        },
+        simulations: 1,
+      );
+
+      expect(result['higher']!.advancementProbability, 100);
+      expect(result['lower']!.advancementProbability, 0);
     },
   );
 

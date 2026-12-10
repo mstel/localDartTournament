@@ -12,7 +12,7 @@ void main() {
       await GroupTieBreakerPreferences().load(swiss: true),
       defaultSwissTieBreakers,
     );
-    expect(defaultSwissTieBreakers.last, 'medianBuchholz');
+    expect(defaultSwissTieBreakers.last, 'elo');
   });
 
   test('remembers a reordered list on the device', () async {
@@ -21,9 +21,8 @@ void main() {
       'points',
       'legsFor',
       'headToHead',
-      'buchholz',
-      'elo',
       'medianBuchholz',
+      'elo',
     ];
     final preferences = GroupTieBreakerPreferences();
 
@@ -74,10 +73,10 @@ void main() {
     final order = await GroupTieBreakerPreferences().load(swiss: true);
     expect(order, [
       ...defaultSwissTieBreakers.take(5),
-      'elo',
       'medianBuchholz',
+      'elo',
     ]);
-    expect(order.last, 'medianBuchholz');
+    expect(order.last, 'elo');
   });
 
   test('requires every supported criterion in standard orders', () async {

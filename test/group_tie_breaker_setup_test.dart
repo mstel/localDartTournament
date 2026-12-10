@@ -5,7 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('uses the requested new-tournament tie-breaker defaults', () {
-    expect(defaultGroupTieBreakers, availableGroupTieBreakers);
+    expect(defaultGroupTieBreakers, [
+      'points',
+      'legDifference',
+      'legsFor',
+      'headToHead',
+      'medianBuchholz',
+      'elo',
+    ]);
+    expect(defaultGroupTieBreakers, isNot(contains('buchholz')));
+    expect(defaultSwissTieBreakers.last, 'elo');
   });
 
   for (final size in [
@@ -60,9 +69,8 @@ void main() {
       expect(messages[2], contains('Gewonnene Legs'));
       expect(messages[3], contains('Direkter Vergleich'));
       expect(messages[3], contains('Matchpunkte aus den direkten Duellen'));
-      expect(messages[4], contains('Buchholz'));
+      expect(messages[4], contains('Median-Buchholz'));
       expect(messages[5], contains('Elo'));
-      expect(messages[6], contains('Median-Buchholz'));
       expect(find.text('Matchpunkte'), findsOneWidget);
       expect(
         tester.getSize(tooltips.first).shortestSide,

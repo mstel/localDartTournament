@@ -46,7 +46,7 @@ class DesktopUpdateLauncher {
   ];
 
   static String windowsLauncherScript() => r'''@echo off
-start "" /b "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1" >> "%~dp0restart-bootstrap.log" 2>&1
+start "" /min "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1" >> "%~dp0restart-bootstrap.log" 2>&1
 ''';
 
   static Future<String?> target(Directory base, String id) async {

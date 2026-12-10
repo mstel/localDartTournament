@@ -4527,16 +4527,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (!stage.isGroupStage && !_isKnockoutStageType(stage.type)) {
       return 'Für diesen Phasentyp sind laufende Regeländerungen nicht verfügbar.';
     }
-    for (
-      var next = index + 1;
-      next < widget.tournament.runStages.length;
-      next++
-    ) {
-      if (_runStageHasProgress(widget.tournament.runStages[next])) {
-        final nextName = widget.tournament.stages[next].name;
-        return 'Die Folgephase „$nextName“ hat bereits begonnen. Setze die Folgephase zurück, um diese Regeln wieder zu ändern.';
-      }
-    }
     return null;
   }
 
@@ -4706,6 +4696,15 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
     final propagatedStages = <int, TournamentStage>{};
     final propagatedRunStages = <int, TournamentRunStage>{};
+    final cascadeResetIndexes = [
+      for (
+        var stageIndex = index + 1;
+        stageIndex < widget.tournament.runStages.length;
+        stageIndex++
+      )
+        if (_runStageHasProgress(widget.tournament.runStages[stageIndex]))
+          stageIndex,
+    ];
     if (isEditingBeforeUnplayedPlayoff &&
         updatedRunStage is GroupTournamentRunStage) {
       final playoffPlayers = _qualificationPlayoffPlayers(updatedRunStage)
@@ -4771,8 +4770,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         final canRebuildRunStage =
             stageIndex > _activeStageIndex &&
             stageIndex < widget.tournament.runStages.length &&
-            !_completedStageIndexes.contains(stageIndex) &&
-            !_runStageHasProgress(widget.tournament.runStages[stageIndex]);
+            (cascadeResetIndexes.contains(stageIndex) ||
+                (!_completedStageIndexes.contains(stageIndex) &&
+                    !_runStageHasProgress(
+                      widget.tournament.runStages[stageIndex],
+                    )));
         if (canRebuildRunStage &&
             (changed || propagatedRunStages.containsKey(stageIndex - 1))) {
           propagatedRunStages[stageIndex] = _buildRunStageFromPlayers(
@@ -4800,6 +4802,30 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     for (final entry in propagatedRunStages.entries) {
       previousRunStages[entry.key] = widget.tournament.runStages[entry.key];
     }
+    final previousCompletedStageIndexes = Set<int>.from(_completedStageIndexes);
+    if (cascadeResetIndexes.isNotEmpty) {
+      final confirmed = await _confirmRunningRulesCascadeReset(
+        cascadeResetIndexes,
+        propagatedRunStages,
+      );
+      if (!mounted || confirmed != true) return;
+      try {
+        await _tournamentStorage.snapshotTournament(
+          widget.tournament,
+          reason: TournamentTrashReason.reset,
+          note:
+              'Kaskaden-Reset durch Regeländerung in Phase „${previousStage.name}“',
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Sicherung vor dem Reset fehlgeschlagen: $error'),
+          ),
+        );
+        return;
+      }
+    }
     var activityAdded = false;
     setState(() {
       _savingRunningRulesSettings = true;
@@ -4811,9 +4837,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       for (final entry in propagatedRunStages.entries) {
         widget.tournament.runStages[entry.key] = entry.value;
       }
+      _completedStageIndexes.removeWhere(
+        (stageIndex) => cascadeResetIndexes.contains(stageIndex),
+      );
       widget.tournament.addActivity(
         'running_rules_changed',
-        'Regeln in Phase „${previousStage.name}“ geändert',
+        cascadeResetIndexes.isEmpty
+            ? 'Regeln in Phase „${previousStage.name}“ geändert'
+            : 'Regeln in Phase „${previousStage.name}“ geändert; Folgephasen zurückgesetzt',
       );
       activityAdded = true;
     });
@@ -4850,6 +4881,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         for (final entry in previousRunStages.entries) {
           widget.tournament.runStages[entry.key] = entry.value;
         }
+        _completedStageIndexes
+          ..clear()
+          ..addAll(previousCompletedStageIndexes);
         if (activityAdded && widget.tournament.activityLog.isNotEmpty) {
           widget.tournament.activityLog.removeLast();
         }
@@ -4865,6 +4899,64 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
     }
   }
+
+  Future<bool?> _confirmRunningRulesCascadeReset(
+    List<int> stageIndexes,
+    Map<int, TournamentRunStage> proposedRunStages,
+  ) => showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Folgephasen neu aufsetzen?'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Die Regeländerung verändert die Weiterkommenden. '
+                'Die folgenden Phasen werden aus den neuen Ergebnissen '
+                'neu aufgebaut; ihre bisherigen Ergebnisse gehen verloren. '
+                'Vorher wird eine wiederherstellbare Sicherung angelegt.',
+              ),
+              const SizedBox(height: 12),
+              for (final stageIndex in stageIndexes) ...[
+                Text(
+                  widget.tournament.stages[stageIndex].name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  'Bisherige Ergebnisse: '
+                  '${_matchesForStage(widget.tournament.runStages[stageIndex]).where((match) => match.hasResult || match.isAnnulled).length}',
+                ),
+                ..._matchesForStage(proposedRunStages[stageIndex]!)
+                    .where((match) => match.hasPlayers)
+                    .take(8)
+                    .map(
+                      (match) => Text(
+                        '${match.homePlayer?.name ?? 'Freilos'} – '
+                        '${match.awayPlayer?.name ?? 'Freilos'}',
+                      ),
+                    ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Folgephasen zurücksetzen'),
+        ),
+      ],
+    ),
+  );
 
   List<String> _tieBreakersForActiveStage() {
     if (_activeStageIndex >= widget.tournament.stages.length) {
@@ -6183,9 +6275,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
       for (var groupIndex = 0; groupIndex < stage.groups.length; groupIndex++) {
         final group = stage.groups[groupIndex];
-        if (group.playType != 'round_robin') {
-          continue;
-        }
         _ensureDecidersForGroup(stage, group, groupIndex);
       }
       _ensureBestOfDecidersForStage(stage);
@@ -6378,11 +6467,45 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   Future<bool> _resolveQualificationTie(GroupTournamentRunStage stage) async {
     if (stage.tieResolutionMode != null) {
-      if (stage.tieResolutionMode == 'decider' &&
-          _groupsWithUnresolvedQualificationTie(
-            stage,
-          ).any((group) => group.playType == 'swiss')) {
-        _showSwissDeciderUnavailableMessage();
+      if (stage.tieResolutionMode == 'decider') {
+        final unresolved = _groupsWithUnresolvedQualificationTie(stage);
+        if (unresolved.isEmpty) {
+          await _completeQualificationDecisionRecords(stage);
+          return true;
+        }
+        final pendingDecider = unresolved.any(
+          (group) => group.matches.any(
+            (match) => match.isDecider && match.hasPlayers && !match.isResolved,
+          ),
+        );
+        if (pendingDecider) return false;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Das Stechen hat den Gleichstand nicht vollständig aufgelöst. '
+              'Wähle jetzt Zufall oder passe die Tie-Breaker an.',
+            ),
+          ),
+        );
+        final resetStage = GroupTournamentRunStage(
+          name: stage.name,
+          groupPlayType: stage.groupPlayType,
+          groups: stage.groups,
+          qualificationPlan: stage.qualificationPlan,
+          tieBreakers: stage.tieBreakers,
+          tieBreakGameFormat: stage.tieBreakGameFormat,
+        );
+        setState(() {
+          widget.tournament.runStages[_activeStageIndex] = resetStage;
+          if (_activeStageIndex < widget.tournament.stages.length) {
+            widget.tournament.stages[_activeStageIndex] = widget
+                .tournament
+                .stages[_activeStageIndex]
+                .copyWith(allowGroupTieBreakDeciders: false);
+          }
+        });
+        await _saveTournamentProgress();
         return false;
       }
       return true;
@@ -6396,10 +6519,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (choice == null || !mounted) return false;
 
     final useDeciders = choice == _TieResolutionChoice.decider;
-    if (useDeciders && tiedGroups.any((group) => group.playType == 'swiss')) {
-      _showSwissDeciderUnavailableMessage();
-      return false;
-    }
     final updatedStage = GroupTournamentRunStage(
       name: stage.name,
       groupPlayType: stage.groupPlayType,
@@ -6430,22 +6549,182 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (useDeciders) {
       _ensureGroupDeciders(startStageIndex: _activeStageIndex);
     }
+    final decidersScheduled = _groupDeciderCount() > decidersBefore;
+    if (!useDeciders || decidersScheduled) {
+      _appendQualificationDecisionRecords(
+        stage: updatedStage,
+        tiedGroups: tiedGroups,
+        action: useDeciders ? 'decider' : 'random',
+      );
+    }
     await _saveTournamentProgress();
-    if (useDeciders && _groupDeciderCount() > decidersBefore) {
+    if (!mounted) return false;
+    if (useDeciders && decidersScheduled) {
+      return false;
+    }
+    if (useDeciders) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Für diesen Gleichstand existieren bereits Stechen. '
+            'Wähle Zufall oder passe die Tie-Breaker an.',
+          ),
+        ),
+      );
       return false;
     }
     return true;
   }
 
-  void _showSwissDeciderUnavailableMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Stechen innerhalb von Swiss-Gruppen wird derzeit nicht unterstützt. '
-          'Die Phase bleibt offen; wähle Zufall entscheiden oder später entscheiden.',
+  void _appendQualificationDecisionRecords({
+    required GroupTournamentRunStage stage,
+    required List<TournamentGroup> tiedGroups,
+    required String action,
+  }) {
+    for (final group in tiedGroups) {
+      final groupIndex = stage.groups.indexOf(group);
+      if (groupIndex < 0) continue;
+      final standings = _standingsFor(group, stage.tieBreakers);
+      final tiedPlayers = <TournamentPlayer>{};
+      for (final place in _relevantPlacesForDeciders(stage, groupIndex)) {
+        final index = place - 1;
+        if (index < 0 || index >= standings.length) continue;
+        for (final otherIndex in [index - 1, index + 1]) {
+          if (otherIndex < 0 || otherIndex >= standings.length) continue;
+          if (_compareTieBreakersOnly(
+                standings[index],
+                standings[otherIndex],
+                stage.tieBreakers,
+                group.matches,
+                group: group,
+                standings: standings,
+              ) ==
+              0) {
+            tiedPlayers
+              ..add(standings[index].player)
+              ..add(standings[otherIndex].player);
+          }
+        }
+      }
+      final decisionStandings = tiedPlayers.isEmpty
+          ? standings
+          : standings
+                .where((standing) => tiedPlayers.contains(standing.player))
+                .toList();
+      final participants = [
+        for (var index = 0; index < decisionStandings.length; index++)
+          QualificationDecisionParticipant(
+            playerId: _qualificationDecisionPlayerId(
+              decisionStandings[index].player,
+            ),
+            playerName: decisionStandings[index].player.name,
+            groupName: group.name,
+            place: standings.indexOf(decisionStandings[index]) + 1,
+            activeValues: {
+              for (final tieBreaker in stage.tieBreakers)
+                tieBreaker: _qualificationDecisionValue(
+                  tieBreaker,
+                  decisionStandings[index],
+                ),
+            },
+          ),
+      ];
+      final seed = action == 'random' ? group.tieResolutionSeed : null;
+      widget.tournament.qualificationDecisionLog.add(
+        QualificationDecisionRecord(
+          id: '${widget.tournament.id}-${DateTime.now().microsecondsSinceEpoch}-$groupIndex',
+          createdAt: DateTime.now(),
+          stageIndex: _activeStageIndex,
+          stageName: stage.name,
+          action: action,
+          reason: action == 'random'
+              ? 'Die aktiven Tie-Breaker ließen den Gleichstand an der Weiterkommensgrenze offen; die Entscheidung erfolgte mit gespeichertem Zufalls-Seed.'
+              : 'Die aktiven Tie-Breaker ließen den Gleichstand an der Weiterkommensgrenze offen; es wurde ein Entscheidungsspiel angesetzt.',
+          tieBreakers: List<String>.of(stage.tieBreakers),
+          participants: participants,
+          seed: seed,
+          resolvedOrder: action == 'random'
+              ? participants.map((participant) => participant.playerId).toList()
+              : const [],
         ),
-      ),
-    );
+      );
+    }
+  }
+
+  String _qualificationDecisionPlayerId(TournamentPlayer player) =>
+      player.profileId ?? player.name;
+
+  String _qualificationDecisionValue(
+    String tieBreaker,
+    PlayerStanding standing,
+  ) => switch (tieBreaker) {
+    'points' => '${standing.points}',
+    'legDifference' => '${standing.legDifference}',
+    'legsFor' => '${standing.legsFor}',
+    'headToHead' => 'Direkte Begegnungen siehe Matchhistorie',
+    'buchholz' => '${standing.buchholz}',
+    'medianBuchholz' => '${standing.medianBuchholz}',
+    'elo' => standing.eloRating?.toString() ?? 'nicht verfügbar',
+    _ => 'nicht verfügbar',
+  };
+
+  Future<void> _completeQualificationDecisionRecords(
+    GroupTournamentRunStage stage,
+  ) async {
+    var changed = false;
+    for (
+      var index = 0;
+      index < widget.tournament.qualificationDecisionLog.length;
+      index++
+    ) {
+      final record = widget.tournament.qualificationDecisionLog[index];
+      if (record.stageIndex != _activeStageIndex ||
+          record.action != 'decider' ||
+          record.matchResults.isNotEmpty) {
+        continue;
+      }
+      final group = stage.groups
+          .where(
+            (entry) => entry.name == record.participants.firstOrNull?.groupName,
+          )
+          .firstOrNull;
+      if (group == null) continue;
+      final participantIds = record.participants
+          .map((participant) => participant.playerId)
+          .toSet();
+      final matches = group.matches.where(
+        (match) =>
+            match.isDecider &&
+            match.hasResult &&
+            match.homePlayer != null &&
+            match.awayPlayer != null &&
+            participantIds.contains(
+              _qualificationDecisionPlayerId(match.homePlayer!),
+            ) &&
+            participantIds.contains(
+              _qualificationDecisionPlayerId(match.awayPlayer!),
+            ),
+      );
+      final results = [
+        for (final match in matches)
+          '${match.homePlayer!.name} ${match.homeLegs ?? 0}-'
+              '${match.awayLegs ?? 0} ${match.awayPlayer!.name}; '
+              'Sieger: ${match.winner?.name ?? 'offen'}',
+      ];
+      if (results.isEmpty) continue;
+      _standingsCache.remove(group);
+      final standings = _standingsFor(group, stage.tieBreakers);
+      final resolvedOrder = standings
+          .map((standing) => _qualificationDecisionPlayerId(standing.player))
+          .where(participantIds.contains)
+          .toList();
+      widget.tournament.qualificationDecisionLog[index] = record.copyWith(
+        matchResults: results,
+        resolvedOrder: resolvedOrder,
+      );
+      changed = true;
+    }
+    if (changed) await _saveTournamentProgress();
   }
 
   void _ensureBestOfDecidersForStage(GroupTournamentRunStage stage) {
@@ -7133,34 +7412,15 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     List<GroupMatch> matches, {
     TournamentGroup? group,
     List<PlayerStanding> standings = const [],
-  }) {
-    for (final tieBreaker in tieBreakers) {
-      final comparison = switch (tieBreaker) {
-        'points' => b.points.compareTo(a.points),
-        'legDifference' => b.legDifference.compareTo(a.legDifference),
-        'legsFor' => b.legsFor.compareTo(a.legsFor),
-        'headToHead' => _compareHeadToHead(a, b, matches),
-        'buchholz' when group?.playType == 'swiss' => SwissEngine.buchholz(
-          group!,
-          b.player,
-          standings,
-        ).compareTo(SwissEngine.buchholz(group, a.player, standings)),
-        'medianBuchholz' when group?.playType == 'swiss' =>
-          SwissEngine.medianBuchholz(
-            group!,
-            b.player,
-            standings,
-          ).compareTo(SwissEngine.medianBuchholz(group, a.player, standings)),
-        _ => 0,
-      };
-
-      if (comparison != 0) {
-        return comparison;
-      }
-    }
-
-    return 0;
-  }
+  }) => const GroupTieBreakerEngine().compare(
+    a,
+    b,
+    tieBreakers,
+    matches: matches,
+    group: group,
+    standings: standings,
+    includeDeciders: false,
+  );
 
   void _addDeciderIfMissing(
     TournamentGroup group,
@@ -7396,60 +7656,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         final aId = a.player.profileId ?? a.player.name;
         final bId = b.player.profileId ?? b.player.name;
         return _stableTieDrawKey(
-          '${widget.tournament.id}|${group.name}|$aId',
+          '${widget.tournament.id}|${group.tieResolutionSeed}|${group.name}|$aId',
         ).compareTo(
-          _stableTieDrawKey('${widget.tournament.id}|${group.name}|$bId'),
+          _stableTieDrawKey(
+            '${widget.tournament.id}|${group.tieResolutionSeed}|${group.name}|$bId',
+          ),
         );
       });
     }
     final cachedStandings = List<PlayerStanding>.unmodifiable(standings);
     _standingsCache[group] = (cacheKey, cachedStandings);
     return cachedStandings;
-  }
-
-  int _compareHeadToHead(
-    PlayerStanding a,
-    PlayerStanding b,
-    List<GroupMatch> matches,
-  ) {
-    var aPoints = 0;
-    var bPoints = 0;
-    var aLegs = 0;
-    var bLegs = 0;
-
-    for (final match in matches.where(
-      (match) => match.countsForStatistics && !match.isDecider,
-    )) {
-      final home = match.homePlayer!;
-      final away = match.awayPlayer!;
-      final isDirectMatch =
-          (home.name == a.player.name && away.name == b.player.name) ||
-          (home.name == b.player.name && away.name == a.player.name);
-      if (!isDirectMatch) {
-        continue;
-      }
-
-      final aIsHome = home.name == a.player.name;
-      final aMatchLegs = aIsHome ? match.homeLegs! : match.awayLegs!;
-      final bMatchLegs = aIsHome ? match.awayLegs! : match.homeLegs!;
-      aLegs += aMatchLegs;
-      bLegs += bMatchLegs;
-
-      if (match.winner?.name == a.player.name) {
-        aPoints += 3;
-      } else if (match.winner?.name == b.player.name) {
-        bPoints += 3;
-      } else {
-        aPoints++;
-        bPoints++;
-      }
-    }
-
-    final pointCompare = bPoints.compareTo(aPoints);
-    if (pointCompare != 0) return pointCompare;
-    final diffCompare = (bLegs - aLegs).compareTo(aLegs - bLegs);
-    if (diffCompare != 0) return diffCompare;
-    return bLegs.compareTo(aLegs);
   }
 
   bool _stageHasOpenMatches(TournamentRunStage stage) {
@@ -8105,9 +8322,28 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       final winnerCount = (stage.knockoutAdvancingCount ?? 0)
           .clamp(0, participants.length)
           .toInt();
+      final participantSet = participants.toSet();
+      final priorMatchups = <String>{
+        for (final source
+            in widget.tournament.runStages.whereType<GroupTournamentRunStage>())
+          for (final group in source.groups)
+            for (final match in group.matches)
+              if (match.countsForStatistics &&
+                  !match.isDecider &&
+                  match.hasResult &&
+                  match.homePlayer != null &&
+                  match.awayPlayer != null &&
+                  participantSet.contains(match.homePlayer) &&
+                  participantSet.contains(match.awayPlayer))
+                QualificationPlayoffBracketEngine.matchupKey(
+                  match.homePlayer!,
+                  match.awayPlayer!,
+                ),
+      };
       final rounds = const QualificationPlayoffBracketEngine().buildRounds(
         seededPlayers: participants,
         advancingCount: winnerCount,
+        priorMatchups: priorMatchups,
       );
       return KnockoutTournamentRunStage(
         name: stage.name,
@@ -11207,6 +11443,75 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                         label: const Text('Übernehmen'),
                                       ),
                                     ),
+                                    if (widget
+                                        .tournament
+                                        .qualificationDecisionLog
+                                        .isNotEmpty)
+                                      Card(
+                                        child: ExpansionTile(
+                                          leading: const Icon(
+                                            Icons.rule_outlined,
+                                          ),
+                                          title: const Text(
+                                            'Qualifikationsentscheidungen',
+                                          ),
+                                          subtitle: Text(
+                                            '${widget.tournament.qualificationDecisionLog.length} protokolliert',
+                                          ),
+                                          children: [
+                                            for (final record
+                                                in widget
+                                                    .tournament
+                                                    .qualificationDecisionLog
+                                                    .reversed)
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                      16,
+                                                      8,
+                                                      16,
+                                                      16,
+                                                    ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      '${record.stageName} · ${record.action == 'decider' ? 'Stechen' : 'Zufallsentscheid'}',
+                                                      style: Theme.of(
+                                                        context,
+                                                      ).textTheme.titleMedium,
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Text(record.reason),
+                                                    Text(
+                                                      'Tie-Breaker: ${record.tieBreakers.isEmpty ? 'keine' : record.tieBreakers.map(tieBreakerLabel).join(' → ')}',
+                                                    ),
+                                                    if (record.seed != null)
+                                                      Text(
+                                                        'Zufalls-Seed: ${record.seed}',
+                                                      ),
+                                                    const SizedBox(height: 8),
+                                                    for (final participant
+                                                        in record.participants)
+                                                      Text(
+                                                        '${participant.place}. ${participant.playerName} · ${participant.activeValues.entries.map((entry) => '${tieBreakerLabel(entry.key)}: ${entry.value}').join(' · ')}',
+                                                      ),
+                                                    for (final result
+                                                        in record.matchResults)
+                                                      Text(result),
+                                                    if (record
+                                                        .resolvedOrder
+                                                        .isNotEmpty)
+                                                      Text(
+                                                        'Entschiedene Reihenfolge: ${record.resolvedOrder.map((id) => record.participants.where((participant) => participant.playerId == id).firstOrNull?.playerName ?? id).join(' → ')}',
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),

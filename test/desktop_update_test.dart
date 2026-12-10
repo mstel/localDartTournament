@@ -569,7 +569,11 @@ void main() {
     expect(await marker.exists(), isTrue);
     expect(
       DesktopUpdateLauncher.windowsLauncherScript(),
-      contains('start "" /b'),
+      contains('start "" /min'),
+    );
+    expect(
+      DesktopUpdateLauncher.windowsLauncherScript(),
+      contains('-WindowStyle Hidden'),
     );
   });
 

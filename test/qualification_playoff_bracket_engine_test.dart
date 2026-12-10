@@ -24,26 +24,27 @@ void main() {
     );
   });
 
-  test(
-    '12 candidates produce exactly 4 winners without extra eliminations',
-    () {
-      final rounds = engine.buildRounds(
-        seededPlayers: _players(12),
-        advancingCount: 4,
-      );
+  test('12 candidates produce 4 winners with two seeded second-round byes', () {
+    final players = _players(12);
+    final rounds = engine.buildRounds(
+      seededPlayers: players,
+      advancingCount: 4,
+    );
 
-      expect(rounds.map((round) => round.length), [8, 4]);
-      expect(
-        rounds.first.where((match) => match.awayPlayer != null),
-        hasLength(4),
-      );
-      _playAllRounds(engine, rounds);
-      expect(
-        rounds.last.map((match) => match.winner).whereType<TournamentPlayer>(),
-        hasLength(4),
-      );
-    },
-  );
+    expect(rounds.map((round) => round.length), [6, 4]);
+    expect(
+      rounds.first.where((match) => match.awayPlayer != null),
+      hasLength(6),
+    );
+    expect(rounds.last.take(2).every((match) => match.allowsBye), isTrue);
+    expect(rounds.last.skip(2).every((match) => !match.allowsBye), isTrue);
+    expect(engine.totalByeSlots(participantCount: 12, advancingCount: 4), 2);
+    _playAllRounds(engine, rounds);
+    expect(
+      rounds.last.map((match) => match.winner).whereType<TournamentPlayer>(),
+      hasLength(4),
+    );
+  });
 
   test('40 candidates produce exactly 16 winners', () {
     final rounds = engine.buildRounds(
@@ -51,13 +52,60 @@ void main() {
       advancingCount: 16,
     );
 
-    expect(rounds.map((round) => round.length), [32, 16]);
+    expect(rounds.map((round) => round.length), [20, 16]);
     _playAllRounds(engine, rounds);
     expect(
       rounds.last.map((match) => match.winner).whereType<TournamentPlayer>(),
       hasLength(16),
     );
   });
+
+  test('playoff byes go to the highest-seeded surviving candidates', () {
+    final players = _players(40);
+    final rounds = engine.buildRounds(
+      seededPlayers: players,
+      advancingCount: 16,
+    );
+
+    for (final match in rounds.first) {
+      match
+        ..homeLegs = 2
+        ..awayLegs = 0;
+    }
+    engine.advanceWinners(rounds);
+
+    final byeMatches = rounds[1].where((match) => match.allowsBye).toList();
+    expect(byeMatches, hasLength(12));
+    expect(byeMatches.map((match) => match.homePlayer), players.take(12));
+  });
+
+  test(
+    'playoff avoids group-stage rematches when an equally seeded swap works',
+    () {
+      final players = _players(8);
+      final previous = {
+        QualificationPlayoffBracketEngine.matchupKey(players[0], players[7]),
+        QualificationPlayoffBracketEngine.matchupKey(players[1], players[6]),
+      };
+      final rounds = engine.buildRounds(
+        seededPlayers: players,
+        advancingCount: 4,
+        priorMatchups: previous,
+      );
+
+      expect(
+        rounds.first.where(
+          (match) => previous.contains(
+            QualificationPlayoffBracketEngine.matchupKey(
+              match.homePlayer!,
+              match.awayPlayer!,
+            ),
+          ),
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   test('playoff stage metadata reports actual matches and bye slots', () {
     const pairingEngine = QualificationPlayoffPairingEngine();
@@ -75,7 +123,7 @@ void main() {
     );
 
     expect(topTwenty.knockoutByeCount, 0);
-    expect(topFourFromTwelve.knockoutByeCount, 4);
+    expect(topFourFromTwelve.knockoutByeCount, 2);
     expect(
       knockoutBracketFormatDescription(topTwenty),
       'Qualifikations-Playoffs: 10 Spiele um 10 Plätze, 0 Freilose.',

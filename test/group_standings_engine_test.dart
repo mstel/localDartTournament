@@ -68,9 +68,8 @@ void main() {
         'legDifference',
         'legsFor',
         'headToHead',
-        'buchholz',
-        'elo',
         'medianBuchholz',
+        'elo',
       ]);
       expect(
         const GroupStandingsEngine().compare(
@@ -104,45 +103,51 @@ void main() {
     );
   });
 
-  test(
-    'decider round robin orders three or more tied players by its table',
-    () {
-      final first = TournamentPlayer.generated(1).copyWith(name: 'A');
-      final second = TournamentPlayer.generated(2).copyWith(name: 'B');
-      final third = TournamentPlayer.generated(3).copyWith(name: 'C');
-      final standings = [first, second, third].map(PlayerStanding.new).toList();
-      final matches = [
-        GroupMatch(
-          homePlayer: first,
-          awayPlayer: third,
-          round: 1,
-          label: 'Decider',
-          isDecider: true,
-          homeLegs: 2,
-          awayLegs: 0,
-        ),
-        GroupMatch(
-          homePlayer: third,
-          awayPlayer: second,
-          round: 1,
-          label: 'Decider',
-          isDecider: true,
-          homeLegs: 2,
-          awayLegs: 1,
-        ),
-      ];
+  test('decider results only resolve direct matchups', () {
+    final first = TournamentPlayer.generated(1).copyWith(name: 'A');
+    final second = TournamentPlayer.generated(2).copyWith(name: 'B');
+    final third = TournamentPlayer.generated(3).copyWith(name: 'C');
+    final standings = [first, second, third].map(PlayerStanding.new).toList();
+    final matches = [
+      GroupMatch(
+        homePlayer: first,
+        awayPlayer: third,
+        round: 1,
+        label: 'Decider',
+        isDecider: true,
+        homeLegs: 2,
+        awayLegs: 0,
+      ),
+      GroupMatch(
+        homePlayer: third,
+        awayPlayer: second,
+        round: 1,
+        label: 'Decider',
+        isDecider: true,
+        homeLegs: 2,
+        awayLegs: 1,
+      ),
+    ];
 
-      expect(
-        const GroupStandingsEngine().compare(
-          standings[0],
-          standings[1],
-          defaultGroupTieBreakers,
-          matches: matches,
-        ),
-        lessThan(0),
-      );
-    },
-  );
+    expect(
+      const GroupStandingsEngine().compare(
+        standings[0],
+        standings[1],
+        defaultGroupTieBreakers,
+        matches: matches,
+      ),
+      0,
+    );
+    expect(
+      const GroupStandingsEngine().compare(
+        standings[0],
+        standings[2],
+        defaultGroupTieBreakers,
+        matches: matches,
+      ),
+      lessThan(0),
+    );
+  });
 
   test('stores optional decider settings and its format', () {
     const format = TournamentGameFormat(bestOfLegs: 3);

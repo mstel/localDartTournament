@@ -9,6 +9,7 @@ import '../../league/domain/league_match.dart';
 import 'second_screen_dialog_requests.dart';
 import 'second_screen_widget_placement.dart';
 import 'tournament_activity_entry.dart';
+import 'qualification_decision_record.dart';
 import 'global_waitlist_state.dart';
 import 'tournament_settings.dart';
 
@@ -17,9 +18,8 @@ const List<String> defaultGroupTieBreakers = [
   'legDifference',
   'legsFor',
   'headToHead',
-  'buchholz',
-  'elo',
   'medianBuchholz',
+  'elo',
 ];
 
 const List<String> defaultSwissTieBreakers = [
@@ -28,8 +28,8 @@ const List<String> defaultSwissTieBreakers = [
   'legDifference',
   'legsFor',
   'headToHead',
-  'elo',
   'medianBuchholz',
+  'elo',
 ];
 
 const List<String> availableGroupTieBreakers = [
@@ -1263,6 +1263,7 @@ class CreatedTournament {
     this.syncRevision = 0,
     DateTime? tournamentDate,
     List<TournamentActivityEntry>? activityLog,
+    List<QualificationDecisionRecord>? qualificationDecisionLog,
     List<PlayerWithdrawal>? withdrawals,
     Set<int>? blockedBoards,
     Map<String, List<int>>? groupBoardAssignments,
@@ -1329,7 +1330,10 @@ class CreatedTournament {
        rankingIds = List<String>.from(rankingIds.take(1)),
        tieBreakEloRatings = Map<String, int>.unmodifiable(tieBreakEloRatings),
        withdrawals = List<PlayerWithdrawal>.of(withdrawals ?? const []),
-       activityLog = List<TournamentActivityEntry>.of(activityLog ?? const []);
+       activityLog = List<TournamentActivityEntry>.of(activityLog ?? const []),
+       qualificationDecisionLog = List<QualificationDecisionRecord>.of(
+         qualificationDecisionLog ?? const [],
+       );
 
   CreatedTournament copy({String? name}) {
     final data = Map<String, dynamic>.from(toJson());
@@ -1464,6 +1468,12 @@ class CreatedTournament {
           if (item is Map<String, dynamic>)
             TournamentActivityEntry.fromJson(item),
       ],
+      qualificationDecisionLog: [
+        for (final item
+            in json['qualificationDecisionLog'] as List? ?? const [])
+          if (item is Map<String, dynamic>)
+            QualificationDecisionRecord.fromJson(item),
+      ],
       withdrawals: _mapListFromJson(
         json['withdrawals'],
         PlayerWithdrawal.fromJson,
@@ -1550,6 +1560,7 @@ class CreatedTournament {
   int syncRevision;
   final List<PlayerWithdrawal> withdrawals;
   final List<TournamentActivityEntry> activityLog;
+  final List<QualificationDecisionRecord> qualificationDecisionLog;
   final Set<int> blockedBoards;
   final Map<String, List<int>> groupBoardAssignments;
   DateTime? startedAt, finishedAt, pausedAt;
@@ -1596,6 +1607,10 @@ class CreatedTournament {
         ).toIso8601String(),
       if (activityLog.isNotEmpty)
         'activityLog': activityLog.map((entry) => entry.toJson()).toList(),
+      if (qualificationDecisionLog.isNotEmpty)
+        'qualificationDecisionLog': qualificationDecisionLog
+            .map((entry) => entry.toJson())
+            .toList(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
       'players': players.map((player) => player.toJson()).toList(),
       'stages': stages.map((stage) => stage.toJson()).toList(),

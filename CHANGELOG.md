@@ -1,3 +1,24 @@
+# 5.1.5+182
+
+- **Tie-Breaker-Regeln**: Round-Robin-Gruppen aktivieren Buchholz nicht mehr
+  standardmäßig; Elo steht in Gruppen und Swiss hinter den
+  turnierleistungsbezogenen Kriterien.
+- **Swiss-Stechen**: Unaufgelöste Gleichstände können mit Entscheidungsspielen
+  gelöst werden. Diese zählen nicht zur Swiss-Wertung oder Paarungshistorie;
+  bleibt der Gleichstand bestehen, kann die Turnierleitung Zufall wählen.
+- **Entscheidungsprotokoll**: Qualifikationsentscheidungen speichern aktive
+  Kriterienwerte, Teilnehmende, Aktion, Zufalls-Seed und später die Resultate
+  und Reihenfolge der Stechen.
+- **Regeländerungen im Turnier**: Haben Folgephasen bereits Ergebnisse, zeigt
+  die App die betroffenen Phasen und neu geplanten Paarungen, legt vor dem
+  bestätigten Zurücksetzen eine wiederherstellbare Sicherung an.
+- **Playoff-Brackets**: Die Siegerzahl bleibt exakt; Freilose gehen an die
+  bestgesetzten Verbliebenen. Erstpaarungen vermeiden nach Möglichkeit
+  Wiederholungen aus Gruppenphasen, ohne Setzvorteile aufzugeben.
+- **Windows-Updater**: Der Neustart-Helfer wird vom Windows-Explorer minimiert
+  und verborgen gestartet, damit die Installation nach dem Schließen der App
+  fortgesetzt wird.
+
 # 5.1.2+179
 
 - **Windows-Updater**: Der Neustart wird wieder über den Windows-Explorer und
