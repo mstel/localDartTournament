@@ -72,10 +72,13 @@ class ConfigurationDurationEstimator {
       final count = config.isGroupStage
           ? config.groupSizes.fold<int>(0, (sum, size) => sum + size)
           : config.knockoutParticipantCount ?? 0;
-      if (count < 2) return null;
+      final incomingCount = config.type == 'qualification_playoff'
+          ? count + (config.qualifiedParticipantCount ?? 0)
+          : count;
+      if (incomingCount < 2) return null;
       final stage = runtime.build(
         config,
-        List.generate(count, (i) => TournamentPlayer.generated(i + 1)),
+        List.generate(incomingCount, (i) => TournamentPlayer.generated(i + 1)),
       );
       final minimumStageMatches = _minimumStageMatchCount(config, stage);
       if (minimumStageMatches > 0) {
@@ -94,6 +97,9 @@ class ConfigurationDurationEstimator {
         final next = stages[index + 1];
         final nextCount = next.isGroupStage
             ? next.groupSizes.fold<int>(0, (a, b) => a + b)
+            : next.type == 'qualification_playoff'
+            ? (next.knockoutParticipantCount ?? 0) +
+                  (next.qualifiedParticipantCount ?? 0)
             : next.knockoutParticipantCount ?? 0;
         allParticipantsReachStage =
             allParticipantsReachStage && nextCount == count;

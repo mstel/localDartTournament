@@ -129,8 +129,7 @@ class RoundRobinRepeatsSetup extends StatelessWidget {
                   child: Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (!playTypes[index].toLowerCase().contains('swiss'))
-                        Text(groupLabel(index + 1)),
+                      if (groupSizes.length > 1) Text(groupLabel(index + 1)),
                       const SizedBox(width: 8),
                       IconButton(
                         key: ValueKey('round-robin-repeat-minus-${index + 1}'),
@@ -513,15 +512,20 @@ class _QualificationPlaceBadge extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isQualified = status == QualificationPlaceStatus.fixed;
     final isComparison = status == QualificationPlaceStatus.comparison;
+    final isPlayoff = status == QualificationPlaceStatus.playoff;
     final backgroundColor = isQualified
         ? colorScheme.primary
         : isComparison
         ? colorScheme.secondaryContainer
+        : isPlayoff
+        ? colorScheme.tertiaryContainer
         : colorScheme.surfaceContainerHighest;
     final borderColor = isQualified
         ? colorScheme.primary
         : isComparison
         ? colorScheme.secondary
+        : isPlayoff
+        ? colorScheme.tertiary
         : colorScheme.outlineVariant;
 
     return Tooltip(
@@ -529,6 +533,8 @@ class _QualificationPlaceBadge extends StatelessWidget {
           ? 'Kommt sicher weiter'
           : isComparison
           ? 'Vergleich um Zusatzplatz'
+          : isPlayoff
+          ? 'Spielt Playoffs um den Einzug in die nächste Phase'
           : 'Scheidet nach aktuellem Stand aus',
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
@@ -543,12 +549,14 @@ class _QualificationPlaceBadge extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
           ),
           child: Text(
-            '$place.',
+            isPlayoff ? 'P$place' : '$place.',
             style: TextStyle(
               color: isQualified
                   ? colorScheme.onPrimary
                   : isComparison
                   ? colorScheme.onSecondaryContainer
+                  : isPlayoff
+                  ? colorScheme.onTertiaryContainer
                   : colorScheme.onSurface,
               fontWeight: FontWeight.w700,
             ),

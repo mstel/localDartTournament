@@ -163,8 +163,8 @@ function Write-UpdateFailure([string]\$message) {
   try { Add-Content -LiteralPath \$failureFile -Value "\$(Get-Date -Format o) \$message`nLog: \$logFile" -Encoding UTF8 } catch {}
 }
 try {
-  Write-UpdateLog 'Update-Hilfsprogramm wurde gestartet.'
   Set-Content -LiteralPath ${quote(startedFile)} -Value ([DateTime]::UtcNow.ToString('o')) -Encoding UTF8
+  Write-UpdateLog 'Update-Hilfsprogramm wurde gestartet.'
   \$parentProcess = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
   if (\$null -ne \$parentProcess) {
     \$parentPath = [System.IO.Path]::GetFullPath(\$parentProcess.Path)
@@ -317,13 +317,13 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
         throw FileSystemException('$message $error Log: ${logFile.path}');
       }
 
-      final deadline = DateTime.now().add(const Duration(seconds: 120));
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
       while (DateTime.now().isBefore(deadline)) {
         if (await startedFile.exists()) return;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       const message =
-          'Update-Hilfsprogramm hat den Start innerhalb von 120 Sekunden nicht bestätigt.';
+          'Update-Hilfsprogramm hat den Start innerhalb von 30 Sekunden nicht bestätigt.';
       await logFile.writeAsString(
         '${DateTime.now().toUtc().toIso8601String()} $message Starter: ${script.path}.\n',
         mode: FileMode.append,

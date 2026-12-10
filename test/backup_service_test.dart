@@ -110,6 +110,16 @@ void main() {
     expect(created.backupDirectory.path, endsWith('backups'));
   });
 
+  test('worker export creates an inspectable consistent backup', () async {
+    await seed();
+
+    final bytes = await service.exportBytesOnWorker();
+    final preview = await service.inspect(bytes);
+
+    expect(preview.tournaments, 1);
+    expect(preview.files, hasLength(BackupService.categoryNames.length));
+  });
+
   test('update backup accepts saved matches with uneven singles', () async {
     final league = LeagueMatch.adjusted(
       homeTeam: 'Heim',
@@ -224,10 +234,7 @@ void main() {
         preview.inventory.rankingSettings.single.settingsFingerprint,
         isNotEmpty,
       );
-      expect(
-        preview.inventory.rankingSettings.single.updatedAt,
-        isNotNull,
-      );
+      expect(preview.inventory.rankingSettings.single.updatedAt, isNotNull);
     },
   );
 

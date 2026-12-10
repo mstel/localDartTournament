@@ -96,6 +96,19 @@ CreatedTournament _groupThenKnockoutTournament({
         round: 1,
       ),
   ];
+  final knockoutRounds = <List<GroupMatch>>[firstRound];
+  var remainingMatches = firstRound.length;
+  var knockoutRound = 2;
+  while (remainingMatches > 1) {
+    remainingMatches = (remainingMatches + 1) ~/ 2;
+    knockoutRounds.add(
+      List.generate(
+        remainingMatches,
+        (_) => GroupMatch(round: knockoutRound, label: 'Runde $knockoutRound'),
+      ),
+    );
+    knockoutRound++;
+  }
   return CreatedTournament(
     name: 'Gruppen+KO Regeln',
     players: players,
@@ -112,14 +125,7 @@ CreatedTournament _groupThenKnockoutTournament({
         name: knockoutStage.name,
         participants: koPlayers,
         eliminationLossLimit: 1,
-        rounds: [
-          firstRound,
-          [
-            GroupMatch(round: 2, label: 'Halbfinale'),
-            GroupMatch(round: 2, label: 'Halbfinale'),
-          ],
-          [GroupMatch(round: 3, label: 'Finale')],
-        ],
+        rounds: knockoutRounds,
       ),
     ],
   );
@@ -816,6 +822,9 @@ void main() {
             ..homeLegs = 3
             ..awayLegs = 1
             ..finishedAt = DateTime(2026, 8, 1, 18);
+          tournament
+            ..startedAt = DateTime(2026, 8, 1, 17)
+            ..plannedMinutes = 180;
         }
         final storage = _MemoryTournamentStorage();
         await _pumpRunPage(
@@ -848,6 +857,159 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       }
+    },
+  );
+
+  testWidgets(
+    'qualification playoffs advance their winners into the configured final',
+    (tester) async {
+      final tournament = _groupThenKnockoutTournament(
+        qualifiedCount: 16,
+        participantCount: 24,
+        groupSizes: const [12, 12],
+        knockoutAdvancingCount: 16,
+      );
+      final statuses = <String, String>{
+        for (var group = 1; group <= 2; group++)
+          for (var place = 7; place <= 12; place++)
+            qualificationPlaceKey(group, place):
+                QualificationPlaceStatus.playoff.jsonValue,
+      };
+      final qualificationPlan = const QualificationPlanEngine().build(
+        groupSizes: const [12, 12],
+        totalQualifiers: 16,
+        autoAdjust: false,
+        advancementPolicy: 'automatic',
+        fixedByGroup: const [6, 6],
+        placeStatuses: parseQualificationPlaceStatuses(statuses),
+      );
+      final groupStage = tournament.stages.first.withRunningRules(
+        qualifiedParticipantCount: 16,
+        qualificationAutoAdjust: false,
+        qualificationAdvancementPolicy: 'automatic',
+        qualifiersByGroup: const [],
+        fixedQualifiersByGroup: const [6, 6],
+        extraQualifierRank: null,
+        extraQualifierCount: null,
+        qualificationPlaceStatuses: statuses,
+        knockoutAdvancingCount: tournament.stages[1].knockoutAdvancingCount,
+        knockoutSeedingMode: tournament.stages[1].knockoutSeedingMode,
+        placementPlaces: tournament.stages[1].placementPlaces,
+      );
+      tournament.stages[0] = groupStage;
+      final groupRunStage =
+          tournament.runStages.first as GroupTournamentRunStage;
+      tournament.runStages[0] = GroupTournamentRunStage(
+        name: groupRunStage.name,
+        groupPlayType: groupRunStage.groupPlayType,
+        groups: groupRunStage.groups,
+        qualificationPlan: qualificationPlan,
+        tieBreakers: groupRunStage.tieBreakers,
+      );
+      var finishMinute = 0;
+      for (final group in groupRunStage.groups) {
+        for (final match in group.matches) {
+          match
+            ..homeLegs = 3
+            ..awayLegs = 0
+            ..finishedAt = DateTime(2026, 8, 1, 18, finishMinute++);
+        }
+      }
+      tournament
+        ..startedAt = DateTime(2026, 8, 1, 17)
+        ..plannedMinutes = 180;
+
+      final storage = _MemoryTournamentStorage();
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: const Size(1440, 1600),
+      );
+      final finishGroup = find.text('Phase abschließen').last;
+      await tester.ensureVisible(finishGroup);
+      await tester.tap(finishGroup);
+      await tester.pumpAndSettle();
+
+      expect(tournament.stages, hasLength(3));
+      expect(tournament.stages[1].type, 'qualification_playoff');
+      expect(tournament.stages[1].knockoutAdvancingCount, 4);
+      expect(tournament.runStages[1], isA<KnockoutTournamentRunStage>());
+      final initialPlayoffRun =
+          tournament.runStages[1] as KnockoutTournamentRunStage;
+      expect(initialPlayoffRun.isQualificationPlayoff, isTrue);
+      expect(
+        initialPlayoffRun.qualificationPlayoffQualifiedPlayers,
+        hasLength(12),
+      );
+      expect(initialPlayoffRun.rounds, hasLength(2));
+      expect(initialPlayoffRun.rounds.first, hasLength(8));
+      expect(
+        initialPlayoffRun.rounds.first.where((match) => match.hasPlayers),
+        hasLength(4),
+      );
+      expect(tournament.activeStageIndex, 1);
+
+      await _openSettings(tester);
+      await _expandRulesPanel(tester);
+      final thirdPlace = find.byKey(
+        const ValueKey('running-placement-place-3'),
+      );
+      await tester.ensureVisible(thirdPlace);
+      await tester.tap(thirdPlace);
+      await tester.pumpAndSettle();
+      final save = find.byKey(_saveKey);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(tournament.stages[2].placementPlaces, contains(3));
+      expect(
+        (tournament.runStages[2] as KnockoutTournamentRunStage).placementMatches
+            .map((match) => match.placementRank),
+        contains(3),
+      );
+
+      final playoffRun = tournament.runStages[1] as KnockoutTournamentRunStage;
+      expect(tournament.stages[1].knockoutAdvancingCount, 4);
+      final playoffRuntime = ProductionTournamentRuntime(tournament);
+      playoffRuntime.activate(1);
+      var playoffGuard = 0;
+      while (playoffRuntime.hasOpen(playoffRun) && playoffGuard++ < 10) {
+        for (final match
+            in playoffRuntime
+                .matches(playoffRun)
+                .where((match) => match.hasPlayers && !match.isResolved)) {
+          match
+            ..homeLegs = 3
+            ..awayLegs = 1
+            ..finishedAt = DateTime(2026, 8, 1, 20, finishMinute++);
+        }
+        playoffRuntime.advance();
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpRunPage(
+        tester,
+        tournament: tournament,
+        storage: storage,
+        size: const Size(1440, 1600),
+      );
+      final finishPlayoffs = find.text('Phase abschließen').last;
+      await tester.ensureVisible(finishPlayoffs);
+      await tester.tap(finishPlayoffs);
+      await tester.pumpAndSettle();
+
+      expect(tournament.activeStageIndex, 2);
+      expect(tournament.stages[2].knockoutParticipantCount, 16);
+      final finalRun = tournament.runStages[2] as KnockoutTournamentRunStage;
+      expect(
+        finalRun.rounds.first
+            .expand((match) => [match.homePlayer, match.awayPlayer])
+            .whereType<TournamentPlayer>()
+            .toSet(),
+        hasLength(16),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

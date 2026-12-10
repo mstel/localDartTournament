@@ -165,6 +165,15 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
       _downloaded = true;
     }
     if (!mounted) return;
+    setState(() {
+      _progress = null;
+      _status = 'Update wird vorbereitet.';
+    });
+    if (_service is DesktopUpdateService) {
+      _service.onInstallStatus = (message) {
+        if (mounted) setState(() => _status = message);
+      };
+    }
     final started = await _service.install();
     if (mounted) {
       setState(

@@ -1483,6 +1483,49 @@ void main() {
   );
 
   testWidgets(
+    'a completed group phase announces clear qualifiers on the second screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final tournament = _tournament();
+      Widget buildView() => MaterialApp(
+        home: Scaffold(
+          body: TournamentSecondScreenView(
+            key: const ValueKey('tv'),
+            tournament: tournament,
+            isStandaloneWindow: true,
+            storage: _MemoryTournamentStorage([tournament]),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildView());
+      await tester.pumpAndSettle();
+      final group =
+          (tournament.runStages.first as GroupTournamentRunStage).groups.single;
+      for (final match in group.matches.where((match) => !match.isResolved)) {
+        match
+          ..homeLegs = 2
+          ..awayLegs = 0;
+      }
+      tournament.completedStageIndexes.add(0);
+      await tester.pumpWidget(buildView());
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('second-screen-stage-advancement-overlay')),
+        findsOneWidget,
+      );
+      expect(find.text('Direkt weiter (2)'), findsOneWidget);
+      expect(find.text('Ausgeschieden (2)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'a new best performance opens a confetti popup for five seconds',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 900);

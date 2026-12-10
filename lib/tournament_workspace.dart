@@ -106,6 +106,7 @@ import 'features/tournaments/domain/engines/group_bye_seeding.dart';
 import 'features/tournaments/domain/engines/group_draw_assignment.dart';
 import 'features/tournaments/domain/engines/group_player_allocation_engine.dart';
 import 'features/tournaments/domain/engines/qualification_plan_engine.dart';
+import 'features/tournaments/domain/engines/qualification_playoff_pairing_engine.dart';
 import 'features/tournaments/domain/tournament_models.dart'
     hide defaultGroupTieBreakers, groupLabel;
 import 'features/tournaments/domain/second_screen_widget_placement.dart';

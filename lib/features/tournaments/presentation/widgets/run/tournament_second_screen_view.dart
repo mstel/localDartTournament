@@ -283,6 +283,12 @@ class _TournamentSecondScreenViewState
   _BestPerformanceNotice? _activePerformancePopup;
   Timer? _performancePopupTimer;
   bool _tournamentStartNoticeShown = false;
+  final Set<int> _previousCompletedStageIndexes = {};
+  _StageAdvancementNotice? _activeStageAdvancementNotice;
+  _StageAdvancementNotice? _pendingStageAdvancementNotice;
+  (String key, String label)? _pendingPerformanceNotice;
+  Timer? _stageAdvancementPopupTimer;
+  int _stageAdvancementNoticeSequence = 0;
   final Map<String, String> _previousKratzerEliminatedPlayers = {};
   int? _previousKratzerStageIndex;
   _KratzerEliminationNotice? _activeKratzerEliminationNotice;
@@ -841,6 +847,9 @@ class _TournamentSecondScreenViewState
         entry.key: _matchIdentity(entry.value),
     };
     _previousBestPerformanceCounts.addAll(_bestPerformanceCounts(tournament));
+    _previousCompletedStageIndexes
+      ..clear()
+      ..addAll(tournament.completedStageIndexes);
     _tournamentStartNoticeShown = TournamentTiming.matches(tournament).any(
       (match) =>
           match.startedAt != null ||
@@ -855,6 +864,7 @@ class _TournamentSecondScreenViewState
 
   void _syncLiveAnimations(CreatedTournament current) {
     if (!widget.isStandaloneWindow) return;
+    _syncStageAdvancementAnimations(current);
     final running = _runningMatchesByBoard(current);
     final tournamentJustStarted =
         !_tournamentStartNoticeShown && running.isNotEmpty;
@@ -936,6 +946,90 @@ class _TournamentSecondScreenViewState
     }
   }
 
+  void _syncStageAdvancementAnimations(CreatedTournament current) {
+    final newlyCompleted =
+        current.completedStageIndexes
+            .difference(_previousCompletedStageIndexes)
+            .toList()
+          ..sort();
+    _previousCompletedStageIndexes
+      ..clear()
+      ..addAll(current.completedStageIndexes);
+    for (final stageIndex in newlyCompleted) {
+      if (stageIndex < 0 ||
+          stageIndex >= current.runStages.length ||
+          stageIndex + 1 >= current.runStages.length ||
+          current.runStages[stageIndex] is! GroupTournamentRunStage) {
+        continue;
+      }
+      final sourceStage =
+          current.runStages[stageIndex] as GroupTournamentRunStage;
+      final runtime = ProductionTournamentRuntime(current);
+      final advancing = runtime.qualifiers(sourceStage);
+      final preview = const GroupStagePreviewService().buildNextStage(
+        tournament: current,
+        sourceStageIndex: stageIndex,
+        runtime: runtime,
+      );
+      final playoffPlayers =
+          preview is KnockoutTournamentRunStage &&
+              preview.isQualificationPlayoff
+          ? preview.participants
+                .where(
+                  (player) => !preview.qualificationPlayoffQualifiedPlayers
+                      .contains(player),
+                )
+                .toList()
+          : const <TournamentPlayer>[];
+      final advancingSet = advancing.toSet();
+      final playoffSet = playoffPlayers.toSet();
+      final eliminated = sourceStage.groups
+          .expand((group) => group.players)
+          .where(
+            (player) =>
+                !advancingSet.contains(player) && !playoffSet.contains(player),
+          )
+          .toList();
+      final notice = _StageAdvancementNotice(
+        key: 'phase-advancement-${_stageAdvancementNoticeSequence++}',
+        stageName: sourceStage.name,
+        advancing: advancing.map((player) => player.name).toList(),
+        playoffs: playoffPlayers.map((player) => player.name).toList(),
+        eliminated: eliminated.map((player) => player.name).toList(),
+      );
+      _showStageAdvancementPopup(notice);
+    }
+  }
+
+  void _showStageAdvancementPopup(_StageAdvancementNotice notice) {
+    if (_activePerformancePopup != null) {
+      _pendingStageAdvancementNotice = notice;
+      return;
+    }
+    _activeStageAdvancementNotice = notice;
+    _stageAdvancementPopupTimer?.cancel();
+    _stageAdvancementPopupTimer = Timer(const Duration(seconds: 8), () {
+      _dismissStageAdvancementPopup();
+    });
+    if (mounted) setState(() {});
+  }
+
+  void _dismissStageAdvancementPopup() {
+    _stageAdvancementPopupTimer?.cancel();
+    _stageAdvancementPopupTimer = null;
+    _activeStageAdvancementNotice = null;
+    final pendingPerformance = _pendingPerformanceNotice;
+    _pendingPerformanceNotice = null;
+    if (pendingPerformance != null) {
+      _showPerformancePopup(pendingPerformance.$2, pendingPerformance.$1);
+    } else {
+      final pendingStage = _pendingStageAdvancementNotice;
+      _pendingStageAdvancementNotice = null;
+      if (pendingStage != null) _showStageAdvancementPopup(pendingStage);
+      if (mounted) setState(() {});
+    }
+  }
+
   Map<String, String> _eliminatedKratzerPlayers(CreatedTournament tournament) {
     if (tournament.runStages.isEmpty) return const {};
     final stageIndex = tournament.activeStageIndex.clamp(
@@ -969,13 +1063,29 @@ class _TournamentSecondScreenViewState
       };
 
   void _showPerformancePopup(String label, String key) {
+    if (_activeStageAdvancementNotice != null) {
+      _pendingPerformanceNotice = (key, label);
+      return;
+    }
     _activePerformancePopup = (key: key, label: label);
     _performancePopupTimer?.cancel();
     _performancePopupTimer = Timer(const Duration(seconds: 5), () {
-      if (!mounted) return;
-      setState(() => _activePerformancePopup = null);
+      _dismissPerformancePopup();
     });
     if (mounted) setState(() {});
+  }
+
+  void _dismissPerformancePopup() {
+    _performancePopupTimer?.cancel();
+    _performancePopupTimer = null;
+    _activePerformancePopup = null;
+    final pendingStage = _pendingStageAdvancementNotice;
+    _pendingStageAdvancementNotice = null;
+    if (pendingStage != null) {
+      _showStageAdvancementPopup(pendingStage);
+    } else if (mounted) {
+      setState(() {});
+    }
   }
 
   void _showKratzerEliminationPopup(
@@ -1136,6 +1246,7 @@ class _TournamentSecondScreenViewState
       timer.cancel();
     }
     _performancePopupTimer?.cancel();
+    _stageAdvancementPopupTimer?.cancel();
     _kratzerEliminationPopupTimer?.cancel();
     _leagueStandingsScrollController.dispose();
     _recentResultsController.dispose();
@@ -1745,6 +1856,7 @@ class _TournamentSecondScreenViewState
     );
 
     final eliminationNotice = _activeKratzerEliminationNotice;
+    final advancementNotice = _activeStageAdvancementNotice;
     final performanceNotice = _activePerformancePopup;
     final content = widget.isStandaloneWindow && eliminationNotice != null
         ? Stack(
@@ -1796,6 +1908,22 @@ class _TournamentSecondScreenViewState
               ),
             ],
           )
+        : widget.isStandaloneWindow && advancementNotice != null
+        ? Stack(
+            key: const ValueKey('second-screen-stage-advancement-overlay'),
+            children: [
+              viewWidget,
+              Positioned.fill(
+                child: _StageAdvancementPopup(
+                  key: ValueKey(
+                    'second-screen-stage-advancement-popup-${advancementNotice.key}',
+                  ),
+                  notice: advancementNotice,
+                  onDismiss: _dismissStageAdvancementPopup,
+                ),
+              ),
+            ],
+          )
         : widget.isStandaloneWindow && performanceNotice != null
         ? Stack(
             key: const ValueKey('second-screen-performance-overlay'),
@@ -1810,10 +1938,7 @@ class _TournamentSecondScreenViewState
                     label: performanceNotice.label,
                     showConfetti: performanceNotice.key != 'tournament-start',
                     onDismiss: () {
-                      _performancePopupTimer?.cancel();
-                      if (mounted) {
-                        setState(() => _activePerformancePopup = null);
-                      }
+                      _dismissPerformancePopup();
                     },
                   ),
                 ),
@@ -8128,6 +8253,134 @@ class _GlowBadgeState extends State<_GlowBadge>
         ),
       );
     },
+  );
+}
+
+class _StageAdvancementNotice {
+  const _StageAdvancementNotice({
+    required this.key,
+    required this.stageName,
+    required this.advancing,
+    required this.playoffs,
+    required this.eliminated,
+  });
+
+  final String key;
+  final String stageName;
+  final List<String> advancing;
+  final List<String> playoffs;
+  final List<String> eliminated;
+}
+
+class _StageAdvancementPopup extends StatelessWidget {
+  const _StageAdvancementPopup({
+    super.key,
+    required this.notice,
+    required this.onDismiss,
+  });
+
+  final _StageAdvancementNotice notice;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return ColoredBox(
+      color: Colors.black54,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 760,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+          ),
+          child: Card(
+            margin: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.emoji_events, color: colorScheme.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Phase beendet',
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Übersicht schließen',
+                        onPressed: onDismiss,
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${notice.stageName} · Weiterkommen',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  _AdvancementPlayerList(
+                    title: 'Direkt weiter (${notice.advancing.length})',
+                    players: notice.advancing,
+                    color: colorScheme.primaryContainer,
+                  ),
+                  if (notice.playoffs.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _AdvancementPlayerList(
+                      title: 'Playoffs (${notice.playoffs.length})',
+                      players: notice.playoffs,
+                      color: colorScheme.tertiaryContainer,
+                    ),
+                  ],
+                  if (notice.eliminated.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _AdvancementPlayerList(
+                      title: 'Ausgeschieden (${notice.eliminated.length})',
+                      players: notice.eliminated,
+                      color: colorScheme.surfaceContainerHighest,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdvancementPlayerList extends StatelessWidget {
+  const _AdvancementPlayerList({
+    required this.title,
+    required this.players,
+    required this.color,
+  });
+
+  final String title;
+  final List<String> players;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final player in players)
+            Chip(backgroundColor: color, label: Text(player)),
+        ],
+      ),
+    ],
   );
 }
 

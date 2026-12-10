@@ -603,21 +603,22 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       final participantCount = _inheritedParticipantCount() ?? 0;
       return participantCount > 0 ? [participantCount] : const [];
     }
-    if (_selectedStageType == 'swiss') {
-      final participantCount = _inheritedParticipantCount() ?? _players.length;
-      return participantCount > 0 ? [participantCount] : const [];
-    }
-
     final groupCount = int.tryParse(_groupCountController.text);
-    if (groupCount == null || groupCount < 1 || _players.isEmpty) {
+    final participantCount = _isFollowUpGroupStage
+        ? _inheritedParticipantCount() ?? _players.length
+        : _players.length;
+    if (groupCount == null ||
+        groupCount < 1 ||
+        participantCount == 0 ||
+        (_selectedStageType == 'swiss' && groupCount > 8)) {
       return const [];
     }
 
-    final cappedGroupCount = groupCount > _players.length
-        ? _players.length
+    final cappedGroupCount = groupCount > participantCount
+        ? participantCount
         : groupCount;
-    final baseSize = _players.length ~/ cappedGroupCount;
-    final remainder = _players.length % cappedGroupCount;
+    final baseSize = participantCount ~/ cappedGroupCount;
+    final remainder = participantCount % cappedGroupCount;
 
     return List.generate(
       cappedGroupCount,
@@ -1904,11 +1905,12 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       return;
     }
     if (_selectedStageType == 'swiss' &&
-        (_calculateGroupSizes().firstOrNull ?? 0) < 2) {
+        !hasValidGroupSizes(_calculateGroupSizes())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Für ein Schweizer System werden zwei Teilnehmer benötigt.',
+            'Jede Swiss-Gruppe benötigt mindestens 3 Teilnehmer. '
+            'Swiss unterstützt bis zu 8 Gruppen.',
           ),
         ),
       );
@@ -3295,6 +3297,11 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           _selectedExtraGroups.remove(groupNumber);
           _qualificationPlaceStatuses = {
             ..._qualificationPlaceStatuses,
+            key: QualificationPlaceStatus.playoff,
+          };
+        case QualificationPlaceStatus.playoff:
+          _qualificationPlaceStatuses = {
+            ..._qualificationPlaceStatuses,
             key: QualificationPlaceStatus.eliminated,
           };
         case QualificationPlaceStatus.eliminated:
@@ -3305,6 +3312,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
             key: QualificationPlaceStatus.comparison,
           };
       }
+      _manualExtraCount = null;
 
       _fixedQualifiersByGroup
         ..clear()
@@ -3812,7 +3820,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
                             final previousStageType = _selectedStageType;
                             final inheritsGroupParticipants =
-                                value == 'groups' &&
+                                (value == 'groups' || value == 'swiss') &&
                                 _previousStageForCurrentForm()?.isGroupStage ==
                                     true;
                             setState(() {
@@ -4073,7 +4081,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 ),
                 if (_isGroupStageForm) ...[
                   const SizedBox(height: 12),
-                  if (_selectedStageType == 'groups' && !_isFollowUpGroupStage)
+                  if ((_selectedStageType == 'groups' &&
+                          !_isFollowUpGroupStage) ||
+                      _selectedStageType == 'swiss')
                     _responsiveFormRow(
                       leading: TextField(
                         key: const ValueKey('group-count-field'),
@@ -4081,7 +4091,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           border: OutlineInputBorder(),
-                          labelText: 'Gruppen',
+                          labelText: 'Gruppen (Swiss: max. 8)',
                         ),
                         onChanged: (_) {
                           _markDirty();

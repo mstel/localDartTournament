@@ -269,7 +269,7 @@ class ExpandedFormatPlanner {
       for (final prefix in frontier) {
         final count = prefix.isEmpty
             ? request.players
-            : prefix.last.qualifiedParticipantCount!;
+            : _resultingParticipantCount(prefix.last);
         for (final stage in _stages(
           count,
           cap,
@@ -312,7 +312,16 @@ class ExpandedFormatPlanner {
             continue;
           }
           final path = [...prefix, stage];
-          if (!terminal && depth == request.maximumStages - 1) continue;
+          final playoffStage = _qualificationPlayoffStage(stage);
+          if (playoffStage != null) {
+            if (request.enabledModes != null &&
+                !request.enabledModes!.contains('qualification_playoff')) {
+              continue;
+            }
+            path.add(playoffStage);
+          }
+          if (path.length > request.maximumStages) continue;
+          if (!terminal && path.length == request.maximumStages) continue;
           if (terminal &&
               request.requireGroupPhase &&
               !path.any((s) => s.isGroupStage)) {
@@ -425,8 +434,7 @@ class ExpandedFormatPlanner {
         }
       }
     }
-    final stageGroupLimit = isFollowUpStage ? 1 : maxGroups;
-    for (var groups = 1; groups <= min(stageGroupLimit, n ~/ 3); groups++) {
+    for (var groups = 1; groups <= min(maxGroups, n ~/ 3); groups++) {
       final sizes = [
         for (var i = 0; i < groups; i++) n ~/ groups + (i < n % groups ? 1 : 0),
       ];
@@ -434,8 +442,9 @@ class ExpandedFormatPlanner {
         'round_robin',
         'double_round_robin',
         if (sizes.any((size) => size > 6)) 'limited_round_robin',
-        if (groups == 1 && n >= 8) 'swiss',
+        if (n >= 8 && groups <= 8 && sizes.every((size) => size >= 3)) 'swiss',
       ]) {
+        if (isFollowUpStage && groups > 1 && play != 'swiss') continue;
         final List<(int, List<int>)> qualifierPlans;
         if (manualQualifiers != null) {
           if (manualQualifiers >= n || manualQualifiers < 1) {
@@ -506,7 +515,7 @@ class ExpandedFormatPlanner {
               : '$groups Gruppen à $sizeDesc Teilnehmer';
           final isRoundRobinVariant =
               play == 'limited_round_robin' || play == 'double_round_robin';
-          yield TournamentStage(
+          final stage = TournamentStage(
             name: '$groupDesc ($label)',
             type: play == 'swiss' ? 'swiss' : 'groups',
             groupCount: groups,
@@ -532,10 +541,100 @@ class ExpandedFormatPlanner {
             finalEndsTournament: true,
             gameFormat: const TournamentGameFormat(bestOfLegs: 1),
           );
+          yield stage;
+          for (final candidatesPerGroup in [2, 4, 6]) {
+            if (sizes.any((size) => size <= candidatesPerGroup)) continue;
+            final candidateCount = candidatesPerGroup * groups;
+            if (candidateCount.isOdd) continue;
+            final safePerGroup = min(6, sizes.reduce(min) - candidatesPerGroup);
+            if (safePerGroup < 1) continue;
+            final safeCount = safePerGroup * groups;
+            final winnerCount = manualQualifiers == null
+                ? candidateCount ~/ 2
+                : manualQualifiers - safeCount;
+            final target = safeCount + winnerCount;
+            if (winnerCount < 1 ||
+                winnerCount > candidateCount ~/ 2 ||
+                target >= n ||
+                (manualQualifiers != null && target != manualQualifiers)) {
+              continue;
+            }
+            final statuses = <String, String>{
+              for (var group = 1; group <= groups; group++)
+                for (var place = 1; place <= sizes[group - 1]; place++)
+                  '$group:$place': place <= safePerGroup
+                      ? 'fixed'
+                      : place <= safePerGroup + candidatesPerGroup
+                      ? 'playoff'
+                      : 'eliminated',
+            };
+            yield TournamentStage(
+              name: '$groupDesc ($label, Top $safePerGroup sicher + Playoffs)',
+              type: play == 'swiss' ? 'swiss' : 'groups',
+              groupCount: groups,
+              groupSizes: sizes,
+              groupPlayType: isRoundRobinVariant ? 'round_robin' : play,
+              groupPlayTypes: List.filled(
+                groups,
+                isRoundRobinVariant ? 'round_robin' : play,
+              ),
+              groupMaxGamesPerPlayer: play == 'limited_round_robin'
+                  ? List.filled(groups, 5)
+                  : const [],
+              groupRoundRobinRepeats: List.filled(
+                groups,
+                play == 'swiss'
+                    ? min(sizes.last - 1, (log(sizes.last) / log(2)).ceil())
+                    : play == 'double_round_robin'
+                    ? 2
+                    : 1,
+              ),
+              fixedQualifiersByGroup: List.filled(groups, safePerGroup),
+              qualificationAutoAdjust: false,
+              qualifiedParticipantCount: target,
+              qualificationPlaceStatuses: statuses,
+              finalEndsTournament: false,
+              gameFormat: const TournamentGameFormat(bestOfLegs: 1),
+            );
+          }
         }
       }
     }
   }
+
+  TournamentStage? _qualificationPlayoffStage(TournamentStage stage) {
+    final candidateCount = stage.qualificationPlaceStatuses.values
+        .where((status) => status == 'playoff')
+        .length;
+    if (candidateCount < 2 || candidateCount.isOdd) return null;
+    final safeCount = stage.fixedQualifiersByGroup.fold<int>(
+      0,
+      (sum, value) => sum + value,
+    );
+    final winnerCount = (stage.qualifiedParticipantCount ?? 0) - safeCount;
+    if (winnerCount < 1 || winnerCount > candidateCount ~/ 2) return null;
+    var bracketSize = 1;
+    while (bracketSize < candidateCount) {
+      bracketSize *= 2;
+    }
+    return TournamentStage(
+      name: 'Playoffs um $winnerCount Plätze',
+      type: 'qualification_playoff',
+      knockoutParticipantCount: candidateCount,
+      knockoutAdvancingCount: winnerCount,
+      knockoutBracketSize: bracketSize,
+      knockoutByeCount: bracketSize - candidateCount,
+      qualifiedParticipantCount: safeCount,
+      finalEndsTournament: false,
+      gameFormat: stage.gameFormat,
+    );
+  }
+
+  int _resultingParticipantCount(TournamentStage stage) =>
+      stage.type == 'qualification_playoff'
+      ? (stage.qualifiedParticipantCount ?? 0) +
+            (stage.knockoutAdvancingCount ?? 0)
+      : stage.qualifiedParticipantCount ?? 0;
 }
 
 Future<List<TournamentFormatSuggestion>> _planInBackground(

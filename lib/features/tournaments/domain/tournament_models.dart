@@ -22,11 +22,13 @@ const List<String> defaultGroupTieBreakers = [
 enum QualificationPlaceStatus {
   fixed,
   comparison,
+  playoff,
   eliminated;
 
   String get jsonValue => switch (this) {
     QualificationPlaceStatus.fixed => 'fixed',
     QualificationPlaceStatus.comparison => 'comparison',
+    QualificationPlaceStatus.playoff => 'playoff',
     QualificationPlaceStatus.eliminated => 'eliminated',
   };
 }
@@ -35,6 +37,7 @@ QualificationPlaceStatus? parseQualificationPlaceStatus(Object? value) =>
     switch (value) {
       'fixed' => QualificationPlaceStatus.fixed,
       'comparison' => QualificationPlaceStatus.comparison,
+      'playoff' => QualificationPlaceStatus.playoff,
       'eliminated' => QualificationPlaceStatus.eliminated,
       _ => null,
     };
@@ -308,6 +311,11 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
       eliminationLossLimit: json['eliminationLossLimit'] as int? ?? 1,
       finalEndsTournament: json['finalEndsTournament'] as bool? ?? false,
       isKratzer: json['isKratzer'] as bool? ?? false,
+      isQualificationPlayoff: json['isQualificationPlayoff'] as bool? ?? false,
+      qualificationPlayoffQualifiedPlayers: _mapListFromJson(
+        json['qualificationPlayoffQualifiedPlayers'],
+        TournamentPlayer.fromJson,
+      ),
       kratzerPlayersPerBoard: _kratzerPlayersPerBoardFromJson(
         json['kratzerPlayersPerBoard'],
       ),
@@ -1647,6 +1655,8 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
     this.eliminationLossLimit = 1,
     this.finalEndsTournament = false,
     this.isKratzer = false,
+    this.isQualificationPlayoff = false,
+    this.qualificationPlayoffQualifiedPlayers = const [],
     this.kratzerPlayersPerBoard,
     this.kratzerPreferSameScratchCount = false,
     this.kratzerPlayUntilElimination = false,
@@ -1667,6 +1677,8 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
   final int eliminationLossLimit;
   final bool finalEndsTournament;
   final bool isKratzer;
+  final bool isQualificationPlayoff;
+  final List<TournamentPlayer> qualificationPlayoffQualifiedPlayers;
   final int? kratzerPlayersPerBoard;
   final bool kratzerPreferSameScratchCount;
   final bool kratzerPlayUntilElimination;
@@ -1733,6 +1745,13 @@ class KnockoutTournamentRunStage extends TournamentRunStage {
       'eliminationLossLimit': eliminationLossLimit,
       'finalEndsTournament': finalEndsTournament,
       if (isKratzer) 'isKratzer': true,
+      if (isQualificationPlayoff) ...{
+        'isQualificationPlayoff': true,
+        'qualificationPlayoffQualifiedPlayers':
+            qualificationPlayoffQualifiedPlayers
+                .map((player) => player.toJson())
+                .toList(),
+      },
       if (kratzerPlayersPerBoard != null)
         'kratzerPlayersPerBoard': kratzerPlayersPerBoard,
       if (isKratzer) ...{
@@ -2223,6 +2242,7 @@ class QualificationPlan {
     required this.extraGroups,
     this.fixedByGroup = const [],
     this.placeStatuses = const {},
+    this.playoffWinnerCountOverride,
   });
 
   final int totalQualifiers;
@@ -2233,6 +2253,12 @@ class QualificationPlan {
   final List<int> extraGroups;
   final List<int> fixedByGroup;
   final Map<String, QualificationPlaceStatus> placeStatuses;
+  final int? playoffWinnerCountOverride;
+  int get playoffCandidateCount => placeStatuses.values
+      .where((status) => status == QualificationPlaceStatus.playoff)
+      .length;
+  int get playoffWinnerCount =>
+      playoffWinnerCountOverride ?? playoffCandidateCount ~/ 2;
 
   int fixedForGroup(int groupNumber) {
     if (groupNumber < 1) return 0;
@@ -2276,6 +2302,7 @@ class QualificationPlan {
       extraGroups: _intListFromJson(json['extraGroups']),
       fixedByGroup: _intListFromJson(json['fixedByGroup']),
       placeStatuses: parseQualificationPlaceStatuses(json['placeStatuses']),
+      playoffWinnerCountOverride: json['playoffWinnerCount'] as int?,
     );
   }
 
@@ -2288,6 +2315,8 @@ class QualificationPlan {
       'eligibleGroupSize': eligibleGroupSize,
       'extraGroups': extraGroups,
       'fixedByGroup': fixedByGroup,
+      if (playoffWinnerCountOverride != null)
+        'playoffWinnerCount': playoffWinnerCountOverride,
       'placeStatuses': {
         for (final entry in placeStatuses.entries)
           entry.key: entry.value.jsonValue,
@@ -2300,8 +2329,12 @@ class QualificationPlan {
         ? 'keine sicheren Plätze'
         : 'Top $fixedPerGroup je Gruppe';
 
+    final playoffText = playoffCandidateCount == 0
+        ? ''
+        : ' + $playoffCandidateCount Playoff-Plätze '
+              '(davon $playoffWinnerCount weiter)';
     if (extraCount == 0) {
-      return '$totalQualifiers weiter - $fixedText';
+      return '$totalQualifiers weiter - $fixedText$playoffText';
     }
 
     final groupText = extraGroups.isEmpty
@@ -2309,7 +2342,7 @@ class QualificationPlan {
         : ' aus ${_formatGroupSelection(extraGroups)}';
 
     return '$totalQualifiers weiter - $fixedText + '
-        'beste $extraCount $extraRank. Plätze$groupText';
+        'beste $extraCount $extraRank. Plätze$groupText$playoffText';
   }
 
   String _formatGroupSelection(List<int> groups) {

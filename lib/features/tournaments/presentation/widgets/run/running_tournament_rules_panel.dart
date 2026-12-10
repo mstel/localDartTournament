@@ -286,6 +286,11 @@ class RunningRulesDraft {
             .toList();
         qualificationPlaceStatuses = {
           ...qualificationPlaceStatuses,
+          key: QualificationPlaceStatus.playoff.jsonValue,
+        };
+      case QualificationPlaceStatus.playoff:
+        qualificationPlaceStatuses = {
+          ...qualificationPlaceStatuses,
           key: QualificationPlaceStatus.eliminated.jsonValue,
         };
       case QualificationPlaceStatus.eliminated:
@@ -297,6 +302,7 @@ class RunningRulesDraft {
           key: QualificationPlaceStatus.comparison.jsonValue,
         };
     }
+    extraQualifierCount = null;
     fixedQualifiersByGroup = fixed;
     final updated = planFor(groupSizes);
     if (updated != null) {

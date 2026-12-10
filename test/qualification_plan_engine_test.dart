@@ -1,4 +1,5 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_plan_engine.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_playoff_pairing_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,6 +39,83 @@ void main() {
         expect(plan.extraCount, 0);
       },
     );
+
+    test('8 groups qualify winners while places 2 and 3 play for 8 places', () {
+      final statuses = <String, QualificationPlaceStatus>{
+        for (var group = 1; group <= 8; group++) ...{
+          qualificationPlaceKey(group, 2): QualificationPlaceStatus.playoff,
+          qualificationPlaceKey(group, 3): QualificationPlaceStatus.playoff,
+        },
+      };
+      final plan = _engine.build(
+        groupSizes: List<int>.filled(8, 4),
+        totalQualifiers: 16,
+        autoAdjust: false,
+        advancementPolicy: 'best_rank',
+        fixedByGroup: List<int>.filled(8, 1),
+        placeStatuses: statuses,
+      );
+
+      expect(plan.playoffCandidateCount, 16);
+      expect(plan.playoffWinnerCount, 8);
+      expect(plan.extraCount, 0);
+      expect(_engine.validationMessages(plan), isEmpty);
+
+      final candidates = [
+        for (var group = 1; group <= 8; group++) ...[
+          QualificationPlayoffCandidate(
+            groupNumber: group,
+            place: 2,
+            value: '2:$group',
+          ),
+          QualificationPlayoffCandidate(
+            groupNumber: group,
+            place: 3,
+            value: '3:$group',
+          ),
+        ],
+      ];
+      final paired = const QualificationPlayoffPairingEngine().pairFromExtremes(
+        candidates,
+      );
+      expect(
+        [
+          for (var index = 0; index < paired.length; index += 2)
+            [paired[index].value, paired[index + 1].value],
+        ],
+        [
+          ['2:1', '3:8'],
+          ['2:2', '3:7'],
+          ['2:3', '3:6'],
+          ['2:4', '3:5'],
+          ['2:5', '3:4'],
+          ['2:6', '3:3'],
+          ['2:7', '3:2'],
+          ['2:8', '3:1'],
+        ],
+      );
+    });
+
+    test('Swiss playoff pairs highest rank against lowest rank', () {
+      final candidates = [
+        for (var place = 11; place <= 30; place++)
+          QualificationPlayoffCandidate(
+            groupNumber: 1,
+            place: place,
+            value: place,
+          ),
+      ];
+      final paired = const QualificationPlayoffPairingEngine().pairFromExtremes(
+        candidates,
+      );
+
+      expect(paired.take(4).map((candidate) => candidate.value), [
+        11,
+        30,
+        12,
+        29,
+      ]);
+    });
 
     test('larger group priority keeps one remaining place as comparison', () {
       final plan = _engine.build(
@@ -307,6 +385,66 @@ void main() {
       expect(plan.fixedByGroup, [3, 2, 2]);
       expect(plan.extraGroups, [2, 3]);
       expect(plan.statusFor(2, 3), QualificationPlaceStatus.comparison);
+    });
+
+    test('playoff statuses contribute their winners to qualification', () {
+      final statuses = <String, String>{
+        '1:2': QualificationPlaceStatus.playoff.jsonValue,
+        '1:3': QualificationPlaceStatus.playoff.jsonValue,
+      };
+      final stage = TournamentStage(
+        name: 'Gruppenphase',
+        type: 'swiss',
+        groupSizes: const [8],
+        qualifiedParticipantCount: 2,
+        qualificationAutoAdjust: false,
+        fixedQualifiersByGroup: const [1],
+        qualificationPlaceStatuses: statuses,
+      );
+      final restored = TournamentStage.fromJson(stage.toJson());
+      final plan = _engine.build(
+        groupSizes: restored.groupSizes,
+        totalQualifiers: restored.qualifiedParticipantCount!,
+        autoAdjust: restored.qualificationAutoAdjust,
+        advancementPolicy: restored.qualificationAdvancementPolicy,
+        fixedByGroup: restored.fixedQualifiersByGroup,
+        manualExtraRank: restored.extraQualifierRank,
+        manualExtraCount: restored.extraQualifierCount,
+        selectedExtraGroups: restored.qualifiersByGroup,
+        placeStatuses: parseQualificationPlaceStatuses(
+          restored.qualificationPlaceStatuses,
+        ),
+      );
+
+      expect(plan.playoffCandidateCount, 2);
+      expect(plan.playoffWinnerCount, 1);
+      expect(plan.extraCount, 0);
+      expect(_engine.validationMessages(plan), isEmpty);
+    });
+
+    test('twelve playoff candidates can qualify exactly four players', () {
+      final statuses = <String, QualificationPlaceStatus>{
+        for (var group = 1; group <= 2; group++)
+          for (var place = 7; place <= 12; place++)
+            qualificationPlaceKey(group, place):
+                QualificationPlaceStatus.playoff,
+      };
+      final plan = _engine.build(
+        groupSizes: const [20, 20],
+        totalQualifiers: 16,
+        autoAdjust: false,
+        advancementPolicy: 'best_rank',
+        fixedByGroup: const [6, 6],
+        placeStatuses: statuses,
+      );
+
+      expect(plan.playoffCandidateCount, 12);
+      expect(plan.playoffWinnerCount, 4);
+      expect(plan.extraCount, 0);
+      expect(_engine.validationMessages(plan), isEmpty);
+
+      final restored = QualificationPlan.fromJson(plan.toJson());
+      expect(restored.playoffWinnerCount, 4);
     });
 
     test(

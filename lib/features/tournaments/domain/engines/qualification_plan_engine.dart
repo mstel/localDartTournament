@@ -117,7 +117,19 @@ class QualificationPlanEngine {
     final extraRank = manualExtraRank ?? (baseFixedPerGroup + 1);
     final remaining =
         cappedTotal - manualFixed.fold<int>(0, (sum, value) => sum + value);
-    final extraCount = min(max(0, manualExtraCount ?? remaining), groupCount);
+    final playoffCandidateCount =
+        placeStatuses?.values
+            .where((status) => status == QualificationPlaceStatus.playoff)
+            .length ??
+        0;
+    final playoffWinnerCount = min(
+      playoffCandidateCount ~/ 2,
+      max(0, remaining),
+    );
+    final extraCount = min(
+      max(0, manualExtraCount ?? remaining - playoffWinnerCount),
+      groupCount,
+    );
     final selected = selectedExtraGroups?.toSet() ?? <int>{};
     final extraGroups = <int>[];
     for (var groupNumber = 1; groupNumber <= groupCount; groupNumber++) {
@@ -155,6 +167,9 @@ class QualificationPlanEngine {
       extraGroups: extraGroups,
       fixedByGroup: manualFixed,
       placeStatuses: statuses,
+      playoffWinnerCountOverride: playoffCandidateCount == 0
+          ? null
+          : playoffWinnerCount,
     );
   }
 
@@ -163,7 +178,21 @@ class QualificationPlanEngine {
       0,
       (sum, value) => sum + value,
     );
-    final advancingCount = fixedTotal + plan.extraCount;
+    if (plan.playoffCandidateCount.isOdd) {
+      return ['Die Anzahl der Playoff-Plätze muss gerade sein.'];
+    }
+    if (plan.playoffWinnerCount < 0 ||
+        plan.playoffWinnerCount > plan.playoffCandidateCount ~/ 2) {
+      return ['Die Anzahl der weiterkommenden Playoff-Spieler ist ungültig.'];
+    }
+    if (plan.playoffCandidateCount > 0 && plan.playoffWinnerCount == 0) {
+      return [
+        'Für Playoffs muss mindestens ein Weiterkommensplatz frei sein. '
+            'Reduziere die festen Plätze oder entferne die Playoff-Markierungen.',
+      ];
+    }
+    final advancingCount =
+        fixedTotal + plan.extraCount + plan.playoffWinnerCount;
     if (fixedTotal > plan.totalQualifiers) {
       return [
         'Es sind ${fixedTotal - plan.totalQualifiers} feste Plätze zu viel markiert.',

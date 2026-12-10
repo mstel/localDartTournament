@@ -50,6 +50,28 @@ void main() {
   final parameters = TournamentPlanningParameters.fromValues({
     PlanningParameter.maximumSuggestions: 64,
   });
+  test('multi-group Swiss duration includes every group round', () {
+    final stage = TournamentStage(
+      name: '2 × 20 Swiss',
+      type: 'swiss',
+      groupCount: 2,
+      groupSizes: const [20, 20],
+      groupPlayType: 'swiss',
+      groupPlayTypes: const ['swiss', 'swiss'],
+      groupRoundRobinRepeats: const [5, 5],
+      fixedQualifiersByGroup: const [8, 8],
+      qualifiedParticipantCount: 16,
+    );
+
+    final estimate = const ConfigurationDurationEstimator().preview(
+      [stage],
+      4,
+      parameters,
+    )!;
+
+    expect(estimate.totalMatches, 100);
+    expect(estimate.matchEndSeconds, isNotEmpty);
+  });
   TournamentPlanningRequest request({int stages = 1, bool groups = false}) =>
       TournamentPlanningRequest(
         players: 8,
@@ -170,10 +192,10 @@ void main() {
       swiss.estimatedMinutes,
     );
   });
-  test('Swiss suggestions use a single group at every stage', () async {
+  test('Swiss suggestions support several groups at every stage', () async {
     final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
       const TournamentPlanningRequest(
-        players: 12,
+        players: 24,
         boards: 4,
         minimumMatchesPerPlayer: 1,
         minimumMinutes: 0,
@@ -197,16 +219,93 @@ void main() {
         .toList();
 
     expect(swissSuggestions, isNotEmpty);
+    expect(
+      swissSuggestions.any(
+        (suggestion) => suggestion.configurations.any(
+          (stage) => stage.groupPlayType == 'swiss' && stage.groupCount! > 1,
+        ),
+      ),
+      isTrue,
+    );
     for (final suggestion in swissSuggestions) {
       for (final stage in suggestion.configurations.where(
         (stage) => stage.groupPlayType == 'swiss',
       )) {
-        expect(stage.groupCount, 1);
-        expect(stage.groupSizes, hasLength(1));
-        expect(stage.groupSizes.single, greaterThanOrEqualTo(8));
+        expect(stage.groupCount, lessThanOrEqualTo(8));
+        expect(stage.groupCount, stage.groupSizes.length);
+        expect(stage.groupSizes, everyElement(greaterThanOrEqualTo(3)));
       }
     }
   });
+  test(
+    'suggests a two-group Swiss playoff for four of twelve candidates',
+    () async {
+      final results = await ExpandedFormatPlanner(parameters: parameters)
+          .suggest(
+            const TournamentPlanningRequest(
+              players: 40,
+              boards: 4,
+              minimumMatchesPerPlayer: 1,
+              minimumMinutes: 0,
+              maximumMinutes: 100000,
+              targetMinutes: 1,
+              x01Selection: '501',
+              checkoutType: 'double_out',
+              maximumGroups: 2,
+              maximumStages: 3,
+              requireGroupPhase: true,
+              manualQualifiers: 16,
+              preferredFinalStage: 'single_knockout',
+              enabledModes: {
+                'groups:swiss',
+                'single_knockout',
+                'qualification_playoff',
+              },
+            ),
+            allResults: true,
+          );
+      final suggestion = results.firstWhere(
+        (candidate) =>
+            candidate.configurations.any(
+              (stage) => stage.type == 'qualification_playoff',
+            ) &&
+            candidate.configurations.any(
+              (stage) =>
+                  stage.groupPlayType == 'swiss' &&
+                  stage.groupSizes.length == 2 &&
+                  stage.qualifiedParticipantCount == 16 &&
+                  stage.qualificationPlaceStatuses.values
+                          .where((status) => status == 'playoff')
+                          .length ==
+                      12,
+            ),
+      );
+      final groupStage = suggestion.configurations.firstWhere(
+        (stage) =>
+            stage.groupPlayType == 'swiss' &&
+            stage.groupSizes.length == 2 &&
+            stage.qualifiedParticipantCount == 16 &&
+            stage.qualificationPlaceStatuses.values
+                    .where((status) => status == 'playoff')
+                    .length ==
+                12,
+      );
+      final playoffStage = suggestion.configurations.firstWhere(
+        (stage) => stage.type == 'qualification_playoff',
+      );
+      expect(groupStage.groupSizes, [20, 20]);
+      expect(
+        groupStage.qualificationPlaceStatuses.values.where(
+          (status) => status == 'playoff',
+        ),
+        hasLength(12),
+      );
+      expect(playoffStage.knockoutParticipantCount, 12);
+      expect(playoffStage.knockoutAdvancingCount, 4);
+      expect(playoffStage.qualifiedParticipantCount, 12);
+      expect(suggestion.configurations.last.knockoutParticipantCount, 16);
+    },
+  );
   test(
     'a final group follow-up stage advances nobody',
     () async {
@@ -355,6 +454,11 @@ void main() {
       expect(results, isNotEmpty);
       expect(results.any((s) => s.configurations.length == 3), isTrue);
       for (final result in results) {
+        if (result.configurations.any(
+          (stage) => stage.type == 'qualification_playoff',
+        )) {
+          continue;
+        }
         final estimate = const ConfigurationDurationEstimator().preview(
           result.configurations,
           2,

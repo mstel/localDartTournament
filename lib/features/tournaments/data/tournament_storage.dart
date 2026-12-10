@@ -53,7 +53,7 @@ class TournamentStorage {
   final LocalAppDatabase _activeDatabase;
   final TournamentTrash? _trash;
   // Schema 24 is accepted only after exact verification against its v22 backup.
-  static const schemaVersion = 50;
+  static const schemaVersion = 52;
   static const _schemaVersion = schemaVersion;
   static const _maximumDocumentBytes = 128 * 1024 * 1024;
 

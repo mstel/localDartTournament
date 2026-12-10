@@ -255,6 +255,8 @@ class _StandingsTableState extends State<StandingsTable> {
     final isSure = isFixed && _isSureQualification(standing, place);
     final isPossible = isFixed && !isSure;
     final isBestOf = _isBestOfCandidatePlace(place);
+    final isPlayoff =
+        _qualificationStatus(place) == QualificationPlaceStatus.playoff;
 
     Color? rowColor;
     Color? cellTextColor;
@@ -274,6 +276,10 @@ class _StandingsTableState extends State<StandingsTable> {
       rowColor = bestOfColor;
       cellTextColor = Theme.of(context).colorScheme.onPrimaryContainer;
       fontWeight = FontWeight.w500;
+    } else if (isPlayoff) {
+      rowColor = Theme.of(context).colorScheme.tertiaryContainer;
+      cellTextColor = Theme.of(context).colorScheme.onTertiaryContainer;
+      fontWeight = FontWeight.w500;
     }
 
     return DataRow(
@@ -291,6 +297,8 @@ class _StandingsTableState extends State<StandingsTable> {
             message: switch (_qualificationStatus(place)) {
               QualificationPlaceStatus.fixed => 'Kommt sicher weiter',
               QualificationPlaceStatus.comparison => 'Vergleich um Zusatzplatz',
+              QualificationPlaceStatus.playoff =>
+                'Spielt Playoffs um den Einzug in die nächste Phase',
               _ when _isSureElimination(standing, place) => 'Ausgeschieden',
               _ => 'Scheidet nach aktuellem Stand aus',
             },

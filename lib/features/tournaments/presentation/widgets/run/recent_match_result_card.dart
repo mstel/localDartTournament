@@ -364,6 +364,9 @@ String? _recentPlayerStatus(
       if (status == QualificationPlaceStatus.comparison) {
         return 'Vergleich um Zusatzplatz';
       }
+      if (status == QualificationPlaceStatus.playoff) {
+        return 'Playoff um den Einzug in die nächste Phase';
+      }
       if (status == QualificationPlaceStatus.eliminated && plan != null) {
         final fixedPlaces = plan.fixedForGroup(groupIndex + 1);
         if (const QualificationCertainty().isEliminatedCertain(

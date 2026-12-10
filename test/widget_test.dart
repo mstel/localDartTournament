@@ -1333,7 +1333,10 @@ void main() {
 
     expect(find.textContaining('Schweizer System 1'), findsOneWidget);
     expect(find.textContaining('Ein Schweizer System'), findsNothing);
-    expect(find.byKey(const ValueKey('group-count-field')), findsNothing);
+    final swissGroupCount = find.byKey(const ValueKey('group-count-field'));
+    expect(swissGroupCount, findsOneWidget);
+    await tester.enterText(swissGroupCount, '1');
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-play-type-field')), findsNothing);
     expect(find.text('Anzahl Runden'), findsOneWidget);
     expect(find.text('Gruppe A'), findsNothing);

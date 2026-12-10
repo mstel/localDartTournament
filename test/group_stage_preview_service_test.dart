@@ -64,6 +64,121 @@ void main() {
     expect(projected.single.name, 'Teilnehmer 1 · gesetzt');
   });
 
+  test('previews qualification playoffs before the configured final', () {
+    final players = [
+      for (var index = 1; index <= 24; index++)
+        TournamentPlayer.generated(index).copyWith(name: 'Teilnehmer $index'),
+    ];
+    final groups = <TournamentGroup>[];
+    for (var groupIndex = 0; groupIndex < 2; groupIndex++) {
+      final groupPlayers = players.sublist(
+        groupIndex * 12,
+        groupIndex * 12 + 12,
+      );
+      groups.add(
+        TournamentGroup(
+          name: groupLabel(groupIndex + 1),
+          playType: 'round_robin',
+          players: groupPlayers,
+          matches: [
+            for (var home = 0; home < groupPlayers.length; home++)
+              for (var away = home + 1; away < groupPlayers.length; away++)
+                GroupMatch(
+                    homePlayer: groupPlayers[home],
+                    awayPlayer: groupPlayers[away],
+                    round: 1,
+                  )
+                  ..homeLegs = 3
+                  ..awayLegs = 0,
+          ],
+        ),
+      );
+    }
+    final playoffStatuses = <String, QualificationPlaceStatus>{
+      for (var group = 1; group <= 2; group++)
+        for (var place = 7; place <= 12; place++)
+          qualificationPlaceKey(group, place): QualificationPlaceStatus.playoff,
+    };
+    final groupStage = GroupTournamentRunStage(
+      name: 'Gruppenphase',
+      groupPlayType: 'round_robin',
+      groups: groups,
+      qualificationPlan: QualificationPlan(
+        totalQualifiers: 16,
+        fixedPerGroup: 6,
+        extraCount: 0,
+        extraRank: 7,
+        eligibleGroupSize: null,
+        extraGroups: [],
+        fixedByGroup: [6, 6],
+        placeStatuses: playoffStatuses,
+        playoffWinnerCountOverride: 4,
+      ),
+      tieBreakers: defaultGroupTieBreakers,
+    );
+    final tournament = CreatedTournament(
+      name: 'Playoff Vorschau',
+      players: players,
+      stages: [
+        TournamentStage(
+          name: 'Gruppenphase',
+          type: 'groups',
+          groupCount: 2,
+          groupSizes: const [12, 12],
+          qualifiedParticipantCount: 16,
+        ),
+        TournamentStage(
+          name: 'Finale',
+          type: 'single_knockout',
+          knockoutParticipantCount: 16,
+        ),
+      ],
+      runStages: [
+        groupStage,
+        KnockoutTournamentRunStage(name: 'Finale', rounds: const []),
+      ],
+    );
+
+    final runtime = ProductionTournamentRuntime(tournament);
+    final preview =
+        service.buildNextStage(
+              tournament: tournament,
+              sourceStageIndex: 0,
+              runtime: runtime,
+            )!
+            as KnockoutTournamentRunStage;
+
+    expect(preview.isQualificationPlayoff, isTrue);
+    expect(preview.qualificationPlayoffQualifiedPlayers, hasLength(12));
+    expect(preview.participants, hasLength(12));
+    expect(preview.rounds, hasLength(2));
+    expect(preview.rounds.first, hasLength(8));
+    expect(preview.rounds.last, hasLength(4));
+    expect(
+      preview.rounds.first.where((match) => match.hasPlayers),
+      hasLength(4),
+    );
+    preview.rounds.first.firstWhere((match) => match.hasPlayers)
+      ..homeLegs = 3
+      ..awayLegs = 1;
+    tournament.stages[1] = TournamentStage(
+      name: 'Playoffs',
+      type: 'qualification_playoff',
+      knockoutParticipantCount: 12,
+      knockoutAdvancingCount: 4,
+      qualifiedParticipantCount: 12,
+    );
+    tournament.runStages[1] = preview;
+    final restored = CreatedTournament.fromJson(tournament.toJson());
+    final restoredPlayoff = restored.runStages[1] as KnockoutTournamentRunStage;
+    expect(restoredPlayoff.isQualificationPlayoff, isTrue);
+    expect(restoredPlayoff.qualificationPlayoffQualifiedPlayers, hasLength(12));
+    expect(
+      ProductionTournamentRuntime(restored).qualifiers(restoredPlayoff),
+      hasLength(16),
+    );
+  });
+
   test('builds the same 20-player top-32 preview with all twelve byes', () {
     final tournament = _fortyPlayerTournament(bracketSize: 32);
     final nextStage = service.buildNextStage(

@@ -24,6 +24,7 @@ class DesktopUpdateService extends AppUpdateService {
   String get platformLabel => platform.label;
   Directory? staged;
   AndroidRelease? pending;
+  void Function(String message)? onInstallStatus;
   @override
   Future<({String version, int build})> installed() async {
     final info = await PackageInfo.fromPlatform();
@@ -99,6 +100,7 @@ class DesktopUpdateService extends AppUpdateService {
     if (staged == null || pending == null) {
       throw StateError('Zuerst das Update herunterladen.');
     }
+    onInstallStatus?.call('Update-Paket wird geprüft.');
     if (pending!.build <= (await installed()).build) {
       throw StateError('Keine neuere Version.');
     }
@@ -106,8 +108,9 @@ class DesktopUpdateService extends AppUpdateService {
       Directory(p.join(staged!.path, 'bundle')),
       pending!,
     );
+    onInstallStatus?.call('Datensicherung wird im Hintergrund erstellt.');
     final backups = await BackupService.create();
-    final bytes = await backups.exportBytes();
+    final bytes = await backups.exportBytesOnWorker();
     await backups.backupDirectory.create(recursive: true);
     final backup = File(
       p.join(
@@ -116,6 +119,7 @@ class DesktopUpdateService extends AppUpdateService {
       ),
     );
     await backup.writeAsBytes(bytes, flush: true);
+    onInstallStatus?.call('Update-Hilfsprogramm wird gestartet.');
     await DesktopUpdateLauncher.restart(p.basename(staged!.path));
     StorageAccess.requireRestart(
       'Desktop-Update wird gestartet. Datensicherung: ${backup.path}',

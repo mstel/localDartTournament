@@ -4372,25 +4372,39 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       index < widget.tournament.stages.length;
       index++
     ) {
-      if (_isKnockoutStageType(widget.tournament.stages[index].type)) {
+      if (_isKnockoutStageType(widget.tournament.stages[index].type) &&
+          widget.tournament.stages[index].type != 'qualification_playoff') {
         return index;
       }
     }
     return -1;
   }
 
+  int get _runningRulesControlStageIndex {
+    final activeIndex = _activeStageIndex;
+    if (activeIndex > 0 &&
+        activeIndex < widget.tournament.stages.length &&
+        widget.tournament.stages[activeIndex].type == 'qualification_playoff' &&
+        widget.tournament.stages[activeIndex - 1].isGroupStage) {
+      return activeIndex - 1;
+    }
+    return activeIndex;
+  }
+
   void _ensureRunningRulesDraft() {
-    final index = _activeStageIndex;
+    final index = _runningRulesControlStageIndex;
     if (index < 0 || index >= widget.tournament.stages.length) {
       _runningRulesDraft?.dispose();
       _runningRulesDraft = null;
       _runningRulesDraftStageIndex = null;
       return;
     }
-    if (_runningRulesDraft != null && _runningRulesDraftStageIndex == index) {
+    final knockoutIndex = _nextKnockoutStageIndexForRules(index);
+    if (_runningRulesDraft != null &&
+        _runningRulesDraftStageIndex == index &&
+        _runningRulesDraft!.knockoutStageIndex == knockoutIndex) {
       return;
     }
-    final knockoutIndex = _nextKnockoutStageIndexForRules(index);
     _runningRulesDraft?.dispose();
     _runningRulesDraft = RunningRulesDraft.fromStage(
       widget.tournament.stages[index],
@@ -4437,17 +4451,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (widget.tournament.players.any((player) => player.isTeam)) {
       return 'Regeln sind in Team-Turnieren hier nicht änderbar.';
     }
-    // 4.1.9: Qualifikations-/Regeländerungen bei 3+ Phasen im laufenden Turnier
-    // ausblenden, da live zu komplex.
-    if (widget.tournament.runStages.length >= 3) {
-      return 'Bei Turnieren mit 3 oder mehr Phasen sind laufende Qualifikations- und Regeländerungen zu komplex und daher nicht verfügbar.';
-    }
     if (index < 0 ||
         index >= widget.tournament.stages.length ||
         index >= widget.tournament.runStages.length) {
       return 'Phase nicht gefunden.';
     }
-    if (_completedStageIndexes.contains(index)) {
+    final isUnplayedPlayoffSetup =
+        index + 1 == _activeStageIndex &&
+        _activeStageIndex < widget.tournament.stages.length &&
+        widget.tournament.stages[_activeStageIndex].type ==
+            'qualification_playoff' &&
+        !_runStageHasProgress(widget.tournament.runStages[_activeStageIndex]);
+    if (_completedStageIndexes.contains(index) && !isUnplayedPlayoffSetup) {
       return 'Diese Phase ist abgeschlossen und kann nicht mehr geändert werden.';
     }
     final stage = widget.tournament.stages[index];
@@ -4502,9 +4517,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   Future<void> _applyRunningRulesDraft() async {
     final draft = _runningRulesDraft;
-    final index = _activeStageIndex;
+    final index = _runningRulesDraftStageIndex ?? _activeStageIndex;
     if (draft == null ||
-        _runningRulesDraftStageIndex != index ||
+        _runningRulesDraftStageIndex != _runningRulesControlStageIndex ||
         _savingRunningRulesSettings) {
       return;
     }
@@ -4570,7 +4585,24 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
     }
 
-    final updatedRunStage = _buildRunStageFromPlayers(updatedStage, players);
+    final isEditingBeforeUnplayedPlayoff =
+        index + 1 == _activeStageIndex &&
+        _activeStageIndex < widget.tournament.stages.length &&
+        widget.tournament.stages[_activeStageIndex].type ==
+            'qualification_playoff' &&
+        !_runStageHasProgress(widget.tournament.runStages[_activeStageIndex]);
+    final updatedRunStage =
+        updatedStage.isGroupStage && previousRunStage is GroupTournamentRunStage
+        ? GroupTournamentRunStage(
+            name: previousRunStage.name,
+            groupPlayType: previousRunStage.groupPlayType,
+            groups: previousRunStage.groups,
+            qualificationPlan: _qualificationPlanForStage(updatedStage),
+            tieBreakers: updatedStage.groupTieBreakers,
+            allowTieBreakDeciders: updatedStage.allowGroupTieBreakDeciders,
+            tieBreakGameFormat: updatedStage.tieBreakGameFormat,
+          )
+        : _buildRunStageFromPlayers(updatedStage, players);
     final followUpIndex = draft.knockoutStageIndex;
     final followUpStage =
         followUpIndex > index && followUpIndex < widget.tournament.stages.length
@@ -4581,15 +4613,15 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             updatedRunStage as GroupTournamentRunStage,
           )
         : _advancingPlayersFromStage(updatedRunStage);
+    final plannedFinalCount = updatedStage.isGroupStage
+        ? draft.parsedQualifierCount ?? followUpPlayers.length
+        : followUpPlayers.length;
     final updatedFollowUpStage =
         updatedStage.isGroupStage &&
             followUpStage != null &&
             _isKnockoutStageType(followUpStage.type)
         ? RunningRulesPropagation()
-              .adaptStage(
-                followUpStage,
-                incomingPlayers: followUpPlayers.length,
-              )
+              .adaptStage(followUpStage, incomingPlayers: plannedFinalCount)
               .withKnockoutRunningRules(
                 advancingCount: draft.parsedKnockoutAdvancingCount,
                 seedingMode: draft.knockoutSeedingMode,
@@ -4616,11 +4648,49 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
     final propagatedStages = <int, TournamentStage>{};
     final propagatedRunStages = <int, TournamentRunStage>{};
+    if (isEditingBeforeUnplayedPlayoff &&
+        updatedRunStage is GroupTournamentRunStage) {
+      final playoffPlayers = _qualificationPlayoffPlayers(updatedRunStage)
+          .where(
+            (player) =>
+                PlayerWithdrawalService.policy(widget.tournament, player) ==
+                null,
+          )
+          .toList();
+      if (playoffPlayers.length < 2 ||
+          playoffPlayers.length.isOdd ||
+          updatedRunStage.qualificationPlan?.playoffWinnerCount == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Vor Beginn der Playoffs müssen mindestens zwei Personen paarweise qualifiziert sein.',
+            ),
+          ),
+        );
+        return;
+      }
+      final playoffStage = _qualificationPlayoffStageConfig(
+        updatedRunStage,
+        followUpPlayers.length,
+        playoffPlayers.length,
+      );
+      final playoffIndex = index + 1;
+      propagatedStages[playoffIndex] = playoffStage;
+      propagatedRunStages[playoffIndex] = _buildRunStageFromPlayers(
+        playoffStage,
+        [...followUpPlayers, ...playoffPlayers],
+      );
+    }
     if (updatedFollowUpStage != null) {
       propagatedStages[followUpIndex] = updatedFollowUpStage;
+      final finalIncomingPlayers =
+          isEditingBeforeUnplayedPlayoff &&
+              propagatedRunStages.containsKey(index + 1)
+          ? _advancingPlayersFromStage(propagatedRunStages[index + 1]!)
+          : followUpPlayers;
       propagatedRunStages[followUpIndex] = _buildRunStageFromPlayers(
         updatedFollowUpStage,
-        followUpPlayers,
+        finalIncomingPlayers,
       );
       var incomingPlayersForStage = _advancingPlayersFromStage(
         propagatedRunStages[followUpIndex]!,
@@ -7325,6 +7395,28 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           (p) => PlayerWithdrawalService.policy(widget.tournament, p) == null,
         )
         .toList();
+    if (stage is KnockoutTournamentRunStage && stage.isQualificationPlayoff) {
+      final qualified = stage.qualificationPlayoffQualifiedPlayers
+          .where(
+            (player) =>
+                PlayerWithdrawalService.policy(widget.tournament, player) ==
+                null,
+          )
+          .toList();
+      final playoffRanking = eligible
+          .where(
+            (player) =>
+                !stage.qualificationPlayoffQualifiedPlayers.contains(player),
+          )
+          .toList();
+      return [
+        ...qualified,
+        ...const KnockoutAdvancementPolicy().limitAdvancingPlayers(
+          playoffRanking,
+          _knockoutAdvancingCount(stage),
+        ),
+      ];
+    }
     return stage is KnockoutTournamentRunStage
         ? const KnockoutAdvancementPolicy().limitAdvancingPlayers(
             eligible,
@@ -7347,6 +7439,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
 
     if (stage is KnockoutTournamentRunStage) {
+      if (stage.isQualificationPlayoff) {
+        return [
+          ...stage.qualificationPlayoffQualifiedPlayers,
+          ..._knockoutRanking(
+            stage.rounds,
+            stage.placementMatches,
+            fallbackPlayers: stage.participants,
+          ),
+        ];
+      }
       if (stage.isKratzer) {
         return const KratzerEngine().activePlayers(
           players: stage.participants,
@@ -7470,6 +7572,62 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
 
     return advancingPlayers;
+  }
+
+  List<TournamentPlayer> _qualificationPlayoffPlayers(
+    GroupTournamentRunStage stage,
+  ) {
+    final plan = stage.qualificationPlan;
+    if (plan == null || plan.playoffCandidateCount < 2) {
+      return const [];
+    }
+    final candidates = <QualificationPlayoffCandidate<TournamentPlayer>>[];
+    for (var groupIndex = 0; groupIndex < stage.groups.length; groupIndex++) {
+      final groupNumber = groupIndex + 1;
+      final standings = _standingsFor(
+        stage.groups[groupIndex],
+        stage.tieBreakers,
+      );
+      for (var place = 1; place <= standings.length; place++) {
+        if (plan.statusFor(groupNumber, place) ==
+            QualificationPlaceStatus.playoff) {
+          candidates.add(
+            QualificationPlayoffCandidate(
+              groupNumber: groupNumber,
+              place: place,
+              value: standings[place - 1].player,
+            ),
+          );
+        }
+      }
+    }
+    return [
+      for (final candidate
+          in const QualificationPlayoffPairingEngine().pairFromExtremes(
+            candidates,
+          ))
+        candidate.value,
+    ];
+  }
+
+  TournamentStage _qualificationPlayoffStageConfig(
+    GroupTournamentRunStage source,
+    int qualifiedParticipantCount,
+    int playoffParticipantCount,
+  ) {
+    final sourceIndex = widget.tournament.runStages.indexOf(source);
+    final gameFormat =
+        sourceIndex >= 0 && sourceIndex < widget.tournament.stages.length
+        ? widget.tournament.stages[sourceIndex].gameFormat
+        : const TournamentGameFormat();
+    return const QualificationPlayoffPairingEngine().buildStageConfig(
+      qualifiedParticipantCount: qualifiedParticipantCount,
+      playoffParticipantCount: playoffParticipantCount,
+      playoffWinnerCount:
+          source.qualificationPlan?.playoffWinnerCount ??
+          playoffParticipantCount ~/ 2,
+      gameFormat: gameFormat,
+    );
   }
 
   List<TournamentPlayer> _advancingPlayersFromMixedGroups(
@@ -7675,6 +7833,35 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     TournamentStage stage,
     List<TournamentPlayer> players,
   ) {
+    if (stage.type == 'qualification_playoff') {
+      final fixedCount = (stage.qualifiedParticipantCount ?? 0)
+          .clamp(0, players.length)
+          .toInt();
+      final qualifiedPlayers = players.take(fixedCount).toList();
+      final participantCount = (stage.knockoutParticipantCount ?? 0)
+          .clamp(0, players.length - fixedCount)
+          .toInt();
+      final participants = players
+          .skip(fixedCount)
+          .take(participantCount)
+          .toList();
+      final winnerCount = (stage.knockoutAdvancingCount ?? 0)
+          .clamp(0, participants.length)
+          .toInt();
+      final rounds = _buildKnockoutRoundsForPlayers(
+        participants,
+        qualifyingRank: winnerCount,
+      );
+      return KnockoutTournamentRunStage(
+        name: stage.name,
+        rounds: rounds,
+        eliminationLossLimit: 1,
+        finalEndsTournament: false,
+        isQualificationPlayoff: true,
+        qualificationPlayoffQualifiedPlayers: qualifiedPlayers,
+        participants: participants,
+      );
+    }
     if (stage.type == 'kratzer') {
       final participantCount = stage.knockoutParticipantCount == null
           ? players.length
@@ -8424,6 +8611,28 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final activeStage = widget.tournament.runStages[_activeStageIndex];
     final nextStageIndex = _activeStageIndex + 1;
     final hasNextStage = nextStageIndex < widget.tournament.runStages.length;
+    final sourceGroupStage = activeStage is GroupTournamentRunStage
+        ? activeStage
+        : null;
+    final playoffPlayers = sourceGroupStage == null
+        ? const <TournamentPlayer>[]
+        : _qualificationPlayoffPlayers(sourceGroupStage)
+              .where(
+                (player) =>
+                    PlayerWithdrawalService.policy(widget.tournament, player) ==
+                    null,
+              )
+              .toList();
+    final shouldBuildPlayoffStage =
+        hasNextStage &&
+        sourceGroupStage != null &&
+        playoffPlayers.length >= 2 &&
+        playoffPlayers.length.isEven &&
+        (sourceGroupStage.qualificationPlan?.playoffWinnerCount ?? 0) > 0;
+    final insertPlayoffStage =
+        shouldBuildPlayoffStage &&
+        widget.tournament.stages[nextStageIndex].type !=
+            'qualification_playoff';
     List<
       ({
         GroupMatch match,
@@ -8533,18 +8742,34 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final previousViewStageIndex = _viewStageIndex;
     final wasReopenedForCorrections = widget.tournament.reopenedForCorrections;
     final advancingPlayers = hasNextStage
-        ? _advancingPlayersFromStage(
-            widget.tournament.runStages[_activeStageIndex],
-          )
+        ? [
+            ..._advancingPlayersFromStage(
+              widget.tournament.runStages[_activeStageIndex],
+            ),
+            if (shouldBuildPlayoffStage) ...playoffPlayers,
+          ]
         : const <TournamentPlayer>[];
 
     setState(() {
       if (hasNextStage) {
-        final nextStageConfig = widget.tournament.stages[nextStageIndex];
-        widget.tournament.runStages[nextStageIndex] = _buildRunStageFromPlayers(
+        final nextStageConfig = shouldBuildPlayoffStage
+            ? _qualificationPlayoffStageConfig(
+                sourceGroupStage,
+                advancingPlayers.length - playoffPlayers.length,
+                playoffPlayers.length,
+              )
+            : widget.tournament.stages[nextStageIndex];
+        final nextRunStage = _buildRunStageFromPlayers(
           nextStageConfig,
           advancingPlayers,
         );
+        if (insertPlayoffStage) {
+          widget.tournament.stages.insert(nextStageIndex, nextStageConfig);
+          widget.tournament.runStages.insert(nextStageIndex, nextRunStage);
+        } else {
+          widget.tournament.stages[nextStageIndex] = nextStageConfig;
+          widget.tournament.runStages[nextStageIndex] = nextRunStage;
+        }
       }
 
       _completedStageIndexes.add(_activeStageIndex);
@@ -10472,18 +10697,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                 !widget.tournament.players.any(
                                   (player) => player.isTeam,
                                 ) &&
-                                widget.tournament.runStages.length < 3 &&
                                 _runningRulesDraft != null &&
                                 _runningRulesDraftStageIndex ==
-                                    _activeStageIndex &&
-                                _activeStageIndex <
+                                    _runningRulesControlStageIndex &&
+                                _runningRulesControlStageIndex <
                                     widget.tournament.stages.length &&
-                                _activeStageIndex <
+                                _runningRulesControlStageIndex <
                                     widget.tournament.runStages.length) ...[
                               const SizedBox(height: 12),
                               RunningTournamentRulesPanel(
-                                stage:
-                                    widget.tournament.stages[_activeStageIndex],
+                                stage: widget
+                                    .tournament
+                                    .stages[_runningRulesControlStageIndex],
                                 draft: _runningRulesDraft!,
                                 followUpKnockoutStage:
                                     _runningRulesDraft!.knockoutStageIndex >=
@@ -10498,14 +10723,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                 followUpKnockoutStageIndex:
                                     _runningRulesDraft!.knockoutStageIndex,
                                 enabled: _canEditRunningRulesForStage(
-                                  _activeStageIndex,
+                                  _runningRulesControlStageIndex,
                                 ),
                                 isLastStage:
-                                    _activeStageIndex ==
+                                    _runningRulesControlStageIndex ==
                                     widget.tournament.stages.length - 1,
                                 disabledReason:
                                     _runningRulesDisabledReasonForStage(
-                                      _activeStageIndex,
+                                      _runningRulesControlStageIndex,
                                     ),
                                 saving: _savingRunningRulesSettings,
                                 onSave: _applyRunningRulesDraft,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -97,6 +98,7 @@ class RankingSettingsComparison {
         changed++;
       }
     }
+
     return RankingSettingsComparison(
       unchanged: unchanged,
       changed: changed,
@@ -169,6 +171,22 @@ class BackupService {
         return bytes;
       });
 
+  Future<Uint8List> exportBytesOnWorker({Set<String>? categories}) =>
+      StorageAccess.run(() {
+        final filePaths = {
+          for (final entry in files.entries) entry.key: entry.value.path,
+        };
+        final backupPath = backupDirectory.path;
+        final selectedCategories = categories?.toList();
+        return Isolate.run(
+          () => _exportBackupInWorker({
+            'files': filePaths,
+            'backupDirectory': backupPath,
+            'categories': selectedCategories,
+          }),
+        );
+      });
+
   /// Captures the underlying stores for incremental cloud synchronization.
   /// The caller must keep the map within one StorageAccess lease.
   Future<Map<String, Uint8List?>> exportStoreFiles() =>
@@ -199,6 +217,7 @@ class BackupService {
         );
       }
     }
+
     final bytes = await exportBytes(categories: categories);
     final temporary = File('${destination.path}.tmp');
     await temporary.writeAsBytes(bytes, flush: true);
@@ -411,20 +430,24 @@ class BackupService {
                 calendarEntries: tableCount('calendar_events'),
                 completedLeagueMatches: inventory.completedLeagueMatches,
                 completedTournaments: inventory.completedTournaments,
-                rankingSettings: List.unmodifiable(rankingRows.map((row) {
-                  final config = jsonDecode(row['config_json'] as String);
-                  return RankingInventoryEntry(
-                    id: row['id'] as String,
-                    name: row['name'] as String,
-                    type: row['ranking_type'] as String,
-                    updatedAt: DateTime.tryParse(
-                      row['updated_at'] as String? ?? '',
-                    ),
-                    settingsFingerprint: sha256
-                        .convert(utf8.encode(jsonEncode(_canonicalize(config))))
-                        .toString(),
-                  );
-                })),
+                rankingSettings: List.unmodifiable(
+                  rankingRows.map((row) {
+                    final config = jsonDecode(row['config_json'] as String);
+                    return RankingInventoryEntry(
+                      id: row['id'] as String,
+                      name: row['name'] as String,
+                      type: row['ranking_type'] as String,
+                      updatedAt: DateTime.tryParse(
+                        row['updated_at'] as String? ?? '',
+                      ),
+                      settingsFingerprint: sha256
+                          .convert(
+                            utf8.encode(jsonEncode(_canonicalize(config))),
+                          )
+                          .toString(),
+                    );
+                  }),
+                ),
               );
             } finally {
               migratedDatabase.close();
@@ -553,4 +576,24 @@ class BackupService {
       }
     }
   }
+}
+
+Future<Uint8List> _exportBackupInWorker(Map<String, Object?> arguments) async {
+  final filePaths = Map<String, String>.from(arguments['files']! as Map);
+  final service = BackupService(
+    files: {
+      for (final entry in filePaths.entries) entry.key: File(entry.value),
+    },
+    backupDirectory: Directory(arguments['backupDirectory']! as String),
+  );
+  final categoriesValue = arguments['categories'];
+  final snapshot = await service._snapshot(
+    consistentDatabase: true,
+    categories: categoriesValue == null
+        ? null
+        : Set<String>.from(categoriesValue as List),
+  );
+  final bytes = service._encode(snapshot);
+  await service.inspect(bytes);
+  return bytes;
 }
