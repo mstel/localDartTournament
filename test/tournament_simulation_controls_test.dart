@@ -52,8 +52,10 @@ void main() {
                     canUndo: true,
                     isComplete: false,
                     isStageComplete: false,
+                    isBulkSimulating: false,
                     eventLog: const ['00:00 · Simulation gestartet.'],
                     onNextStep: () {},
+                    onSimulateStage: () {},
                     onUndo: () {},
                     onStop: () {},
                     onReset: () {},
@@ -71,6 +73,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Nächster Schritt'), findsOneWidget);
+        expect(find.text('Aktuelle Phase simulieren'), findsOneWidget);
         expect(
           find.text('Partien automatisch auf aktiv stellen'),
           findsOneWidget,
@@ -139,8 +142,10 @@ void main() {
                 canUndo: false,
                 isComplete: false,
                 isStageComplete: false,
+                isBulkSimulating: false,
                 eventLog: const ['00:00 · Simulation gestartet.'],
                 onNextStep: () {},
+                onSimulateStage: () {},
                 onUndo: () {},
                 onStop: () {},
                 onReset: () => resets++,
@@ -164,6 +169,60 @@ void main() {
     await tester.ensureVisible(resetButton);
     await tester.tap(resetButton);
     expect(resets, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('whole-phase simulation action invokes its callback', (
+    tester,
+  ) async {
+    var simulations = 0;
+    final seed = TextEditingController(text: '42');
+    final minimum = TextEditingController(text: '4');
+    final maximum = TextEditingController(text: '15');
+    addTearDown(seed.dispose);
+    addTearDown(minimum.dispose);
+    addTearDown(maximum.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              TournamentSimulationControls(
+                mode: TournamentSimulationMode.fixedStep,
+                onModeChanged: (_) {},
+                seedController: seed,
+                minimumMinutesController: minimum,
+                maximumMinutesController: maximum,
+                autoStartMatches: true,
+                onAutoStartMatchesChanged: (_) {},
+                optionsEnabled: true,
+                completedSteps: 0,
+                totalSteps: 2,
+                elapsed: Duration.zero,
+                canUndo: false,
+                isComplete: false,
+                isStageComplete: false,
+                isBulkSimulating: false,
+                eventLog: const [],
+                onNextStep: () {},
+                onSimulateStage: () => simulations++,
+                onUndo: () {},
+                onStop: () {},
+                onReset: () {},
+                onAdoptResults: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('simulation-run-phase-button')),
+    );
+    await tester.tap(find.byKey(const ValueKey('simulation-run-phase-button')));
+    expect(simulations, 1);
     expect(tester.takeException(), isNull);
   });
 }

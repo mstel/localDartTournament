@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../app/app_theme.dart';
+import '../../../domain/engines/tournament_engine.dart';
 import '../../../modes/swiss/swiss_engine.dart';
 
 import '../../../domain/tournament_models.dart';
@@ -211,6 +212,17 @@ class StageMatchCountPreview extends StatelessWidget {
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                 ),
+                if (matchCount > TournamentEngine.maximumMatchesPerPhase) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Maximal ${TournamentEngine.maximumMatchesPerPhase} '
+                    'Begegnungen pro Phase. Verteile die Teilnehmenden auf '
+                    'mehr Gruppen, reduziere Wiederholungen oder wähle Swiss.',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: colorScheme.error),
+                  ),
+                ],
                 if (details.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Wrap(

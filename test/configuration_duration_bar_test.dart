@@ -143,4 +143,38 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('large round robin skips the automatic duration estimate', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfigurationDurationBar(
+            stages: const [
+              TournamentStage(
+                name: '40er Round Robin',
+                type: 'groups',
+                groupCount: 1,
+                groupSizes: [40],
+                groupPlayType: 'round_robin',
+                groupRoundRobinRepeats: [1],
+              ),
+            ],
+            boards: 4,
+            parameters: const TournamentPlanningParameters(),
+            onBoardsChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Zeitschätzung aus Sicherheitsgründen deaktiviert'),
+      findsOneWidget,
+    );
+    expect(find.text('Wird berechnet …'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

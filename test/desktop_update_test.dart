@@ -541,41 +541,34 @@ void main() {
     expect(markerContents, contains('started'));
   });
 
-  test('Windows explorer launcher starts the detached helper', () async {
-    if (!Platform.isWindows) return;
+  test(
+    'Windows restart starts the hidden PowerShell helper',
+    () async {
+      if (!Platform.isWindows) return;
 
-    final marker = File(p.join(temp.path, 'broker-launched.txt'));
-    await File(p.join(temp.path, 'restart.ps1')).writeAsString(
-      "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
-    );
-    final launcher = File(p.join(temp.path, 'restart.cmd'))
-      ..writeAsStringSync(DesktopUpdateLauncher.windowsLauncherScript());
-    final explorer = p.join(
-      Platform.environment['SystemRoot'] ?? r'C:\Windows',
-      'explorer.exe',
-    );
+      final marker = File(p.join(temp.path, 'broker-launched.txt'));
+      final script = File(p.join(temp.path, 'restart.ps1'));
+      await script.writeAsString(
+        "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
+      );
+      await DesktopUpdateLauncher.startWindowsHelper(
+        script.path,
+        workingDirectory: temp.path,
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      while (!await marker.exists() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
 
-    await Process.start(
-      explorer,
-      [launcher.path],
-      mode: ProcessStartMode.detached,
-      workingDirectory: Directory.current.path,
-    );
-    final deadline = DateTime.now().add(const Duration(seconds: 15));
-    while (!await marker.exists() && DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-
-    expect(await marker.exists(), isTrue);
-    expect(
-      DesktopUpdateLauncher.windowsLauncherScript(),
-      contains('start "" /min'),
-    );
-    expect(
-      DesktopUpdateLauncher.windowsLauncherScript(),
-      contains('-WindowStyle Hidden'),
-    );
-  });
+      expect(await marker.exists(), isTrue);
+      final arguments = DesktopUpdateLauncher.windowsPowerShellArguments(
+        script.path,
+      );
+      expect(arguments, contains('-WindowStyle'));
+      expect(arguments, contains('Hidden'));
+      expect(arguments, contains('-File'));
+    },
+  );
 
   test(
     'Windows restart reports failed activation and starts the fallback',

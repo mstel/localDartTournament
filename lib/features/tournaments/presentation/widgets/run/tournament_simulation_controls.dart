@@ -20,8 +20,10 @@ class TournamentSimulationControls extends StatelessWidget {
     required this.canUndo,
     required this.isComplete,
     required this.isStageComplete,
+    required this.isBulkSimulating,
     required this.eventLog,
     required this.onNextStep,
+    required this.onSimulateStage,
     required this.onUndo,
     required this.onStop,
     required this.onReset,
@@ -42,8 +44,10 @@ class TournamentSimulationControls extends StatelessWidget {
   final bool canUndo;
   final bool isComplete;
   final bool isStageComplete;
+  final bool isBulkSimulating;
   final List<String> eventLog;
   final VoidCallback onNextStep;
+  final VoidCallback onSimulateStage;
   final VoidCallback onUndo;
   final VoidCallback onStop;
   final VoidCallback onReset;
@@ -194,7 +198,7 @@ class TournamentSimulationControls extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         title: const Text('Partien automatisch auf aktiv stellen'),
         value: autoStartMatches,
-        onChanged: onAutoStartMatchesChanged,
+        onChanged: isBulkSimulating ? null : onAutoStartMatchesChanged,
       ),
       const SizedBox(height: 8),
       Wrap(
@@ -202,7 +206,9 @@ class TournamentSimulationControls extends StatelessWidget {
         runSpacing: 8,
         children: [
           FilledButton.icon(
-            onPressed: isComplete || isStageComplete ? null : onNextStep,
+            onPressed: isComplete || isStageComplete || isBulkSimulating
+                ? null
+                : onNextStep,
             icon: const Icon(Icons.skip_next),
             label: Text(
               isComplete
@@ -210,6 +216,24 @@ class TournamentSimulationControls extends StatelessWidget {
                   : isStageComplete
                   ? 'Phase simuliert'
                   : 'Nächster Schritt',
+            ),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('simulation-run-phase-button'),
+            onPressed: isComplete || isStageComplete || isBulkSimulating
+                ? null
+                : onSimulateStage,
+            icon: isBulkSimulating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.play_arrow),
+            label: Text(
+              isBulkSimulating
+                  ? 'Phase wird simuliert …'
+                  : 'Aktuelle Phase simulieren',
             ),
           ),
           if (isStageComplete)
@@ -226,12 +250,12 @@ class TournamentSimulationControls extends StatelessWidget {
           ),
           OutlinedButton.icon(
             key: const ValueKey('simulation-reset-button'),
-            onPressed: onReset,
+            onPressed: isBulkSimulating ? null : onReset,
             icon: const Icon(Icons.restart_alt),
             label: const Text('Simulation zurücksetzen'),
           ),
           OutlinedButton.icon(
-            onPressed: canUndo ? onUndo : null,
+            onPressed: canUndo && !isBulkSimulating ? onUndo : null,
             icon: const Icon(Icons.undo),
             label: const Text('Letzter Schritt rückgängig'),
           ),

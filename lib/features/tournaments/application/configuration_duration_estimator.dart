@@ -5,6 +5,7 @@ import '../domain/tournament_models.dart';
 import '../domain/tournament_format_planner.dart';
 import '../domain/tournament_planning_parameters.dart';
 import '../domain/engines/board_scheduling_engine.dart';
+import '../domain/engines/tournament_engine.dart';
 
 class ConfigurationEstimate {
   const ConfigurationEstimate(
@@ -42,6 +43,7 @@ class ConfigurationDurationEstimator {
     int? finalQualifiers,
   }) {
     if (stages.isEmpty || boards < 1) return null;
+    if (exceedsAutomaticEstimateLimit(stages)) return null;
     final tournament = CreatedTournament(
       name: 'Zeitvorschau',
       players: [],
@@ -150,6 +152,7 @@ class ConfigurationDurationEstimator {
               List.filled(batchMatches, (minutes * 60).round()),
             );
           }
+
           // A partial final batch leaves boards waiting for its last match
           // before the synchronous Swiss round barrier can open.
           if (matchesPerRound % boards != 0) {
@@ -270,6 +273,43 @@ class ConfigurationDurationEstimator {
       minimumMinutes: minimumEstimate,
       planningParameterSnapshot: parameters.toJson(),
     );
+  }
+
+  static bool exceedsAutomaticEstimateLimit(List<TournamentStage> stages) {
+    for (final config in stages) {
+      var matchCount = 0;
+      if (config.isGroupStage) {
+        for (var index = 0; index < config.groupSizes.length; index++) {
+          final groupSize = config.groupSizes[index];
+          final playType = index < config.groupPlayTypes.length
+              ? config.groupPlayTypes[index]
+              : config.groupPlayType;
+          final repeats = index < config.groupRoundRobinRepeats.length
+              ? config.groupRoundRobinRepeats[index]
+              : 1;
+          matchCount += switch (playType) {
+            'swiss' => (groupSize ~/ 2) * repeats,
+            'round_robin' => tournamentEngine.roundRobinMatchCount(
+              groupSize,
+              repeats,
+              maxGamesPerPlayer: config.maxGamesForGroup(index),
+            ),
+            _ => groupSize * (config.knockoutLives ?? 1),
+          };
+          if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
+            return true;
+          }
+        }
+      } else {
+        matchCount +=
+            (config.knockoutParticipantCount ?? 0) *
+            (config.knockoutLives ?? 1);
+        if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   int _minimumStageMatchCount(

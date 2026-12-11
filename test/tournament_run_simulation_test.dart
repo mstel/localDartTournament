@@ -59,6 +59,7 @@ void main() {
     TournamentSimulationMode mode = TournamentSimulationMode.randomStep,
     int minimumMinutes = 1,
     int maximumMinutes = 5,
+    bool autoStartMatches = true,
     bool stopAtStageBoundary = false,
   }) => TournamentRunSimulation(
     source: source,
@@ -67,6 +68,7 @@ void main() {
     mode: mode,
     minimumMinutes: minimumMinutes,
     maximumMinutes: maximumMinutes,
+    autoStartMatches: autoStartMatches,
     runtimeFactory: ProductionTournamentRuntime.new,
     stopAtStageBoundary: stopAtStageBoundary,
   );
@@ -90,6 +92,26 @@ void main() {
       matches,
       everyElement(predicate<GroupMatch>((match) => match.hasResult)),
     );
+  });
+
+  test('simulating a whole phase is undoable as one operation', () async {
+    final run = simulation(
+      fixture(boards: 2),
+      42,
+      autoStartMatches: false,
+      stopAtStageBoundary: true,
+    );
+
+    final steps = await run.simulateCurrentStage();
+
+    expect(steps, greaterThan(0));
+    expect(run.autoStartMatches, isFalse);
+    expect(run.isStageComplete, isTrue);
+    expect(run.stepCount, 2);
+    expect(run.undoLastStep(), isTrue);
+    expect(run.isStageComplete, isFalse);
+    expect(run.stepCount, 0);
+    expect(run.elapsed, Duration.zero);
   });
 
   test(

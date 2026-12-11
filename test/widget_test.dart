@@ -711,6 +711,261 @@ void main() {
 
     expect(group.matches.where((match) => match.isDecider), isEmpty);
     expect(matches.every((match) => !match.hasResult), isTrue);
+    expect(
+      (tournament.runStages.single as GroupTournamentRunStage)
+          .tieResolutionMode,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reopening a group stage asks for tie resolution again', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final players = [
+      for (var index = 1; index <= 3; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final matches = [
+      for (var home = 0; home < players.length; home++)
+        for (var away = home + 1; away < players.length; away++)
+          GroupMatch(
+            homePlayer: players[home],
+            awayPlayer: players[away],
+            round: 1,
+            homeLegs: 1,
+            awayLegs: 1,
+          ),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: matches,
+      tieResolutionSeed: 17,
+    );
+    final tournament = CreatedTournament(
+      name: 'Gruppenphase erneut entscheiden',
+      players: players,
+      stages: const [
+        TournamentStage(
+          name: 'Gruppen',
+          type: 'groups',
+          groupSizes: [3],
+          qualifiedParticipantCount: 2,
+        ),
+        TournamentStage(
+          name: 'Gruppen 2',
+          type: 'groups',
+          groupSizes: [3],
+          qualifiedParticipantCount: 1,
+        ),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppen',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: const QualificationPlan(
+            totalQualifiers: 2,
+            fixedPerGroup: 2,
+            extraCount: 0,
+            extraRank: 0,
+            eligibleGroupSize: null,
+            extraGroups: [],
+            fixedByGroup: [2],
+          ),
+          tieBreakers: const ['points', 'legDifference', 'legsFor'],
+          tieResolutionMode: 'random',
+        ),
+        GroupTournamentRunStage(
+          name: 'Gruppen 2',
+          groupPlayType: 'round_robin',
+          groups: [
+            TournamentGroup(
+              name: 'Gruppe B',
+              playType: 'round_robin',
+              players: players,
+              matches: [
+                for (var home = 0; home < players.length; home++)
+                  for (var away = home + 1; away < players.length; away++)
+                    GroupMatch(
+                      homePlayer: players[home],
+                      awayPlayer: players[away],
+                      round: 1,
+                    ),
+              ],
+            ),
+          ],
+          qualificationPlan: const QualificationPlan(
+            totalQualifiers: 1,
+            fixedPerGroup: 1,
+            extraCount: 0,
+            extraRank: 0,
+            eligibleGroupSize: null,
+            extraGroups: [],
+            fixedByGroup: [1],
+          ),
+          tieBreakers: const ['points', 'legDifference', 'legsFor'],
+        ),
+      ],
+      activeStageIndex: 1,
+      completedStageIndexes: {0},
+      directorModeEnabled: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          runController: _ImmediateRunController(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vorherige Phase wieder öffnen'));
+    await tester.pumpAndSettle();
+
+    expect(group.tieResolutionSeed, 0);
+    expect(
+      (tournament.runStages.first as GroupTournamentRunStage).tieResolutionMode,
+      isNull,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phase abschließen'));
+    await tester.tap(find.text('Phase abschließen').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qualification-tie-manual')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gleichstand manuell entscheiden'), findsOneWidget);
+    await tester.tap(find.byTooltip('Nach unten').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('qualification-tie-manual-confirm')),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+      (tournament.runStages.first as GroupTournamentRunStage).tieResolutionMode,
+      'manual',
+    );
+    expect(find.text('Manuelle Auswahl bestätigt'), findsOneWidget);
+    expect(find.textContaining('— qualifiziert'), findsNWidgets(2));
+    expect(find.textContaining('— nicht qualifiziert'), findsOneWidget);
+    await tester.tap(find.text('Bestätigen und fortfahren'));
+    await tester.pumpAndSettle();
+    final manualRecord = tournament.qualificationDecisionLog.singleWhere(
+      (record) => record.action == 'manual',
+    );
+    expect(manualRecord.resolvedOrder, hasLength(3));
+    expect(
+      manualRecord.resolvedOrder,
+      isNot([
+        for (final participant in manualRecord.participants)
+          participant.playerId,
+      ]),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('random tie choice shows selected players before continuing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final players = [
+      for (var index = 1; index <= 3; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: [
+        for (var home = 0; home < players.length; home++)
+          for (var away = home + 1; away < players.length; away++)
+            GroupMatch(
+              homePlayer: players[home],
+              awayPlayer: players[away],
+              round: 1,
+              homeLegs: 1,
+              awayLegs: 1,
+            ),
+      ],
+    );
+    final tournament = CreatedTournament(
+      name: 'Zufallsentscheid bestätigen',
+      players: players,
+      stages: const [
+        TournamentStage(
+          name: 'Gruppen',
+          type: 'groups',
+          groupSizes: [3],
+          qualifiedParticipantCount: 2,
+        ),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppen',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: const QualificationPlan(
+            totalQualifiers: 2,
+            fixedPerGroup: 2,
+            extraCount: 0,
+            extraRank: 0,
+            eligibleGroupSize: null,
+            extraGroups: [],
+            fixedByGroup: [2],
+          ),
+          tieBreakers: const ['points', 'legDifference', 'legsFor'],
+        ),
+      ],
+      directorModeEnabled: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          runController: _ImmediateRunController(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phase abschließen'));
+    await tester.tap(find.text('Phase abschließen').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qualification-tie-random')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zufallsentscheid abgeschlossen'), findsOneWidget);
+    expect(find.textContaining('qualifiziert'), findsWidgets);
+    final record = tournament.qualificationDecisionLog.single;
+    expect(record.action, 'random');
+    expect(record.resolvedOrder, hasLength(3));
+    for (final participant in record.participants) {
+      expect(find.textContaining(participant.playerName), findsWidgets);
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -2295,4 +2550,18 @@ void main() {
     expect(find.text('Änderungen speichern'), findsOneWidget);
     expect(find.text('Phase hinzufügen'), findsNothing);
   });
+}
+
+class _ImmediateRunController extends TournamentRunController {
+  @override
+  Future<void> saveProgress({
+    required CreatedTournament tournament,
+    required int activeStageIndex,
+    required Set<int> completedStageIndexes,
+  }) async {
+    tournament.activeStageIndex = activeStageIndex;
+    tournament.completedStageIndexes
+      ..clear()
+      ..addAll(completedStageIndexes);
+  }
 }

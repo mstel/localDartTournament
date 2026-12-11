@@ -883,7 +883,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         playTypes[index] == 'swiss'
             ? '${repeats[index]} Runden · ${(groupSizes[index] ~/ 2) * repeats[index]} Begegnungen'
             : playTypes[index] == 'round_robin'
-            ? '${groupLabel(index + 1)} ${_roundRobinMatchCount(groupSizes[index], repeats[index], maxGamesPerPlayer: _gameLimitsForGroupSizes(groupSizes)[index])} Begegnungen${_gameLimitsForGroupSizes(groupSizes)[index] == null ? '' : ' · maximal ${_gameLimitsForGroupSizes(groupSizes)[index]} pro Teilnehmer'}'
+            ? '${groupLabel(index + 1)} ${_roundRobinMatchCount(groupSizes[index], repeats[index], maxGamesPerPlayer: _gameLimitsForGroupSizes(groupSizes)[index])} Begegnungen insgesamt${_gameLimitsForGroupSizes(groupSizes)[index] == null ? '' : ' · maximal ${_gameLimitsForGroupSizes(groupSizes)[index]} pro Teilnehmer'}'
             : '${groupLabel(index + 1)} ${_groupEliminationMatchEstimate(groupSizes[index], _lossLimitForGroupPlayType(playTypes[index]), _requiredRankForCurrentGroup(index, qualificationPlan))}',
     ];
   }
@@ -1914,6 +1914,19 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       );
       return;
     }
+    if (_currentStageMatchCount() > TournamentEngine.maximumMatchesPerPhase) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Eine Phase darf höchstens '
+            '${TournamentEngine.maximumMatchesPerPhase} Begegnungen enthalten. '
+            'Bitte verteile die Teilnehmenden auf mehr Gruppen, reduziere '
+            'Wiederholungen oder wähle Swiss.',
+          ),
+        ),
+      );
+      return;
+    }
     final groupSizes = _calculateGroupSizes();
     final participantCount = groupSizes.fold<int>(0, (sum, size) => sum + size);
     final manualOrder = _manualGroupSlotOrder;
@@ -1949,10 +1962,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       );
       return;
     }
-    final addKnockoutAfterGroups =
+    final addKnockoutAfterGroupPhase =
         _editingStageIndex == null &&
         _stages.isEmpty &&
-        _selectedStageType == 'groups';
+        (_selectedStageType == 'groups' || _selectedStageType == 'swiss');
     setState(() {
       final stage = _currentStageConfiguration();
 
@@ -1964,11 +1977,11 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       }
 
       _resetStageForm();
-      if (addKnockoutAfterGroups) {
+      if (addKnockoutAfterGroupPhase) {
         _selectedStageType = 'single_knockout';
       }
     });
-    if (addKnockoutAfterGroups) {
+    if (addKnockoutAfterGroupPhase) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final anchorContext = _stageTypeAnchorKey.currentContext;
         if (anchorContext != null) {
@@ -3823,8 +3836,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   child: IconButton.filled(
                     key: const ValueKey('save-stage-button'),
                     onPressed:
-                        _stages.any((stage) => stage.type == 'kratzer') &&
-                            _editingStageIndex == null
+                        (_stages.any((stage) => stage.type == 'kratzer') &&
+                                _editingStageIndex == null) ||
+                            _currentStageMatchCount() >
+                                TournamentEngine.maximumMatchesPerPhase
                         ? null
                         : _saveStage,
                     icon: Icon(
@@ -4534,8 +4549,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 FilledButton.icon(
                   key: const ValueKey('save-stage-form-button'),
                   onPressed:
-                      _stages.any((stage) => stage.type == 'kratzer') &&
-                              _editingStageIndex == null ||
+                      (_stages.any((stage) => stage.type == 'kratzer') &&
+                              _editingStageIndex == null) ||
+                          _currentStageMatchCount() >
+                              TournamentEngine.maximumMatchesPerPhase ||
                           _loadingEloRatingsForSeeding
                       ? null
                       : _saveStage,

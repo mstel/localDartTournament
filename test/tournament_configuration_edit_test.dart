@@ -56,6 +56,247 @@ CreatedTournament _tournament({
 }
 
 void main() {
+  testWidgets('editing Swiss groups rebuilds the saved run stage', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+    final players = [
+      for (var index = 1; index <= 40; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final groups = [
+      for (var groupIndex = 0; groupIndex < 2; groupIndex++)
+        TournamentGroup(
+          name: 'Gruppe ${String.fromCharCode(65 + groupIndex)}',
+          playType: 'swiss',
+          players: players.skip(groupIndex * 20).take(20).toList(),
+          matches: [
+            for (var index = 0; index < 20; index += 2)
+              GroupMatch(
+                players: players.skip(groupIndex * 20 + index).take(2).toList(),
+                round: 1,
+              ),
+          ],
+        ),
+    ];
+    final existing = CreatedTournament(
+      name: 'Swiss-Gruppen bearbeiten',
+      players: players,
+      stages: const [
+        TournamentStage(
+          name: 'Swiss',
+          type: 'swiss',
+          groupCount: 2,
+          groupSizes: [20, 20],
+          groupRoundRobinRepeats: [1, 1],
+          qualifiedParticipantCount: 40,
+        ),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Swiss',
+          groupPlayType: 'swiss',
+          groups: groups,
+          qualificationPlan: null,
+          tieBreakers: defaultSwissTieBreakers,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentCreationPage(
+          existingTournament: existing,
+          tournamentStorage: storage,
+          skipEntryChoices: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('2 · Turnierstruktur'));
+    await tester.pumpAndSettle();
+    final groupCount = find.byKey(const ValueKey('group-count-field'));
+    await tester.scrollUntilVisible(
+      groupCount,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(groupCount, '1');
+    await tester.pumpAndSettle();
+    tester
+        .widget<IconButton>(find.byKey(const ValueKey('save-stage-button')))
+        .onPressed!
+        .call();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('3 · Zusammenfassung & Start'));
+    await tester.pump(const Duration(milliseconds: 500));
+    final saveButton = find.widgetWithText(
+      FilledButton,
+      'Einstellungen speichern',
+    );
+    tester.widget<FilledButton>(saveButton).onPressed!.call();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Bestehendes Turnier aktualisieren'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final saved = storage.saved!;
+    final stage = saved.runStages.single as GroupTournamentRunStage;
+    expect(saved.stages.single.groupSizes, [40]);
+    expect(stage.groups, hasLength(1));
+    expect(stage.groups.single.name, 'Gruppe A');
+    expect(stage.groups.single.players, hasLength(40));
+    expect(stage.groups.single.matches, hasLength(20));
+    expect(
+      stage.groups.single.matches
+          .expand((match) => [match.homePlayer, match.awayPlayer])
+          .whereType<TournamentPlayer>()
+          .toSet(),
+      hasLength(40),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('standings can be opened from the overview', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: _tournament(hasResult: false),
+          tournamentStorage: storage,
+          runController: TournamentRunController(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('director-show-standings'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tabellen & Zwischenstände'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('adding a Swiss phase selects knockout as the next phase', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: TournamentCreationPage(skipEntryChoices: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Anzahl Teilnehmende'),
+      '6',
+    );
+    await tester.tap(find.text('Teilnehmer erzeugen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 · Turnierstruktur'));
+    await tester.pumpAndSettle();
+
+    final stageType = find.byKey(const ValueKey('stage-type-field'));
+    await tester.tap(stageType);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Schweizer System').last);
+    await tester.pumpAndSettle();
+
+    final groupCount = find.byKey(const ValueKey('group-count-field'));
+    await tester.enterText(groupCount, '1');
+    await tester.pumpAndSettle();
+    final addStage = tester.widget<IconButton>(
+      find.byKey(const ValueKey('save-stage-button')),
+    );
+    expect(addStage.onPressed, isNotNull);
+    addStage.onPressed!.call();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<DropdownButtonFormField<String>>(stageType).initialValue,
+      'single_knockout',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('oversized round robin phases are blocked before saving', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: TournamentCreationPage(skipEntryChoices: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Anzahl Teilnehmende'),
+      '40',
+    );
+    await tester.tap(find.text('Teilnehmer erzeugen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 · Turnierstruktur'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('group-count-field')),
+      '1',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('780 Begegnungen in dieser Phase'), findsOneWidget);
+    expect(
+      find.textContaining('Maximal 500 Begegnungen pro Phase'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('save-stage-button')))
+          .onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('director view exposes the standings action', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = _MemoryTournamentStorage();
+    final tournament = _tournament(hasResult: false)
+      ..directorModeEnabled = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          tournamentStorage: storage,
+          runController: TournamentRunController(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('director-show-standings')),
+      findsOneWidget,
+    );
+    expect(find.text('Bestleistung erfassen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final hasResult in [false, true]) {
     testWidgets(
       'configuration editing is ${hasResult ? 'disabled' : 'enabled'} when result=$hasResult',

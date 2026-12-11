@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../application/configuration_duration_estimator.dart';
+import '../../../domain/engines/tournament_engine.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../domain/tournament_planning_parameters.dart';
 import '../../../../settings/data/planning_settings_storage.dart';
@@ -71,6 +72,21 @@ class _ConfigurationDurationBarState extends State<ConfigurationDurationBar> {
     if (signature == _signature) return;
     _signature = signature;
     _timer?.cancel();
+    if (ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit(
+      widget.stages,
+    )) {
+      setState(() {
+        _loading = false;
+        _estimate = null;
+        _minutes = null;
+        _error =
+            'Zeitschätzung aus Sicherheitsgründen deaktiviert: '
+            'pro Phase sind höchstens '
+            '${TournamentEngine.maximumMatchesPerPhase} Begegnungen erlaubt.';
+      });
+      widget.onEstimateChanged?.call(null);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;

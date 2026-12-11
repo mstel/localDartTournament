@@ -45,9 +45,14 @@ class DesktopUpdateLauncher {
     scriptPath,
   ];
 
-  static String windowsLauncherScript() => r'''@echo off
-start "" /min "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0restart.ps1" >> "%~dp0restart-bootstrap.log" 2>&1
-''';
+  static Future<Process> startWindowsHelper(
+    String scriptPath, {
+    String? workingDirectory,
+  }) => Process.start(
+    windowsPowerShellExecutable(),
+    windowsPowerShellArguments(scriptPath),
+    workingDirectory: workingDirectory,
+  );
 
   static Future<String?> target(Directory base, String id) async {
     if (!validId(id)) return null;
@@ -278,7 +283,6 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     final script = File(
       p.join(base.path, id, Platform.isWindows ? 'restart.ps1' : 'restart.sh'),
     );
-    final windowsLauncher = File(p.join(base.path, id, 'restart.cmd'));
     final activeFile = p.join(base.path, 'active.json');
     final originalExe = Platform.resolvedExecutable;
     final scriptContents = Platform.isWindows
@@ -299,24 +303,13 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
       flush: true,
     );
     if (Platform.isWindows) {
-      final bootstrapLog = File(
-        p.join(p.dirname(script.path), 'restart-bootstrap.log'),
-      );
-      if (await bootstrapLog.exists()) await bootstrapLog.delete();
-      await windowsLauncher.writeAsString(windowsLauncherScript(), flush: true);
       await failureFile.writeAsString(
         'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}',
         flush: true,
       );
       try {
-        final explorer = p.join(
-          Platform.environment['SystemRoot'] ?? r'C:\Windows',
-          'explorer.exe',
-        );
-        await Process.start(
-          explorer,
-          [windowsLauncher.path],
-          mode: ProcessStartMode.detached,
+        await startWindowsHelper(
+          script.path,
           workingDirectory: p.dirname(originalExe),
         );
       } catch (error) {
@@ -342,10 +335,7 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
           'Update-Hilfsprogramm hat den Start innerhalb von 120 Sekunden nicht bestätigt.';
       final diagnostic = [
         message,
-        'Starter: ${windowsLauncher.path}',
         if (await logFile.exists()) (await logFile.readAsString()).trim(),
-        if (await bootstrapLog.exists())
-          'Startausgabe:\n${(await bootstrapLog.readAsString()).trim()}',
         'Log: ${logFile.path}',
       ].where((line) => line.isNotEmpty).join('\n');
       await failureFile.writeAsString(diagnostic, flush: true);

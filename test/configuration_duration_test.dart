@@ -50,6 +50,38 @@ void main() {
     ]);
     expect(group.toJson(), before);
   });
+  test('large phases bypass automatic duration scheduling', () {
+    const largeRoundRobin = TournamentStage(
+      name: '40er Round Robin',
+      type: 'groups',
+      groupCount: 1,
+      groupSizes: [40],
+      groupPlayType: 'round_robin',
+      groupRoundRobinRepeats: [1],
+    );
+    const splitRoundRobin = TournamentStage(
+      name: 'Zwei 20er Gruppen',
+      type: 'groups',
+      groupCount: 2,
+      groupSizes: [20, 20],
+      groupPlayType: 'round_robin',
+      groupRoundRobinRepeats: [1, 1],
+    );
+
+    expect(
+      ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit([
+        largeRoundRobin,
+      ]),
+      isTrue,
+    );
+    expect(estimator.preview([largeRoundRobin], 4, parameters), isNull);
+    expect(
+      ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit([
+        splitRoundRobin,
+      ]),
+      isFalse,
+    );
+  });
   test('default board idle time is counted between concurrent group waves', () {
     const defaults = TournamentPlanningParameters();
 

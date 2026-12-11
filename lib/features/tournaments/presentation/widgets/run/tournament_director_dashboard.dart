@@ -67,6 +67,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.onRecomputeSchedule,
     this.onEditFixedSchedulePerBoard,
     this.onEditFixedScheduleOverall,
+    this.onShowStandings,
     this.phaseActions,
     this.isSimulationMode = false,
     this.canStartSimulationMatch,
@@ -111,6 +112,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
   final VoidCallback? onRecomputeSchedule;
   final VoidCallback? onEditFixedSchedulePerBoard;
   final VoidCallback? onEditFixedScheduleOverall;
+  final VoidCallback? onShowStandings;
   final Widget? phaseActions;
   final bool isSimulationMode;
   final bool Function(GroupMatch match, int board)? canStartSimulationMatch;
@@ -208,7 +210,7 @@ class _TournamentDirectorDashboardState
   @override
   void didUpdateWidget(covariant TournamentDirectorDashboard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final fingerprint = jsonEncode(widget.tournament.toJson());
+    final fingerprint = _eloFingerprint(widget.tournament);
     if (fingerprint != _eloInputFingerprint) {
       _refreshEloChanges(fingerprint: fingerprint);
     }
@@ -236,9 +238,47 @@ class _TournamentDirectorDashboardState
   }
 
   void _refreshEloChanges({String? fingerprint}) {
-    _eloInputFingerprint =
-        fingerprint ?? jsonEncode(widget.tournament.toJson());
+    _eloInputFingerprint = fingerprint ?? _eloFingerprint(widget.tournament);
     _eloChanges = TournamentMatchEloService().calculate(widget.tournament);
+  }
+
+  String _eloFingerprint(CreatedTournament tournament) {
+    final matches = <GroupMatch>[];
+    for (final stage in tournament.runStages) {
+      if (stage is KnockoutTournamentRunStage) {
+        matches.addAll(stage.matches);
+      } else if (stage is GroupTournamentRunStage) {
+        for (final group in stage.groups) {
+          matches
+            ..addAll(group.matches)
+            ..addAll(group.knockoutRounds.expand((round) => round))
+            ..addAll(group.placementMatches);
+        }
+      }
+    }
+    return jsonEncode([
+      tournament.id,
+      tournament.name,
+      tournament.createdAt.toIso8601String(),
+      tournament.tournamentDate?.toIso8601String(),
+      tournament.startedAt?.toIso8601String(),
+      tournament.finishedAt?.toIso8601String(),
+      tournament.countsForRanking,
+      tournament.rankingIds,
+      tournament.withdrawals.map((withdrawal) => withdrawal.toJson()).toList(),
+      for (final match in matches)
+        [
+          match.homePlayer?.profileId,
+          match.homePlayer?.name,
+          match.awayPlayer?.profileId,
+          match.awayPlayer?.name,
+          match.homeScore,
+          match.awayScore,
+          match.isAnnulled,
+          match.startedAt?.toIso8601String(),
+          match.finishedAt?.toIso8601String(),
+        ],
+    ]);
   }
 
   void _observeNotices(List<String> notices) {
@@ -1595,6 +1635,7 @@ class _TournamentDirectorDashboardState
 
     final hasStageActions =
         widget.phaseActions != null ||
+        widget.onShowStandings != null ||
         (widget.directorModeEnabled &&
             (widget.onCreateKratzerEncounters != null ||
                 widget.onAutomaticallyCreateKratzerEncounters != null)) ||
@@ -1683,6 +1724,13 @@ class _TournamentDirectorDashboardState
                   ),
                   icon: const Icon(Icons.account_tree_outlined),
                   label: const Text('Vorschau nächste Phase'),
+                ),
+              if (widget.onShowStandings != null)
+                OutlinedButton.icon(
+                  key: const ValueKey('director-show-standings'),
+                  onPressed: widget.onShowStandings,
+                  icon: const Icon(Icons.table_chart_outlined),
+                  label: const Text('Tabellen & Zwischenstände'),
                 ),
             ],
           )

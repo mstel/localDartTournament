@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../league/application/league_board_runtime.dart';
@@ -165,9 +166,53 @@ class TournamentRunSimulation {
   }
 
   bool nextStep() {
-    if (_isComplete || _isStageComplete) return false;
+    return _nextStep(recordUndo: true);
+  }
+
+  Future<int> simulateCurrentStage({
+    void Function()? onProgress,
+    bool Function()? shouldContinue,
+  }) async {
+    if (_isComplete || _isStageComplete) return 0;
     final snapshot = _takeSnapshot();
     _undoStack.add(snapshot);
+    final previousAutoStart = _autoStartMatches;
+    _autoStartMatches = true;
+    _appendLog('Phasensimulation gestartet.');
+    var steps = 0;
+    try {
+      while (!_isComplete && !_isStageComplete) {
+        if (shouldContinue != null && !shouldContinue()) {
+          _appendLog('Phasensimulation unterbrochen.');
+          break;
+        }
+        if (!_nextStep(recordUndo: false)) {
+          throw StateError(
+            'Die aktuelle Phase konnte nicht vollständig simuliert werden.',
+          );
+        }
+        steps++;
+        if (steps % 8 == 0) {
+          onProgress?.call();
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+      _appendLog('Phasensimulation beendet ($steps Schritte).');
+      onProgress?.call();
+      return steps;
+    } catch (_) {
+      _restoreSnapshot(snapshot);
+      _undoStack.removeLast();
+      rethrow;
+    } finally {
+      _autoStartMatches = previousAutoStart;
+    }
+  }
+
+  bool _nextStep({required bool recordUndo}) {
+    if (_isComplete || _isStageComplete) return false;
+    final snapshot = recordUndo ? _takeSnapshot() : null;
+    if (snapshot != null) _undoStack.add(snapshot);
     try {
       _prepareCurrentStage();
       if (_isComplete || _isStageComplete) return true;
@@ -195,7 +240,7 @@ class TournamentRunSimulation {
       if (schedule.running.isEmpty) {
         if (_isComplete || _isStageComplete) return true;
         if (!_autoStartMatches) {
-          _undoStack.removeLast();
+          if (snapshot != null) _undoStack.removeLast();
           _appendLog(
             'Keine laufende Partie. Bitte eine Partie manuell starten.',
           );
@@ -240,8 +285,10 @@ class TournamentRunSimulation {
       _appendLog('Simulationsschritt abgeschlossen.');
       return true;
     } catch (_) {
-      _restoreSnapshot(snapshot);
-      _undoStack.removeLast();
+      if (snapshot != null) {
+        _restoreSnapshot(snapshot);
+        _undoStack.removeLast();
+      }
       rethrow;
     }
   }

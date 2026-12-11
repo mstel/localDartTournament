@@ -4,6 +4,8 @@ import 'limited_round_robin_engine.dart';
 class TournamentEngine {
   const TournamentEngine();
 
+  static const maximumMatchesPerPhase = 500;
+
   int knockoutPlayableMatchCount(int participantCount) {
     return participantCount < 2 ? 0 : participantCount - 1;
   }
