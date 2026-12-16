@@ -8,6 +8,16 @@ import 'package:dart_tournament_manager/tournament_workspace.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('random activation seeds differ from the previously selected seed', () {
+    final first = TournamentRunSimulation.generateRandomSeed(differentFrom: 42);
+    final second = TournamentRunSimulation.generateRandomSeed(
+      differentFrom: first,
+    );
+
+    expect(first, isNot(42));
+    expect(second, isNot(first));
+  });
+
   CreatedTournament fixture({int boards = 1}) {
     final players = [
       for (var index = 1; index <= 4; index++)
@@ -386,5 +396,23 @@ void main() {
           .matches,
       everyElement(predicate<GroupMatch>((m) => m.startedAt == null)),
     );
+  });
+
+  test('reset can establish a new seed as the next reproducible baseline', () {
+    final run = simulation(fixture(), 42);
+    final seed = TournamentRunSimulation.generateRandomSeed(
+      differentFrom: run.seed,
+    );
+
+    run.reset(seed: seed);
+    expect(run.seed, seed);
+    expect(run.stepCount, 0);
+    expect(run.canUndo, isFalse);
+    expect(run.nextStep(), isTrue);
+    run.reset();
+
+    expect(run.seed, seed);
+    expect(run.stepCount, 0);
+    expect(run.canUndo, isFalse);
   });
 }

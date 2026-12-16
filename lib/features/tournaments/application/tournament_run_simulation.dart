@@ -14,6 +14,15 @@ typedef TournamentSimulationRuntimeFactory =
     TournamentSimulationRuntime Function(CreatedTournament tournament);
 
 class TournamentRunSimulation {
+  static int generateRandomSeed({int? differentFrom}) {
+    final random = math.Random.secure();
+    var seed = random.nextInt(1 << 31);
+    while (seed == differentFrom) {
+      seed = random.nextInt(1 << 31);
+    }
+    return seed;
+  }
+
   TournamentRunSimulation({
     required CreatedTournament source,
     required TournamentPlanningParameters planningParameters,
@@ -88,7 +97,7 @@ class TournamentRunSimulation {
   final List<String> _eventLog = [];
   final Map<String, int> _durationByMatch = {};
   final Map<int, int> _boardAvailableAt = {};
-  late final _SimulationSnapshot _initialSnapshot;
+  late _SimulationSnapshot _initialSnapshot;
   late final int _initialResolvedMatchCount;
   late CreatedTournament _tournament;
   late TournamentSimulationRuntime _runtime;
@@ -371,11 +380,20 @@ class TournamentRunSimulation {
     }
   }
 
-  void reset() {
+  void reset({int? seed}) {
     final autoStartMatches = _autoStartMatches;
     _undoStack.clear();
     _restoreSnapshot(_initialSnapshot);
     _autoStartMatches = autoStartMatches;
+    if (seed != null) {
+      updateOptions(
+        seed: seed,
+        mode: _mode,
+        minimumMinutes: _minimumMinutes,
+        maximumMinutes: _maximumMinutes,
+      );
+      _initialSnapshot = _takeSnapshot();
+    }
     _appendLog('Simulation zurückgesetzt.');
   }
 

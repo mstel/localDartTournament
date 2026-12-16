@@ -691,6 +691,8 @@ void main() {
     await tester.tap(find.text('Phase abschließen'));
     await tester.pumpAndSettle();
     expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
+    expect(find.textContaining('Punkte'), findsWidgets);
+    expect(find.textContaining('Ergebnisse:'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
     await tester.pumpAndSettle();
     expect(group.matches.where((match) => match.isDecider), isNotEmpty);
@@ -878,6 +880,86 @@ void main() {
           participant.playerId,
       ]),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ties entirely inside the qualifying block need no decider', (
+    tester,
+  ) async {
+    final players = [
+      for (var index = 1; index <= 4; index++)
+        TournamentPlayer.generated(index),
+    ];
+    final results = <(int, int, int, int)>[
+      (0, 1, 2, 2),
+      (0, 2, 2, 0),
+      (0, 3, 2, 0),
+      (1, 2, 2, 0),
+      (1, 3, 2, 0),
+      (2, 3, 2, 0),
+    ];
+    final matches = [
+      for (final (home, away, homeLegs, awayLegs) in results)
+        GroupMatch(
+          homePlayer: players[home],
+          awayPlayer: players[away],
+          round: 1,
+          homeLegs: homeLegs,
+          awayLegs: awayLegs,
+        ),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: matches,
+    );
+    final tournament = CreatedTournament(
+      name: 'Qualifikationsinterne Gleichstände',
+      players: players,
+      stages: const [
+        TournamentStage(
+          name: 'Gruppen',
+          type: 'groups',
+          groupSizes: [4],
+          qualifiedParticipantCount: 3,
+        ),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppen',
+          groupPlayType: 'round_robin',
+          allowTieBreakDeciders: true,
+          groups: [group],
+          qualificationPlan: const QualificationPlan(
+            totalQualifiers: 3,
+            fixedPerGroup: 3,
+            extraCount: 0,
+            extraRank: 0,
+            eligibleGroupSize: null,
+            extraGroups: [],
+            fixedByGroup: [3],
+          ),
+          tieBreakers: const ['points', 'legDifference', 'legsFor'],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: TournamentRunPage(tournament: tournament)),
+    );
+    await tester.pumpAndSettle();
+    await selectTournamentResults(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phase abschließen'));
+    await tester.tap(find.text('Phase abschließen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsNothing);
+    expect(group.matches.where((match) => match.isDecider), isEmpty);
     expect(tester.takeException(), isNull);
   });
 

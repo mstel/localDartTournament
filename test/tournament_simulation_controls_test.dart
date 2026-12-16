@@ -225,4 +225,128 @@ void main() {
     expect(simulations, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('completed phase can be simulated again with another seed', (
+    tester,
+  ) async {
+    var simulations = 0;
+    final seed = TextEditingController(text: '42');
+    final minimum = TextEditingController(text: '4');
+    final maximum = TextEditingController(text: '15');
+    addTearDown(seed.dispose);
+    addTearDown(minimum.dispose);
+    addTearDown(maximum.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              TournamentSimulationControls(
+                mode: TournamentSimulationMode.fixedStep,
+                onModeChanged: (_) {},
+                seedController: seed,
+                minimumMinutesController: minimum,
+                maximumMinutesController: maximum,
+                autoStartMatches: true,
+                onAutoStartMatchesChanged: (_) {},
+                optionsEnabled: false,
+                completedSteps: 12,
+                totalSteps: 12,
+                elapsed: const Duration(minutes: 5),
+                canUndo: true,
+                isComplete: false,
+                isStageComplete: true,
+                isBulkSimulating: false,
+                eventLog: const [],
+                onNextStep: () {},
+                onSimulateStage: () => simulations++,
+                onUndo: () {},
+                onStop: () {},
+                onReset: () {},
+                onAdoptResults: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final simulateButton = find.byKey(
+      const ValueKey('simulation-run-phase-button'),
+    );
+    expect(find.text('Mit anderem Seed simulieren'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(simulateButton).onPressed, isNotNull);
+    await tester.ensureVisible(simulateButton);
+    await tester.tap(simulateButton);
+    expect(simulations, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, height) in [
+    (360.0, 800.0),
+    (800.0, 600.0),
+    (1440.0, 900.0),
+  ]) {
+    testWidgets(
+      'rerun seed action fits ${width.toInt()}x${height.toInt()} at large text',
+      (tester) async {
+        tester.view.physicalSize = Size(width, height);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final seed = TextEditingController(text: '42');
+        final minimum = TextEditingController(text: '4');
+        final maximum = TextEditingController(text: '15');
+        addTearDown(seed.dispose);
+        addTearDown(minimum.dispose);
+        addTearDown(maximum.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  TournamentSimulationControls(
+                    mode: TournamentSimulationMode.fixedStep,
+                    onModeChanged: (_) {},
+                    seedController: seed,
+                    minimumMinutesController: minimum,
+                    maximumMinutesController: maximum,
+                    autoStartMatches: true,
+                    onAutoStartMatchesChanged: (_) {},
+                    optionsEnabled: false,
+                    completedSteps: 12,
+                    totalSteps: 12,
+                    elapsed: const Duration(minutes: 5),
+                    canUndo: true,
+                    isComplete: false,
+                    isStageComplete: true,
+                    isBulkSimulating: false,
+                    eventLog: const [],
+                    onNextStep: () {},
+                    onSimulateStage: () {},
+                    onUndo: () {},
+                    onStop: () {},
+                    onReset: () {},
+                    onAdoptResults: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mit anderem Seed simulieren'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

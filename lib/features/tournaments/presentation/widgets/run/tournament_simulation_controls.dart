@@ -220,9 +220,7 @@ class TournamentSimulationControls extends StatelessWidget {
           ),
           OutlinedButton.icon(
             key: const ValueKey('simulation-run-phase-button'),
-            onPressed: isComplete || isStageComplete || isBulkSimulating
-                ? null
-                : onSimulateStage,
+            onPressed: isComplete || isBulkSimulating ? null : onSimulateStage,
             icon: isBulkSimulating
                 ? const SizedBox(
                     width: 18,
@@ -233,6 +231,8 @@ class TournamentSimulationControls extends StatelessWidget {
             label: Text(
               isBulkSimulating
                   ? 'Phase wird simuliert …'
+                  : isStageComplete
+                  ? 'Mit anderem Seed simulieren'
                   : 'Aktuelle Phase simulieren',
             ),
           ),
