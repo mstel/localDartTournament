@@ -501,9 +501,12 @@ void main() {
       originalExe: r"C:\O'Brien\old\dart.exe",
     );
     expect(windows, contains(r"'C:\O''Brien\$app\dart.exe'"));
-    expect(windows, contains('WaitForExit(15000)'));
+    expect(windows, contains('Get-OriginalAppProcesses'));
+    expect(windows, contains('GetFileNameWithoutExtension'));
+    expect(windows, contains('OrdinalIgnoreCase'));
     expect(windows, contains('CloseMainWindow()'));
-    expect(windows, contains('Stop-Process -Id 4321 -Force'));
+    expect(windows, contains(r'Stop-Process -Id $process.Id -Force'));
+    expect(windows, contains('nicht reagierende App-Instanzen'));
     expect(windows, contains('Update wurde erfolgreich aktiviert.'));
     expect(windows, contains("'--desktop-update-original'"));
     expect(windows, contains(r"'C:\App Data\updates\active.json'"));
@@ -541,34 +544,32 @@ void main() {
     expect(markerContents, contains('started'));
   });
 
-  test(
-    'Windows restart starts the hidden PowerShell helper',
-    () async {
-      if (!Platform.isWindows) return;
+  test('Windows restart starts the hidden PowerShell helper', () async {
+    if (!Platform.isWindows) return;
 
-      final marker = File(p.join(temp.path, 'broker-launched.txt'));
-      final script = File(p.join(temp.path, 'restart.ps1'));
-      await script.writeAsString(
-        "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
-      );
-      await DesktopUpdateLauncher.startWindowsHelper(
-        script.path,
-        workingDirectory: temp.path,
-      );
-      final deadline = DateTime.now().add(const Duration(seconds: 15));
-      while (!await marker.exists() && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
+    final marker = File(p.join(temp.path, 'broker-launched.txt'));
+    final script = File(p.join(temp.path, 'restart.ps1'));
+    await script.writeAsString(
+      "Set-Content -LiteralPath '${marker.path}' -Value 'started'\n",
+    );
+    final helper = await DesktopUpdateLauncher.startWindowsHelper(
+      script.path,
+      workingDirectory: temp.path,
+    );
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (!await marker.exists() && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
 
-      expect(await marker.exists(), isTrue);
-      final arguments = DesktopUpdateLauncher.windowsPowerShellArguments(
-        script.path,
-      );
-      expect(arguments, contains('-WindowStyle'));
-      expect(arguments, contains('Hidden'));
-      expect(arguments, contains('-File'));
-    },
-  );
+    expect(await marker.exists(), isTrue);
+    expect(await helper.exitCode, 0);
+    final arguments = DesktopUpdateLauncher.windowsPowerShellArguments(
+      script.path,
+    );
+    expect(arguments, contains('-WindowStyle'));
+    expect(arguments, contains('Hidden'));
+    expect(arguments, contains('-File'));
+  });
 
   test(
     'Windows restart reports failed activation and starts the fallback',
@@ -610,18 +611,15 @@ void main() {
       if (!Platform.isWindows) return;
 
       final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
-      final shell = p.join(
-        systemRoot,
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      );
-      final parent = await Process.start(shell, [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        'Start-Sleep -Seconds 60',
+      final originalExe = p.join(temp.path, 'original-app.exe');
+      await File(p.join(systemRoot, 'System32', 'cmd.exe')).copy(originalExe);
+      final parent = await Process.start(originalExe, [
+        '/c',
+        'ping -n 60 127.0.0.1 >nul',
+      ]);
+      final otherInstance = await Process.start(originalExe, [
+        '/c',
+        'ping -n 60 127.0.0.1 >nul',
       ]);
       final activeFile = p.join(temp.path, 'active.json');
       final fakeUpdate = File(p.join(temp.path, 'activate.cmd'));
@@ -639,7 +637,7 @@ void main() {
         startedFile: p.join(temp.path, 'restart.started'),
         logFile: logFile,
         failureFile: p.join(temp.path, 'update-failure.txt'),
-        originalExe: shell,
+        originalExe: originalExe,
         gracefulExitWaitMilliseconds: 100,
         closeRequestWaitMilliseconds: 100,
       );
@@ -652,21 +650,31 @@ void main() {
           reason: '${result.stderr}\n${result.stdout}',
         );
         final log = await File(logFile).readAsString();
-        expect(log, contains('beende sie nach dem Update-Backup'));
+        expect(
+          log,
+          contains(
+            'Beende nicht reagierende App-Instanzen nach dem Update-Backup.',
+          ),
+        );
         expect(log, contains('Update wurde erfolgreich aktiviert'));
-        final processCheck = await Process.run(shell, [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          'if (Get-Process -Id ${parent.pid} -ErrorAction SilentlyContinue) { exit 1 }',
-        ]);
+        final processCheck = await Process.run(
+          DesktopUpdateLauncher.windowsPowerShellExecutable(),
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'if (Get-Process -Id ${parent.pid},${otherInstance.pid} -ErrorAction SilentlyContinue) { exit 1 }',
+          ],
+        );
         expect(
           processCheck.exitCode,
           0,
-          reason: 'Original app process is still alive: ${processCheck.stderr}',
+          reason:
+              'An original app process is still alive: ${processCheck.stderr}',
         );
       } finally {
         parent.kill();
+        otherInstance.kill();
       }
     },
   );

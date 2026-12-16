@@ -173,6 +173,23 @@ function Write-UpdateFailure([string]\$message) {
   Write-UpdateLog \$message
   try { Add-Content -LiteralPath \$failureFile -Value "\$(Get-Date -Format o) \$message`nLog: \$logFile" -Encoding UTF8 } catch {}
 }
+function Get-OriginalAppProcesses {
+  \$expectedPath = [System.IO.Path]::GetFullPath(${quote(originalExe)})
+  \$processName = [System.IO.Path]::GetFileNameWithoutExtension(\$expectedPath)
+  @(
+    foreach (\$process in Get-Process -Name \$processName -ErrorAction SilentlyContinue) {
+      if (\$process.Id -eq \$PID) { continue }
+      try {
+        \$processPath = [System.IO.Path]::GetFullPath(\$process.Path)
+      } catch {
+        throw "Der Pfad einer laufenden App-Instanz konnte nicht geprüft werden (PID: \$(\$process.Id)): \$(\$_.Exception.Message)"
+      }
+      if ([string]::Equals(\$processPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
+        \$process
+      }
+    }
+  )
+}
 try {
   Set-Content -LiteralPath ${quote(startedFile)} -Value ([DateTime]::UtcNow.ToString('o')) -Encoding UTF8
   Write-UpdateLog 'Update-Hilfsprogramm wurde gestartet.'
@@ -183,23 +200,37 @@ try {
     if (-not [string]::Equals(\$parentPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
       throw 'Die ursprüngliche App wurde nicht beendet; die Prozess-ID gehört nicht mehr zur App.'
     }
-    if (-not \$parentProcess.WaitForExit($gracefulExitWaitMilliseconds)) {
-      Write-UpdateLog 'Die ursprüngliche App läuft noch; fordere ihr Schließen an.'
-      [void]\$parentProcess.CloseMainWindow()
-      if (-not \$parentProcess.WaitForExit($closeRequestWaitMilliseconds)) {
-        \$stillRunning = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
-        if (\$null -ne \$stillRunning) {
-          \$stillRunningPath = [System.IO.Path]::GetFullPath(\$stillRunning.Path)
-          if (-not [string]::Equals(\$stillRunningPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Die ursprüngliche App wurde nicht beendet; die Prozess-ID gehört nicht mehr zur App.'
-          }
-          Write-UpdateLog 'Die ursprüngliche App reagiert nicht; beende sie nach dem Update-Backup.'
-          Stop-Process -Id $parentPid -Force -ErrorAction SilentlyContinue
-          if (-not \$parentProcess.WaitForExit(10000)) {
-            throw 'Die ursprüngliche App konnte nicht beendet werden; Update nicht gestartet.'
-          }
-        }
-      }
+  }
+  \$deadline = [DateTime]::UtcNow.AddMilliseconds($gracefulExitWaitMilliseconds)
+  while ([DateTime]::UtcNow -lt \$deadline) {
+    if (@(Get-OriginalAppProcesses).Count -eq 0) { break }
+    Start-Sleep -Milliseconds 250
+  }
+  \$remainingProcesses = @(Get-OriginalAppProcesses)
+  if (\$remainingProcesses.Count -gt 0) {
+    Write-UpdateLog 'Fordere alle noch laufenden Instanzen der ursprünglichen App zum Schließen auf.'
+    foreach (\$process in \$remainingProcesses) {
+      [void]\$process.CloseMainWindow()
+    }
+    \$closeDeadline = [DateTime]::UtcNow.AddMilliseconds($closeRequestWaitMilliseconds)
+    while ([DateTime]::UtcNow -lt \$closeDeadline) {
+      if (@(Get-OriginalAppProcesses).Count -eq 0) { break }
+      Start-Sleep -Milliseconds 250
+    }
+  }
+  \$remainingProcesses = @(Get-OriginalAppProcesses)
+  if (\$remainingProcesses.Count -gt 0) {
+    Write-UpdateLog 'Beende nicht reagierende App-Instanzen nach dem Update-Backup.'
+    foreach (\$process in \$remainingProcesses) {
+      Stop-Process -Id \$process.Id -Force -ErrorAction SilentlyContinue
+    }
+    \$exitDeadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ([DateTime]::UtcNow -lt \$exitDeadline) {
+      if (@(Get-OriginalAppProcesses).Count -eq 0) { break }
+      Start-Sleep -Milliseconds 250
+    }
+    if (@(Get-OriginalAppProcesses).Count -gt 0) {
+      throw 'Laufende Instanzen der ursprünglichen App konnten nicht beendet werden; Update nicht gestartet.'
     }
   }
   Write-UpdateLog 'Ursprüngliche App wurde beendet; starte die neue Version.'

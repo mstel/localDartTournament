@@ -1,3 +1,10 @@
+# 5.1.7+184
+
+- **Windows-Updater**: Vor dem Start der aktualisierten App werden alle
+  laufenden Instanzen der bisherigen Programmdatei beendet. So wird verhindert,
+  dass eine zweite Instanz am App-Daten-Lock scheitert und das Update nicht
+  aktiviert wird.
+
 # 5.1.6+183
 
 - **Gleichstandsentscheidungen**: Zufallsergebnisse werden vor dem Fortfahren
