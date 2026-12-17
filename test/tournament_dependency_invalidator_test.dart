@@ -155,6 +155,130 @@ void main() {
     expect(tournament.acknowledgedGroupEndReviews, isEmpty);
   });
 
+  test(
+    'reload corrections invalidate Swiss, KO, placement and decider paths',
+    () {
+      final home = TournamentPlayer.create(name: 'Home', isGenerated: false);
+      final away = TournamentPlayer.create(name: 'Away', isGenerated: false);
+      GroupMatch scored({bool decider = false}) => GroupMatch(
+        homePlayer: home,
+        awayPlayer: away,
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+        isDecider: decider,
+      );
+      GroupTournamentRunStage groups(
+        GroupMatch match, {
+        String playType = 'round_robin',
+        bool decider = false,
+      }) => GroupTournamentRunStage(
+        name: playType == 'swiss' ? 'Swiss' : 'Gruppen',
+        groupPlayType: playType,
+        groups: [
+          TournamentGroup(
+            name: 'A',
+            playType: playType,
+            players: [home, away],
+            matches: [match],
+          ),
+        ],
+        qualificationPlan: null,
+        tieBreakers: const ['points'],
+        allowTieBreakDeciders: decider,
+        tieBreakGameFormat: const TournamentGameFormat(bestOfLegs: 3),
+      );
+
+      void verifyReloadCorrection(
+        String name,
+        TournamentRunStage source,
+        String sourceType,
+      ) {
+        final later = GroupTournamentRunStage(
+          name: 'Folgephase',
+          groupPlayType: 'round_robin',
+          groups: const [],
+          qualificationPlan: null,
+          tieBreakers: const [],
+        );
+        final tournament = CreatedTournament(
+          name: name,
+          players: [home, away],
+          stages: [
+            TournamentStage(name: source.name, type: sourceType),
+            const TournamentStage(name: 'Folgephase', type: 'groups'),
+          ],
+          runStages: [source, later],
+          finishedAt: DateTime.utc(2026, 12, 1),
+          completedStageIndexes: {0, 1},
+        );
+        final restored = CreatedTournament.fromJson(tournament.toJson());
+        final restoredSource = restored.runStages.first;
+        final restoredMatches = switch (restoredSource) {
+          GroupTournamentRunStage(:final groups) => [
+            for (final group in groups) ...group.matches,
+          ],
+          KnockoutTournamentRunStage(:final rounds, :final placementMatches) =>
+            [...rounds.expand((round) => round), ...placementMatches],
+          _ => <GroupMatch>[],
+        };
+        final restoredMatch = restoredMatches.first;
+        restoredMatch
+          ..homeLegs = 0
+          ..awayLegs = 2;
+        expect(
+          const TournamentDependencyInvalidator().invalidateAfterCorrection(
+            restored,
+            0,
+          ),
+          isTrue,
+          reason: name,
+        );
+        expect(restored.runStages, hasLength(1), reason: name);
+        final afterReload = CreatedTournament.fromJson(restored.toJson());
+        expect(afterReload.runStages, hasLength(1), reason: name);
+        expect(restoredMatch.awayLegs, 2, reason: name);
+      }
+
+      final swissMatch = scored();
+      verifyReloadCorrection(
+        'Swiss-Runde nach Reload korrigiert',
+        groups(swissMatch, playType: 'swiss'),
+        'groups',
+      );
+
+      final knockoutMatch = scored();
+      verifyReloadCorrection(
+        'KO nach Reload korrigiert',
+        KnockoutTournamentRunStage(
+          name: 'KO',
+          rounds: [
+            <GroupMatch>[knockoutMatch],
+          ],
+        ),
+        'knockout',
+      );
+
+      final placementMatch = scored();
+      verifyReloadCorrection(
+        'Platzierungsspiel nach Reload korrigiert',
+        KnockoutTournamentRunStage(
+          name: 'Platzierung',
+          rounds: const [],
+          placementMatches: [placementMatch],
+        ),
+        'knockout',
+      );
+
+      final deciderMatch = scored(decider: true);
+      verifyReloadCorrection(
+        'Stechen nach Reload korrigiert',
+        groups(deciderMatch, decider: true),
+        'groups',
+      );
+    },
+  );
+
   test('failed result transaction restores match and derived state', () {
     final home = TournamentPlayer.create(name: 'A', isGenerated: false);
     final away = TournamentPlayer.create(name: 'B', isGenerated: false);

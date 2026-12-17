@@ -22,7 +22,7 @@ Stand: 2026-12-17. Der CI-Einstieg für App-Releases ist
 
 ## Speicherstände
 
-Der Turnier-JSON-Speicher steht auf Schema 59; die Versionschronik und die
+Der Turnier-JSON-Speicher steht auf Schema 60; die Versionschronik und die
 Altbestandsbehandlung sind in
 [`tournament_storage_schema.md`](tournament_storage_schema.md) dokumentiert.
 Die lokale SQLite-Datenbank steht auf Version 5. Backupprüfung validiert
@@ -39,7 +39,7 @@ Upgrade mit echten Altständen und Wiederherstellung einer konkreten Sicherung
 manuell abzunehmen. Hardwareabhängige Prüfungen werden hier nicht als CI-Erfolg
 ausgegeben.
 
-## Lokaler Abschluss für v5.2.0+186
+## Letzter abgeschlossener Release-Stand: v5.2.0+186
 
 Am 2026-12-17 liefen Flutter 3.44.4 / Dart 3.12.2, `flutter analyze`, die
 vollständige Testsuite (1.861 Tests), die Turnier-Simulationsmatrix und die

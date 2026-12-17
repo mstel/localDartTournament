@@ -6,6 +6,12 @@ import '../../domain/engines/group_tie_breaker_engine.dart';
 /// Swiss scoring and pairing. Tie-break order is supplied by the tournament;
 /// future rounds cannot be scheduled before the previous-round barrier.
 class SwissEngine {
+  static const supportedFirstRoundModes = {
+    'participant_order',
+    'random',
+    'ratings',
+  };
+
   // Keeping at least half the complete graph available guarantees another
   // perfect matching (an odd field includes a virtual bye opponent).
   static int maximumRounds(int players) => (players + 1) ~/ 2;
@@ -30,6 +36,14 @@ class SwissEngine {
     int pairingAlgorithmVersion = 1,
     Map<String, int> ratings = const {},
   }) {
+    if (!supportedFirstRoundModes.contains(firstRoundMode)) {
+      throw ArgumentError.value(
+        firstRoundMode,
+        'firstRoundMode',
+        'Nicht unterstützte Swiss-Erstrundenmethode. Erlaubt sind: '
+            '${supportedFirstRoundModes.join(', ')}.',
+      );
+    }
     if (pairingAlgorithmVersion != 1) {
       throw ArgumentError.value(
         pairingAlgorithmVersion,

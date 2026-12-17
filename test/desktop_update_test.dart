@@ -425,6 +425,7 @@ void main() {
         logFile: logFile,
         failureFile: failureFile,
         originalExe: fallbackExe,
+        storageLockFile: p.join(temp.path, 'app.lock'),
       );
       final restartScript = File(p.join(temp.path, 'restart script.ps1'));
       await restartScript.writeAsBytes([
@@ -591,6 +592,7 @@ void main() {
         logFile: logFile,
         failureFile: failureFile,
         originalExe: where,
+        storageLockFile: p.join(temp.path, 'app.lock'),
       );
       final result = await runWindowsScript(command);
 
@@ -709,6 +711,7 @@ void main() {
         logFile: logFile,
         failureFile: failureFile,
         originalExe: where,
+        storageLockFile: p.join(temp.path, 'app.lock'),
       );
 
       final result = await runWindowsScript(command);
@@ -731,6 +734,56 @@ void main() {
       expect(log, contains('Neue App gestartet (PID:'));
       expect(log, contains('Update wurde erfolgreich aktiviert'));
       expect(log, isNot(contains('Fallback gestartet')));
+    },
+  );
+
+  test(
+    'Windows restart waits until the shared storage lock is released',
+    () async {
+      if (!Platform.isWindows) return;
+
+      final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final where = p.join(systemRoot, 'System32', 'where.exe');
+      final lockPath = p.join(temp.path, 'app.lock');
+      final lockFile = File(lockPath)..createSync();
+      final lockHandle = await lockFile.open(mode: FileMode.append);
+      await lockHandle.lock(FileLock.blockingExclusive);
+      final activeFile = p.join(temp.path, 'active.json');
+      final logFile = p.join(temp.path, 'restart.log');
+      final fakeUpdate = File(p.join(temp.path, 'activate-when-unlocked.cmd'))
+        ..writeAsStringSync(
+          '@echo off\r\n'
+          'echo {"schemaVersion":1,"id":"build-12-123"} > "$activeFile"\r\n',
+        );
+      final command = DesktopUpdateLauncher.windowsScript(
+        fakeUpdate.path,
+        'build-12-123',
+        2147483647,
+        activeFile: activeFile,
+        startedFile: p.join(temp.path, 'restart.started'),
+        logFile: logFile,
+        failureFile: p.join(temp.path, 'update-failure.txt'),
+        originalExe: where,
+        storageLockFile: lockPath,
+      );
+      final script = File(p.join(temp.path, 'wait-for-storage.ps1'))
+        ..writeAsStringSync(command);
+      final releaseLock = Future<void>.delayed(
+        const Duration(seconds: 2),
+        () async {
+          await lockHandle.unlock();
+          await lockHandle.close();
+        },
+      );
+
+      final result = await runWindowsScriptFile(script);
+      await releaseLock;
+      expect(result.exitCode, 0, reason: '${result.stderr}\n${result.stdout}');
+      expect(await File(activeFile).exists(), isTrue);
+      expect(
+        await File(logFile).readAsString(),
+        contains('Update wurde erfolgreich aktiviert'),
+      );
     },
   );
 }

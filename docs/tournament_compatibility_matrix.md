@@ -5,19 +5,22 @@ fachlichen Unterstützung. „Teilweise geprüft“ bedeutet, dass es passende
 Szenarien gibt, aber nicht alle Kombinationen aus Regeln und
 Zustandsänderungen abgedeckt sind.
 
-| Phasenfolge / Kombination | Status | Nachweis oder offene Prüfung |
-| --- | --- | --- |
-| Round Robin → Single-KO | Unterstützt, teilweise geprüft | `tournament_simulation_scenarios.dart`: „Doppel: Gruppen und KO“, „13 Teilnehmer in drei Gruppen mit sechs KO-Teilnehmer“; Ergebnisänderung über mehrere Folgephasen braucht zusätzliche Matrixfälle. |
-| Swiss → Single-KO | Unterstützt, teilweise geprüft | Szenario „Swiss mit Freilosen und KO“; Swiss-Korrektur invalidiert Folgepaarungen, einheitliche Seed-Wiederholung ist als Engine-Test abgedeckt. |
-| Swiss → Double-KO | Unterstützt, repräsentativ geprüft | Die generierte Produktionslaufzeit-Matrix führt Swiss-Felder ab drei Teilnehmenden in Double-KO fort; `tournament_simulation_matrix_test.dart` prüft abgeschlossene Matches und Qualifizierte. Reset-Final und spezifische Swiss-Korrektur bleiben zusätzlich über Engine-/Invalidierungs-Tests abgedeckt. |
-| Gruppen ungleicher Größe → KO | Unterstützt, teilweise geprüft | „Challonge 37: Siebenergruppe und KO mit Platz 3“ sowie „13 Teilnehmer in drei Gruppen mit sechs KO-Teilnehmer“; Gleichstände und Vergleichsplätze nicht in jeder Verteilung kombiniert. |
-| Gemischte Gruppen-Spielarten in einer Phase | Im Datenmodell möglich; Creation bietet keine Mischung an | Eine gemeinsame phasenweite Tie-Breaker-Reihenfolge gilt für alle Gruppen. Kriterien ohne gültige Werte werden übersprungen. Es gibt keine implizite Regel pro Gruppe. |
-| Gruppen → Qualifikations-Playoff → KO | Unterstützt, teilweise geprüft | `qualification_playoff_bracket_engine_test.dart` prüft Playoff-Rundengrößen und Fortschreibung; Kombination mit Ergebnisänderung und erneutem Laden separat ergänzen. |
-| KO → Gruppen | Unterstützt, repräsentativ geprüft | Gewinner werden von der Produktionslaufzeit als Teilnehmende der Folgephase übernommen. Gruppenzuordnung folgt der Folgephasen-Konfiguration; ungleiche Gruppengrößen müssen zur qualifizierten Anzahl passen. |
-| Kratzer → Folgephase | Produktgrenze: nicht unterstützt | Kratzer endet im eigenen Ausscheidungs-/Abschlusszustand und liefert keine reguläre Qualifikationsliste. Folgephasen dafür nicht anbieten. |
-| Ergebnisänderung in früher Phase | Unterstützt, gezielt geprüft | `TournamentDependencyInvalidator` berechnet betroffene Folgephasen, entfernt abhängige Ergebnisse und temporäre Zweitmonitor-Anfragen, erhält die Korrektur und protokolliert sie. Tests prüfen den JSON-Roundtrip und die erhaltene Historie. |
-| Alte Turnierdaten → Schema 59 → erneut speichern | Unterstützt, versionsweise geprüft | `update_storage_safety_test.dart` liest/schreibt alle unterstützten Schema-Versionen 1 bis 59; Schema-24-Recovery verlangt weiterhin den beweisenden v22-Backupstand. |
-| Gleiche lokale Namen | Unterstützt | `participantId` wird als Laufzeitidentität verwendet; Namensgleichheit fasst Tabellen-, Gruppen-, Paarungs- oder Bestleistungsdaten nicht zusammen. |
+| Phasenfolge / Kombination | Fachlich erlaubt | Technisch implementiert | Integration getestet | Nachweis oder offene Prüfung |
+| --- | --- | --- | --- | --- |
+| Round Robin → Single-KO | Ja | Ja | Teilweise | `tournament_simulation_scenarios.dart`: „Doppel: Gruppen und KO“, „13 Teilnehmer in drei Gruppen mit sechs KO-Teilnehmer“; Korrektur über mehrere Folgephasen wird separat geprüft. |
+| Swiss → Single-KO | Ja | Ja | Teilweise | Szenario „Swiss mit Freilosen und KO“; Engine und Invalidator haben gezielte Tests, ein kompletter Reload-Korrektur-Ablauf bleibt offen. |
+| Swiss → Double-KO | Ja | Ja | Repräsentativ | Produktionslaufzeit-Matrix; Reset-Final und Swiss-Korrektur zusätzlich über Engine-/Invalidierungs-Tests. |
+| Gruppen ungleicher Größe → KO | Ja, bei passender Qualifikationszahl | Ja | Teilweise | „Challonge 37“ und „13 Teilnehmer in drei Gruppen“; Gleichstände sind nicht mit jeder Verteilung kombiniert. |
+| Gemischte Gruppen-Spielarten in einer Phase | Nein, aktuelle Produktregel | Datenmodell kann es abbilden; UI bietet es nicht an | Nicht getestet | Eine gemeinsame phasenweite Tie-Breaker-Reihenfolge gilt für alle Gruppen. |
+| Gruppen → Qualifikations-Playoff → KO | Ja | Ja | Teilweise | Playoff-Engine prüft Rundengrößen und Fortschreibung; Ergebnisänderung mit Reload benötigt ergänzende Integrationstests. |
+| KO → Gruppen | Ja, wenn die Gruppenkonfiguration zur Qualifikantenzahl passt | Ja | Repräsentativ | Produktionslaufzeit übernimmt Sieger und erstellt die konfigurierte Folgephase. |
+| Kratzer → Folgephase | Nein | Nein | Nicht getestet | Kratzer endet im eigenen Ausscheidungs-/Abschlusszustand und liefert keine reguläre Qualifikationsliste. |
+| Ergebnisänderung in früher Phase | Ja | Ja | Gezielt getestet | `tournament_dependency_invalidator_test.dart` prüft Korrekturen nach Wiederherstellung für Swiss, KO, Platzierung und Stechen, entfernt abhängige Phasen und prüft einen weiteren JSON-Roundtrip. Gruppenresultat und Regel-Fingerprints sind separat getestet; ein manueller UI-Abnahmelauf bleibt ergänzend. |
+| Alte Turnierdaten → Schema 60 → erneut speichern | Ja | Ja | Ja, migrationsweise | `update_storage_safety_test.dart` deckt unterstützte Schema-Versionen 1 bis 60 ab; doppelte lokale Namen sind als Legacy-Fall ergänzt. |
+| Gleiche lokale Namen | Ja | Ja | Ja, gezielter Migrationsfall | `participantId` hält Teilnahmen getrennt; derselbe Legacy-Turnierfall prüft Gruppen, Match und Speicherung. |
+| Rücktritt / Aufgabe / Walkover | Ja, gemäß Ergebnisregeln | Ja | Teilweise | Walkover und Forfeit führen einen Sieger ohne gespielte Legs; Ende-zu-Ende-Wertung mit Rückzug und späterem Reload separat erweitern. |
+| Regeländerung nach Turnierbeginn | Nur nach expliziter Korrektur der abhängigen Phasen | Teilweise | Nicht vollständig getestet | Nach einer Änderung müssen abhängige Paarungen und Entscheidungen verworfen werden. |
+| Annullierte Gruppenergebnisse | Ja, ohne Tabellenwertung | Ja | Teilweise | Annullierung wird getrennt von regulär gespieltem 0:0 gespeichert; Ranglistenfolgen sind nicht in jeder Importkombination geprüft. |
 
 ## Quellen im Code
 

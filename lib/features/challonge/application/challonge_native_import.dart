@@ -3,6 +3,7 @@ import 'package:dart_tournament_manager/tournament_workspace.dart'
 import '../../statistics/domain/best_performance.dart';
 import '../../tournaments/domain/engines/tournament_engine.dart';
 import '../../tournaments/domain/tournament_models.dart';
+import '../../tournaments/domain/match_result_policy.dart';
 import '../../tournaments/domain/imported_tournament_archive.dart';
 import '../domain/challonge_tournament.dart';
 
@@ -73,6 +74,23 @@ class ChallongeNativeImport {
           .toList();
     }
 
+    GroupMatch validateImportedMatch(
+      GroupMatch match, {
+      required bool winnerRequired,
+      required String sourceMatchId,
+    }) {
+      final error = MatchResultPolicy.validateCompletedMatch(
+        match: match,
+        winnerRequired: winnerRequired,
+      );
+      if (error != null) {
+        throw FormatException(
+          'Ungültiges Ergebnis in Spiel $sourceMatchId: $error',
+        );
+      }
+      return match;
+    }
+
     GroupMatch historical(
       Map<String, dynamic> m, {
       bool winnerRequired = false,
@@ -97,12 +115,16 @@ class ChallongeNativeImport {
               'Freilos ${m['id']} ist nicht eindeutig abgeschlossen.',
             );
           }
-          return GroupMatch(
-            homePlayer: a,
-            awayPlayer: b,
-            round: (m['round'] as int? ?? 1).abs(),
-            allowsBye: true,
-            bestPerformances: bestPerformances,
+          return validateImportedMatch(
+            GroupMatch(
+              homePlayer: a,
+              awayPlayer: b,
+              round: (m['round'] as int? ?? 1).abs(),
+              allowsBye: true,
+              bestPerformances: bestPerformances,
+            ),
+            winnerRequired: winnerRequired,
+            sourceMatchId: '${m['id']}',
           );
         }
         throw FormatException(
@@ -122,26 +144,34 @@ class ChallongeNativeImport {
               sourceLabel.contains('forfeit') || sourceLabel.contains('ff')
               ? MatchOutcome.forfeit
               : MatchOutcome.walkover;
-          return GroupMatch(
-            homePlayer: a,
-            awayPlayer: b,
-            round: (m['round'] as int? ?? 1).abs(),
-            matchOutcome: outcome,
-            outcomeWinnerParticipantId: sourceWinner!.participantId,
-            startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
-            finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
-            bestPerformances: bestPerformances,
+          return validateImportedMatch(
+            GroupMatch(
+              homePlayer: a,
+              awayPlayer: b,
+              round: (m['round'] as int? ?? 1).abs(),
+              matchOutcome: outcome,
+              outcomeWinnerParticipantId: sourceWinner!.participantId,
+              startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
+              finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
+              bestPerformances: bestPerformances,
+            ),
+            winnerRequired: winnerRequired,
+            sourceMatchId: '${m['id']}',
           );
         }
         if (sourceWinner == null && !winnerRequired) {
-          return GroupMatch(
-            homePlayer: a,
-            awayPlayer: b,
-            round: (m['round'] as int? ?? 1).abs(),
-            matchOutcome: MatchOutcome.voided,
-            startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
-            finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
-            bestPerformances: bestPerformances,
+          return validateImportedMatch(
+            GroupMatch(
+              homePlayer: a,
+              awayPlayer: b,
+              round: (m['round'] as int? ?? 1).abs(),
+              matchOutcome: MatchOutcome.voided,
+              startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
+              finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
+              bestPerformances: bestPerformances,
+            ),
+            winnerRequired: winnerRequired,
+            sourceMatchId: '${m['id']}',
           );
         }
         throw FormatException(
@@ -166,7 +196,11 @@ class ChallongeNativeImport {
               _optionalPlayerIdentity(sourceWinner)) {
         throw FormatException('Widersprüchlicher Sieger in Spiel ${m['id']}.');
       }
-      return result;
+      return validateImportedMatch(
+        result,
+        winnerRequired: winnerRequired,
+        sourceMatchId: '${m['id']}',
+      );
     }
 
     if (groups.isEmpty && ['round robin', 'swiss'].contains(mode)) {

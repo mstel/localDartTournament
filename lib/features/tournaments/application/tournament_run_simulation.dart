@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../../league/application/league_board_runtime.dart';
 import '../domain/tournament_models.dart';
+import '../domain/match_result_policy.dart';
 import '../domain/tournament_planning_parameters.dart';
 import '../domain/tournament_format_planner.dart';
 import 'order_of_play/order_of_play_controller.dart';
@@ -543,6 +544,25 @@ class TournamentRunSimulation {
   }
 
   void _recordResult(GroupMatch match, int stageIndex) {
+    _populateResult(match, stageIndex);
+    if (match.isKratzer) return;
+    final stage = _tournament.runStages[stageIndex];
+    final format =
+        _tournament.leagueMatch?.gameFormat ??
+        _tournament.stages[stageIndex].gameFormat;
+    final winnerRequired = MatchResultPolicy.requiresWinner(
+      match: match,
+      stage: stage,
+    );
+    final resultError = MatchResultPolicy.validateCompletedMatch(
+      match: match,
+      format: format,
+      winnerRequired: winnerRequired,
+    );
+    if (resultError != null) throw StateError(resultError);
+  }
+
+  void _populateResult(GroupMatch match, int stageIndex) {
     if (match.isKratzer) {
       final eligible = match.scratchEligiblePlayers.isEmpty
           ? match.players

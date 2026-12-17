@@ -62,6 +62,46 @@ class MatchResultPolicy {
     return null;
   }
 
+  /// Validates a completed match before it enters or remains in runtime state.
+  static String? validateCompletedMatch({
+    required GroupMatch match,
+    TournamentGameFormat? format,
+    required bool winnerRequired,
+  }) {
+    if (match.isKratzer || match.isAnnulled) return null;
+    final outcomeError = validateOutcome(
+      outcome: match.matchOutcome,
+      winnerParticipantId: match.outcomeWinnerParticipantId,
+      match: match,
+      winnerRequired: winnerRequired,
+    );
+    if (outcomeError != null) return outcomeError;
+    if (match.matchOutcome == MatchOutcome.abandoned ||
+        match.matchOutcome == MatchOutcome.voided) {
+      return null;
+    }
+    if (match.matchOutcome == MatchOutcome.walkover ||
+        match.matchOutcome == MatchOutcome.forfeit) {
+      if (match.hasScore) {
+        return 'Walkover und Aufgabe dürfen keine gespielten Legs enthalten.';
+      }
+      return null;
+    }
+    if (!match.hasScore) return null;
+    if (winnerRequired && match.winner == null) {
+      return 'Dieses Spiel benötigt einen Sieger.';
+    }
+    if (format == null) return null;
+    return validateResult(
+      format: format,
+      homeLegs: match.homeLegs!,
+      awayLegs: match.awayLegs!,
+      homeSets: match.homeSets,
+      awaySets: match.awaySets,
+      winnerRequired: winnerRequired,
+    );
+  }
+
   static String? validateResult({
     required TournamentGameFormat format,
     required int homeLegs,

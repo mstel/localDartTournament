@@ -2,7 +2,7 @@
 
 **Zielstand:** Release `v5.2.0+186` (Arbeitsstand, noch nicht festgeschrieben)
 
-**Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 59`
+**Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
@@ -164,7 +164,9 @@ Oberfläche anbietet, ist zusätzlich anhand des Creation-Widgets zu prüfen.
 - Eine Swiss-Gruppe benötigt mindestens 3 Teilnehmende. Mehrere unabhängige
   Swiss-Gruppen sind möglich.
 - Die Rundenzahl wird vorab durch `groupRoundRobinRepeats` gespeichert und ist
-  auf `ceil(Teilnehmerzahl / 2)` begrenzt. Für `n` Teilnehmer sind je Runde
+  aus Produktgründen auf `ceil(Teilnehmerzahl / 2)` begrenzt. Dies ist die
+  aktuell unterstützte Produktobergrenze, nicht das mathematische Maximum
+  wiederholungsfreier Swiss-Runden. Für `n` Teilnehmer sind je Runde
   `floor(n / 2)` reale Partien plus ggf. ein Freilos vorgesehen.
 - Sieg: 3 Matchpunkte; Unentschieden: je 1 Punkt; Niederlage: 0. Ein Freilos
   vergibt 3 Punkte, erhöht aber weder gespielte Partien noch Legs.
@@ -177,7 +179,8 @@ Oberfläche anbietet, ist zusätzlich anhand des Creation-Widgets zu prüfen.
   möglichst niedrig platzierter Spieler ohne früheres Freilos ein Freilos.
 - Die Erstrunde kann Teilnehmerreihenfolge, gespeicherte Zufallsauslosung oder
   Elo-Setzliste verwenden. Zufallsmethode, Seed und Algorithmusversion werden
-  gespeichert; nicht unterstützte Algorithmusversionen werden abgewiesen.
+  gespeichert; unbekannte Methoden und nicht unterstützte Algorithmusversionen
+  werden mit einer klaren Diagnose abgewiesen.
 - Die Paarungssuche unterscheidet ein ausgeschöpftes Suchbudget von einer
   nachgewiesen unmöglichen wiederholungsfreien Paarung.
 
@@ -604,7 +607,7 @@ bewusst nur ausgewählte Turnierdaten. Siehe [live_tournament.md](live_tournamen
 ## 11. Speicherung, Migration und Rückverfolgbarkeit
 
 `TournamentStorage` speichert Turniere in einem versionierten JSON-Dokument.
-Der aktuelle Schemawert ist 58; nicht unterstützte höhere Versionen werden
+Der aktuelle Schemawert ist 60; nicht unterstützte höhere Versionen werden
 abgelehnt statt still überschrieben. Vor Schema-Upgrades werden
 versionsgebundene Sicherungen verwendet. Das Turniermodell enthält optional
 Aktivitäts- und Qualifikationsentscheidungsprotokolle sowie Laufzeitdaten.
@@ -616,8 +619,8 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.0+186`.
-- Turnier-JSON-Schemaversion: `58`.
+- `pubspec.yaml` Release-Version: `5.2.1+187`.
+- Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
 
@@ -665,7 +668,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
 | Befund | Umsetzung | Nachweis |
 | --- | --- | --- |
 | P0: Sieger-/Ergebnisregeln | Zentrale Leg-/Set-Validierung; KO und Stechen erfordern einen Sieger; Ergebnisarten werden getrennt gespeichert. | `MatchResultPolicy`; `test/match_result_policy_test.dart`, `test/draw_formats_test.dart`, `test/challonge_native_import_test.dart` |
-| P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. | `TournamentPlayer.tournamentIdentity`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
+| P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. Alte JSON-Turniere ordnen fehlende IDs anhand der ursprünglichen Teilnehmerposition eindeutig zu. | `TournamentPlayer.tournamentIdentity`, `_assignLegacyTournamentParticipantIds`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
 | P1: Kapazitätsgrenze | Gruppenphase wird vor Erzeugung auf 500 Matches begrenzt; automatische Schätzung bricht oberhalb ihrer Grenze kontrolliert ab. | `TournamentEngine.maximumMatchesPerPhase`; `test/limited_round_robin_test.dart` |
 | P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; Seed und Algorithmusversion persistieren. Suchlimit und Unmöglichkeit sind unterscheidbar; 2er Swiss wird mit Mindestfeldhinweis abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart` |
 | Tie-Breaker-Defaults | Modell, Creation-UI und gespeicherte Einstellungen verwenden konsistente Defaults; gemischte Gruppen verwenden eine gemeinsame Phasenregel. | `test/group_tie_breaker_engine_test.dart`, `test/widget_test.dart` |
@@ -676,7 +679,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
 | Mehrphasen-Kapazität/Weitergabe | Produktionslaufzeit-Simulation deckt kleine Felder und häufige Sequenzen ab; ungerade/variable Eliminationsfelder erhalten nur echte Gewinner als Qualifizierte. | `test/tournament_simulation_matrix_test.dart`, `test/tournament_engine_test.dart` |
 | Dauer und Fortschritt | Variable Knockout-/Kratzergrößen zeigen Grenzen bzw. Projektion; Fortschrittsanzeige verwendet geplante Slots und erklärt keine Prognose zur exakten Dauer. | `test/tournament_engine_test.dart`, `test/kratzer_engine_test.dart`, `test/tournament_second_screen_test.dart` |
 | Zweitmonitor und responsive Ansichten | Layoutwechsel verwenden phasenbezogene Defaults; lange Inhalte sind scrollbar. Responsive Regressionen prüfen mobile, Tablet- und Desktop-Maße sowie 200-%-Text. | `test/tournament_second_screen_test.dart`, `test/adaptive_layout_test.dart`, `test/responsive_pages_test.dart` |
-| Defaults und Altstände | Neue Double-KO-Phasen nutzen Reset-Finale; Legacy-JSON erhält fehlende Defaults kompatibel. Jeder unterstützte Storage-Schema-Stand wird im Safety-Test geladen und gespeichert. | `test/tournament_engine_test.dart`, `test/update_storage_safety_test.dart`; Schema 59 |
+| Defaults und Altstände | Neue Double-KO-Phasen nutzen Reset-Finale; Legacy-JSON erhält fehlende Defaults kompatibel. Jeder unterstützte Storage-Schema-Stand wird im Safety-Test geladen und gespeichert. | `test/tournament_engine_test.dart`, `test/update_storage_safety_test.dart`; Schema 60 |
 
 ### Bewusste Produktgrenzen
 

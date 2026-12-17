@@ -7,6 +7,7 @@ import 'package:dart_tournament_manager/features/tournaments/data/app_database.d
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_standings_engine.dart';
 
 void main() {
   late Directory directory;
@@ -16,6 +17,105 @@ void main() {
     file = File('${directory.path}/tournaments.json');
   });
   tearDown(() => directory.delete(recursive: true));
+
+  test(
+    'legacy same-name entrants get distinct stable IDs throughout results',
+    () async {
+      final first = TournamentPlayer.create(name: 'Alex', isGenerated: false);
+      final second = TournamentPlayer.create(name: 'Alex', isGenerated: false);
+      final match = GroupMatch(
+        round: 1,
+        homePlayer: first,
+        awayPlayer: second,
+        homeLegs: 3,
+        awayLegs: 1,
+      );
+      final tournament = CreatedTournament(
+        id: 'legacy-duplicate-name-case',
+        name: 'Altes Turnier mit Namensgleichheit',
+        players: [first, second],
+        stages: [
+          TournamentStage(
+            name: 'Gruppe',
+            type: 'groups',
+            gameFormat: const TournamentGameFormat(bestOfLegs: 5),
+            groupCount: 1,
+            groupSizes: const [2],
+          ),
+        ],
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Gruppe',
+            groupPlayType: 'round_robin',
+            groups: [
+              TournamentGroup(
+                name: 'A',
+                playType: 'round_robin',
+                players: [first, second],
+                matches: [match],
+              ),
+            ],
+            qualificationPlan: null,
+            tieBreakers: const [],
+          ),
+        ],
+      );
+      Object? removeParticipantIds(Object? value) {
+        if (value is Map) {
+          return <String, dynamic>{
+            for (final entry in value.entries)
+              if (entry.key != 'participantId')
+                entry.key as String: removeParticipantIds(entry.value),
+          };
+        } else if (value is List) {
+          return value.map(removeParticipantIds).toList();
+        }
+        return value;
+      }
+
+      final oldJson =
+          removeParticipantIds(tournament.toJson()) as Map<String, dynamic>;
+      final source = CreatedTournament.fromJson(oldJson);
+      final ids = source.players.map((player) => player.participantId).toList();
+      final runGroup =
+          (source.runStages.single as GroupTournamentRunStage).groups.single;
+      expect(ids.toSet(), hasLength(2));
+      expect(runGroup.players.map((player) => player.participantId), ids);
+      expect(runGroup.matches.single.homePlayer!.participantId, ids.first);
+      expect(runGroup.matches.single.awayPlayer!.participantId, ids.last);
+      expect(
+        const GroupStandingsEngine()
+            .calculate(runGroup, const [])
+            .map((standing) => standing.points)
+            .toSet(),
+        {0, 3},
+      );
+
+      await file.writeAsString(
+        jsonEncode({
+          'schemaVersion': 59,
+          'tournaments': [oldJson],
+        }),
+      );
+      TournamentStorage.clearCache();
+      final storage = TournamentStorage(file: file);
+      final loaded = await storage.loadTournaments();
+      await storage.saveTournament(loaded.single);
+      TournamentStorage.clearCache();
+      final restored = (await storage.loadTournaments()).single;
+      expect(restored.players.map((player) => player.participantId), ids);
+      final restoredMatch =
+          (restored.runStages.single as GroupTournamentRunStage)
+              .groups
+              .single
+              .matches
+              .single;
+      expect(restoredMatch.homePlayer!.participantId, ids.first);
+      expect(restoredMatch.awayPlayer!.participantId, ids.last);
+      expect(restoredMatch.homeLegs, 3);
+      expect(restoredMatch.awayLegs, 1);
+    },
+  );
 
   for (final content in [
     '',
@@ -60,14 +160,20 @@ void main() {
   test(
     'every supported schema number loads and upgrades without losing IDs',
     () async {
-    final participants = [
-      TournamentPlayer.create(name: 'Migrationsteilnehmer', isGenerated: false),
-      TournamentPlayer.create(name: 'Migrationsteilnehmer', isGenerated: false),
-    ];
+      final participants = [
+        TournamentPlayer.create(
+          name: 'Migrationsteilnehmer',
+          isGenerated: false,
+        ),
+        TournamentPlayer.create(
+          name: 'Migrationsteilnehmer',
+          isGenerated: false,
+        ),
+      ];
       final source = CreatedTournament(
         id: 'migration-matrix',
         name: 'Migrationsmatrix',
-      players: participants,
+        players: participants,
         stages: const [],
         runStages: const [],
       ).toJson();
@@ -95,25 +201,25 @@ void main() {
         TournamentStorage.clearCache();
         final storage = TournamentStorage(file: schemaFile);
         final loaded = await storage.loadTournaments();
-      expect(loaded.single.players, hasLength(2));
-      expect(
-        loaded.single.players.map((player) => player.participantId).toSet(),
-        hasLength(2),
-        reason: 'Schema $version muss gleichnamige Teilnehmer trennen.',
-      );
-      expect(
-        loaded.single.players.map((player) => player.participantId),
-        participants.map((player) => player.participantId),
-        reason: 'Schema $version muss die Teilnehmeridentität bewahren.',
-      );
+        expect(loaded.single.players, hasLength(2));
+        expect(
+          loaded.single.players.map((player) => player.participantId).toSet(),
+          hasLength(2),
+          reason: 'Schema $version muss gleichnamige Teilnehmer trennen.',
+        );
+        expect(
+          loaded.single.players.map((player) => player.participantId),
+          participants.map((player) => player.participantId),
+          reason: 'Schema $version muss die Teilnehmeridentität bewahren.',
+        );
         await storage.saveTournament(loaded.single);
         final saved = jsonDecode(await schemaFile.readAsString());
         expect(saved['schemaVersion'], TournamentStorage.schemaVersion);
         TournamentStorage.clearCache();
         final restored = await storage.loadTournaments();
         expect(
-        restored.single.players.map((player) => player.participantId),
-        participants.map((player) => player.participantId),
+          restored.single.players.map((player) => player.participantId),
+          participants.map((player) => player.participantId),
           reason: 'Schema $version muss nach Migration stabil bleiben.',
         );
       }

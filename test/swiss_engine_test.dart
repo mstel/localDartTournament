@@ -274,6 +274,29 @@ void main() {
     }
   });
   test(
+    'Swiss round limit is documented as a product cap and invalid modes fail',
+    () {
+      expect(SwissEngine.maximumRounds(4), 2);
+      expect(
+        () => SwissEngine.build(
+          [
+            for (var index = 1; index <= 4; index++)
+              TournamentPlayer.generated(index),
+          ],
+          1,
+          firstRoundMode: 'future-mode',
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('Nicht unterstützte Swiss-Erstrundenmethode'),
+          ),
+        ),
+      );
+    },
+  );
+  test(
     'Swiss reports exhausted search separately from proven impossibility',
     () {
       final budgetLimited = group(4, 2);

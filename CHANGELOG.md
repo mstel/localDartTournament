@@ -1,3 +1,19 @@
+# 5.2.1+187
+
+- **Legacy-Teilnehmer**: Fehlende IDs werden je Turnier-Rostereintrag stabil
+  vergeben; gleichnamige lokale Spieler bleiben bei Migration und Speicherung
+  getrennt.
+- **Ergebnisregeln**: Simulierte Ergebnisse durchlaufen dieselbe Match- und
+  Siegerprüfung wie manuell eingegebene Resultate.
+- **Swiss**: Unbekannte Erstrundenmodi werden mit einer klaren Diagnose
+  abgewiesen. Die Rundengrenze ist als Produktgrenze dokumentiert.
+- **Windows-Updater**: Vor dem Start der neuen Version wartet der Helfer auf
+  das Ende aller alten App-Prozesse und die Freigabe des gemeinsamen
+  Datenordner-Locks. Ein Fallback wird nur bei freiem Speicher gestartet.
+- **Dokumentation**: Storage-Schema 60 und die getrennten Aussagen zu
+  fachlicher Zulässigkeit, technischer Umsetzung und Integrationstests sind
+  nachgeführt.
+
 # 5.2.0+186
 
 - **Ergebnisregeln**: KO- und Entscheidungsspiele verlangen einen Sieger;

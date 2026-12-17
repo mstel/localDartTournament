@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'match_result_policy.dart';
 
 import 'director_schedule_modes.dart';
 import 'player_withdrawal.dart';
@@ -451,6 +452,10 @@ String _legacyParticipantUuid(Map<String, dynamic> json) {
   final identity = profileId == null
       ? 'local:${(json['name'] as String? ?? '').trim().toLowerCase()}'
       : 'profile:$profileId';
+  return _stableParticipantUuid(identity);
+}
+
+String _stableParticipantUuid(String identity) {
   final bytes = sha256.convert(utf8.encode(identity)).bytes.take(16).toList();
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -459,6 +464,93 @@ String _legacyParticipantUuid(Map<String, dynamic> json) {
       .join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+String _legacyRosterKey(Map<String, dynamic> player) {
+  final profileId = player['profileId'] as String?;
+  if (profileId != null && profileId.isNotEmpty) return 'profile:$profileId';
+  return 'local:${(player['name'] as String? ?? '').trim().toLowerCase()}';
+}
+
+Map<String, dynamic> _assignLegacyTournamentParticipantIds(
+  Map<String, dynamic> source,
+) {
+  final json = Map<String, dynamic>.from(source);
+  final rawPlayers = json['players'];
+  if (rawPlayers is! List) return json;
+  final tournamentKey =
+      json['id'] as String? ??
+      '${json['name'] ?? ''}|${json['createdAt'] ?? ''}|${rawPlayers.length}';
+  final idsByKey = <String, List<String>>{};
+  final roster = <Map<String, dynamic>>[];
+  for (var index = 0; index < rawPlayers.length; index++) {
+    final value = rawPlayers[index];
+    if (value is! Map) continue;
+    final player = Map<String, dynamic>.from(value);
+    final key = _legacyRosterKey(player);
+    var participantId = player['participantId'] as String?;
+    if (participantId == null || participantId.isEmpty) {
+      participantId = _stableParticipantUuid(
+        'legacy-tournament:$tournamentKey|roster:$index|$key',
+      );
+      player['participantId'] = participantId;
+    }
+    final bucket = idsByKey.putIfAbsent(key, () => <String>[]);
+    if (!bucket.contains(participantId)) bucket.add(participantId);
+    roster.add(player);
+  }
+  json['players'] = roster;
+
+  final occurrenceCursors = <String, int>{};
+  void visit(Object? value, {String? collectionKey, bool isRoot = false}) {
+    if (value is List) {
+      final listCursors = <String, int>{};
+      for (var index = 0; index < value.length; index++) {
+        final item = value[index];
+        if (item is Map &&
+            item['name'] is String &&
+            item['isGenerated'] is bool) {
+          final player = Map<String, dynamic>.from(item);
+          final key = _legacyRosterKey(player);
+          final candidates = idsByKey[key] ?? const <String>[];
+          if ((player['participantId'] as String?)?.isNotEmpty != true &&
+              candidates.isNotEmpty) {
+            final offset = listCursors[key] ?? 0;
+            player['participantId'] = candidates[offset % candidates.length];
+            listCursors[key] = offset + 1;
+          }
+          value[index] = player;
+          visit(player);
+        } else {
+          visit(item);
+        }
+      }
+      return;
+    }
+    if (value is! Map) return;
+    final map = value is Map<String, dynamic>
+        ? value
+        : Map<String, dynamic>.from(value);
+    if (map['name'] is String && map['isGenerated'] is bool) {
+      final key = _legacyRosterKey(map);
+      final candidates = idsByKey[key] ?? const <String>[];
+      if ((map['participantId'] as String?)?.isNotEmpty != true &&
+          candidates.isNotEmpty) {
+        final offset = occurrenceCursors[key] ?? 0;
+        map['participantId'] = candidates[offset % candidates.length];
+        occurrenceCursors[key] = offset + 1;
+      }
+    }
+    for (final entry in map.entries) {
+      if (isRoot && entry.key == 'players') continue;
+      if (entry.value is List || entry.value is Map) {
+        visit(entry.value, collectionKey: entry.key);
+      }
+    }
+  }
+
+  visit(json, isRoot: true);
+  return json;
 }
 
 class TournamentPlayer {
@@ -1467,6 +1559,7 @@ class CreatedTournament {
   }
 
   factory CreatedTournament.fromJson(Map<String, dynamic> json) {
+    json = _assignLegacyTournamentParticipantIds(json);
     final leagueMatch = json['leagueMatch'] == null
         ? null
         : LeagueMatch.fromJson(
@@ -1644,16 +1737,7 @@ class CreatedTournament {
         _ => const <GroupMatch>[],
       };
       for (final match in matches) {
-        if (match.isAnnulled || match.matchOutcome == MatchOutcome.voided) {
-          continue;
-        }
-        if (match.matchOutcome == MatchOutcome.abandoned) continue;
-        if (match.matchOutcome == MatchOutcome.walkover ||
-            match.matchOutcome == MatchOutcome.forfeit) {
-          if (!match.hasResult) match.matchOutcome = MatchOutcome.abandoned;
-          continue;
-        }
-        if (!match.hasScore) continue;
+        if (match.isAnnulled) continue;
         final winnerRequired =
             !match.isKratzer &&
             (match.isDecider ||
@@ -1668,10 +1752,53 @@ class CreatedTournament {
                           }.contains(group.playType) &&
                           group.matches.contains(match),
                     ));
+        final format = match.isDecider && runStage is GroupTournamentRunStage
+            ? runStage.tieBreakGameFormat
+            : stages[stageIndex].gameFormat;
+        if (match.matchOutcome == MatchOutcome.abandoned) continue;
+        if (match.matchOutcome == MatchOutcome.voided) {
+          if (MatchResultPolicy.validateCompletedMatch(
+                match: match,
+                format: format,
+                winnerRequired: winnerRequired,
+              ) !=
+              null) {
+            match.matchOutcome = MatchOutcome.abandoned;
+          }
+          continue;
+        }
+        if (match.matchOutcome == MatchOutcome.walkover ||
+            match.matchOutcome == MatchOutcome.forfeit) {
+          if (MatchResultPolicy.validateCompletedMatch(
+                match: match,
+                format: format,
+                winnerRequired: winnerRequired,
+              ) !=
+              null) {
+            match
+              ..matchOutcome = MatchOutcome.abandoned
+              ..outcomeWinnerParticipantId = null;
+          }
+          continue;
+        }
+        if (!match.hasScore) continue;
         if (winnerRequired && match.winner == null) {
           match.matchOutcome = MatchOutcome.abandoned;
         } else if (match.winner == null) {
           match.matchOutcome = MatchOutcome.draw;
+        }
+        final policyError = MatchResultPolicy.validateCompletedMatch(
+          match: match,
+          // Imported historical scores may not carry their original format.
+          // The importer validates their winner/outcome; do not reinterpret
+          // their leg totals using the current local default.
+          format: importedArchive == null ? format : null,
+          winnerRequired: winnerRequired,
+        );
+        if (policyError != null) {
+          match
+            ..matchOutcome = MatchOutcome.abandoned
+            ..outcomeWinnerParticipantId = null;
         }
       }
     }

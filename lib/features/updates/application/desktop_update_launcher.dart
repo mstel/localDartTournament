@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../../../shared/persistence/app_data_directory.dart';
 
 /// Installs beside the original application. Old shortcuts forward only after
 /// the new application completed bootstrap and acknowledged the new version.
@@ -159,10 +160,12 @@ class DesktopUpdateLauncher {
     required String logFile,
     required String failureFile,
     required String originalExe,
+    String? storageLockFile,
     int gracefulExitWaitMilliseconds = 15000,
     int closeRequestWaitMilliseconds = 5000,
   }) {
     String quote(String value) => "'${value.replaceAll("'", "''")}'";
+    final appLockPath = storageLockFile ?? '$originalExe.app.lock';
     return '''\$ErrorActionPreference = 'Stop'
 \$logFile = ${quote(logFile)}
 \$failureFile = ${quote(failureFile)}
@@ -189,6 +192,20 @@ function Get-OriginalAppProcesses {
       }
     }
   )
+}
+function Test-AppStorageAvailable {
+  try {
+    \$handle = [System.IO.File]::Open(
+      ${quote(appLockPath)},
+      [System.IO.FileMode]::OpenOrCreate,
+      [System.IO.FileAccess]::ReadWrite,
+      [System.IO.FileShare]::None
+    )
+    \$handle.Dispose()
+    return \$true
+  } catch [System.IO.IOException] {
+    return \$false
+  }
 }
 try {
   Set-Content -LiteralPath ${quote(startedFile)} -Value ([DateTime]::UtcNow.ToString('o')) -Encoding UTF8
@@ -233,6 +250,14 @@ try {
       throw 'Laufende Instanzen der ursprünglichen App konnten nicht beendet werden; Update nicht gestartet.'
     }
   }
+  \$storageDeadline = [DateTime]::UtcNow.AddSeconds(30)
+  while ([DateTime]::UtcNow -lt \$storageDeadline) {
+    if (@(Get-OriginalAppProcesses).Count -eq 0 -and (Test-AppStorageAvailable)) { break }
+    Start-Sleep -Milliseconds 250
+  }
+  if (@(Get-OriginalAppProcesses).Count -gt 0 -or -not (Test-AppStorageAvailable)) {
+    throw 'Der gemeinsame Datenordner ist noch durch eine andere App-Instanz gesperrt. Das Update wurde nicht gestartet.'
+  }
   Write-UpdateLog 'Ursprüngliche App wurde beendet; starte die neue Version.'
   \$updatedProcess = Start-Process -FilePath ${quote(exe)} -WorkingDirectory ${quote(p.dirname(exe))} -ArgumentList '--desktop-update-activate=$id' -WindowStyle Normal -PassThru
   Write-UpdateLog "Neue App gestartet (PID: \$(\$updatedProcess.Id)); warte auf Aktivierung."
@@ -267,8 +292,12 @@ try {
   Write-UpdateFailure "Update-Aktivierung fehlgeschlagen: \$(\$_.Exception.Message)"
 }
 try {
-  Start-Process -FilePath ${quote(originalExe)} -WorkingDirectory ${quote(p.dirname(originalExe))} -ArgumentList '--desktop-update-original' -WindowStyle Normal | Out-Null
-  Write-UpdateLog 'Ursprüngliche App wurde als Fallback gestartet.'
+  if (Test-AppStorageAvailable) {
+    Start-Process -FilePath ${quote(originalExe)} -WorkingDirectory ${quote(p.dirname(originalExe))} -ArgumentList '--desktop-update-original' -WindowStyle Normal | Out-Null
+    Write-UpdateLog 'Ursprüngliche App wurde als Fallback gestartet.'
+  } else {
+    Write-UpdateLog 'Fallback wurde ausgelassen, weil der gemeinsame Datenordner weiter gesperrt ist.'
+  }
 } catch {
   Write-UpdateFailure "Fallback-Start fehlgeschlagen: \$(\$_.Exception.Message)"
 }
@@ -316,6 +345,8 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     );
     final activeFile = p.join(base.path, 'active.json');
     final originalExe = Platform.resolvedExecutable;
+    final storageDirectory = await appDataDirectory();
+    final storageLockFile = p.join(storageDirectory.path, 'app.lock');
     final scriptContents = Platform.isWindows
         ? windowsScript(
             exe,
@@ -326,6 +357,7 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
             logFile: logFile.path,
             failureFile: failureFile.path,
             originalExe: originalExe,
+            storageLockFile: storageLockFile,
           )
         : linuxScript(exe, id, pid, forwardedArgs: forwardedArgs);
     final scriptBytes = utf8.encode(scriptContents);

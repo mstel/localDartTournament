@@ -2,7 +2,7 @@
 
 Stand: 2026-12-17. Die führende Versionskonstante ist
 `TournamentStorage.schemaVersion` in
-`lib/features/tournaments/data/tournament_storage.dart` (aktuell **59**).
+`lib/features/tournaments/data/tournament_storage.dart` (aktuell **60**).
 Änderungen an gespeicherten Turnierdaten müssen die Version dort, diese
 Chronik und die Migrations-/Backup-Tests gemeinsam aktualisieren. Ältere
 Speicherstände werden beim nächsten Schreiben auf die aktuelle Version
@@ -45,6 +45,7 @@ versionsgebundene Sicherung an. Höhere unbekannte Versionen werden abgelehnt.
 | 57 | Qualifikationsentscheidungen mit Fingerprint ihrer Eingaben | Ältere manuelle und zufällige Grenzentscheidungen ohne Fingerprint gelten als nicht mehr verifizierbar und werden bei der nächsten Korrektur neu entschieden |
 | 58 | Ergebniszustand für regulär, Remis, Walkover, Aufgabe, Abbruch und Annullierung | Alte Scores bleiben regulär; unentschiedene KO-Altresultate werden als offen/wiederholungsbedürftig behandelt; legacy Annulierungen bleiben ohne Wertung |
 | 59 | Teilnahme-ID bei Bestleistungen | Ältere Bestleistungen ohne Teilnahme-ID bleiben lesbar und können weiterhin über Profil-ID/Name angezeigt werden; neue lokale Teilnehmer gleicher Namen werden getrennt gespeichert. |
+| 60 | Kollisionsfreie Migration alter gleichnamiger Turnierteilnahmen | Fehlende IDs werden turnierbezogen und pro Eintrag aus der ursprünglichen Teilnehmerposition abgeleitet. Listen in Laufzeitgruppen und Matchverweise erhalten dazu passende getrennte IDs. Bereits gespeicherte IDs bleiben unverändert. |
 
 Der veröffentlichte Tag `v1.0.3+3` setzte die Versionskonstante auf 24;
 `v1.0.4+4` senkte sie ohne eine entsprechende JSON-Migration auf 23 zurück.
