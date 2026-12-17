@@ -109,6 +109,7 @@ class GroupPositionEditor {
         ..awayLegs = null
         ..homeSets = null
         ..awaySets = null
+        ..clearOutcome()
         ..withdrawalSignature = null
         ..withdrawalIgnored = false
         ..withdrawalHadResult = false

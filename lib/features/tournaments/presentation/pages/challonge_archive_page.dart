@@ -40,7 +40,7 @@ class _ChallongeArchivePageState extends State<ChallongeArchivePage> {
     final archive = tournament.importedArchive!;
     final playerById = <String, TournamentPlayer>{};
     for (final participant in archive.participants) {
-      final player = TournamentPlayer(
+      final player = TournamentPlayer.create(
         profileId: participant['profileId'] as String?,
         name: '${participant['name'] ?? 'Teilnehmer'}',
         isGenerated: false,

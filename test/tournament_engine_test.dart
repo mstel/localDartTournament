@@ -22,4 +22,38 @@ void main() {
     expect(tournamentEngine.nextPowerOfTwo(9), 16);
     expect(tournamentEngine.seedOrderForSize(4), [1, 4, 2, 3]);
   });
+
+  test('round robin generation stops before exceeding the phase capacity', () {
+    final largestAllowed = List.generate(32, TournamentPlayer.generated);
+    expect(
+      tournamentEngine.buildRoundRobinMatches(largestAllowed),
+      hasLength(496),
+    );
+
+    final tooLarge = List.generate(33, TournamentPlayer.generated);
+    expect(
+      () => tournamentEngine.buildRoundRobinMatches(tooLarge),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'empty and single-player fields and extended group labels are stable',
+    () {
+      expect(tournamentEngine.buildRoundRobinMatches(const []), isEmpty);
+      expect(
+        tournamentEngine.buildRoundRobinMatches([
+          TournamentPlayer.generated(1),
+        ]),
+        isEmpty,
+      );
+      expect(tournamentEngine.roundRobinMatchCount(0, 3), 0);
+      expect(tournamentEngine.roundRobinMatchCount(1, 3), 0);
+      expect(groupLabel(1), 'Gruppe A');
+      expect(groupLabel(26), 'Gruppe Z');
+      expect(groupLabel(27), 'Gruppe AA');
+      expect(groupLabel(52), 'Gruppe AZ');
+      expect(groupLabel(53), 'Gruppe BA');
+    },
+  );
 }

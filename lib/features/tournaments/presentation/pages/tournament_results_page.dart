@@ -1143,6 +1143,7 @@ class _TournamentMatchesPageState extends State<TournamentMatchesPage> {
     performance.normalizedType.name,
     performance.playerName,
     performance.playerProfileId ?? '',
+    performance.participantId ?? '',
     performance.value?.toString() ?? '',
     performance.details ?? '',
   ].join('|');

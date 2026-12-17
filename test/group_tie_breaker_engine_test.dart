@@ -158,6 +158,7 @@ void main() {
           reason: 'Unresolved tie',
           tieBreakers: const ['points', 'elo'],
           participants: [participant],
+          sourceFingerprint: 'sha256-test-fingerprint',
           seed: 1456,
         ),
       ],
@@ -167,6 +168,7 @@ void main() {
     final record = restored.qualificationDecisionLog.single;
     expect(record.action, 'random');
     expect(record.seed, 1456);
+    expect(record.sourceFingerprint, 'sha256-test-fingerprint');
     expect(record.participants.single.activeValues, {
       'points': '6',
       'elo': '1200',

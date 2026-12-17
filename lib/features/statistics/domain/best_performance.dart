@@ -14,6 +14,7 @@ class BestPerformance {
     required this.type,
     required this.playerName,
     this.playerProfileId,
+    this.participantId,
     this.value,
     this.details,
   });
@@ -21,6 +22,7 @@ class BestPerformance {
   final BestPerformanceType type;
   final String playerName;
   final String? playerProfileId;
+  final String? participantId;
   final int? value;
   final String? details;
 
@@ -55,6 +57,7 @@ class BestPerformance {
             ),
       playerName: json['playerName'] as String? ?? '',
       playerProfileId: json['playerProfileId'] as String?,
+      participantId: json['participantId'] as String?,
       value: legacy170Plus ? null : json['value'] as int?,
       details: json['details'] as String?,
     );
@@ -64,6 +67,7 @@ class BestPerformance {
     'type': normalizedType.name,
     'playerName': playerName,
     if (playerProfileId != null) 'playerProfileId': playerProfileId,
+    if (participantId != null) 'participantId': participantId,
     if (value != null) 'value': value,
     if (details != null) 'details': details,
   };

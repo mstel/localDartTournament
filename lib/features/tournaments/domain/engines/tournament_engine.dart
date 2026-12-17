@@ -6,6 +6,17 @@ class TournamentEngine {
 
   static const maximumMatchesPerPhase = 500;
 
+  static void ensurePhaseCapacity(int plannedMatches) {
+    if (plannedMatches > maximumMatchesPerPhase) {
+      throw ArgumentError.value(
+        plannedMatches,
+        'plannedMatches',
+        'A tournament phase may contain at most '
+            '$maximumMatchesPerPhase matches.',
+      );
+    }
+  }
+
   int knockoutPlayableMatchCount(int participantCount) {
     return participantCount < 2 ? 0 : participantCount - 1;
   }
@@ -51,6 +62,13 @@ class TournamentEngine {
     Map<String, int> ratings = const {},
     int? seed,
   }) {
+    ensurePhaseCapacity(
+      roundRobinMatchCount(
+        players.length,
+        repeatCount,
+        maxGamesPerPlayer: maxGamesPerPlayer,
+      ),
+    );
     if (maxGamesPerPlayer != null) {
       return LimitedRoundRobinEngine.build(
         players,

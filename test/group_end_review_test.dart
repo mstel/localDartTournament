@@ -191,7 +191,7 @@ void main() {
 
       GroupEndReviewService.clearAcknowledgementsFrom(restored, 0);
 
-      expect(restored.acknowledgedGroupEndReviews, {'stage:1|later-stage'});
+      expect(restored.acknowledgedGroupEndReviews, isEmpty);
       expect(
         GroupEndReviewService.isAcknowledged(
           restored,

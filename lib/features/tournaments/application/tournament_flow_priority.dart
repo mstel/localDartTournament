@@ -96,7 +96,7 @@ class TournamentFlowPriority {
       if (leagueScope == null) {
         for (final player in group.players) {
           for (final individual in player.individuals) {
-            final id = individual.profileId ?? individual.name;
+            final id = individual.tournamentIdentity;
             playedByPlayer.putIfAbsent(id, () => 0);
             namesByPlayer[id] = individual.name;
           }
@@ -112,7 +112,7 @@ class TournamentFlowPriority {
         for (final player in [match.homePlayer, match.awayPlayer]) {
           if (player == null) continue;
           for (final individual in player.individuals) {
-            final id = individual.profileId ?? individual.name;
+            final id = individual.tournamentIdentity;
             if (leagueScope != null &&
                 !leagueScope.rosterPlayers.containsKey(id)) {
               continue;
@@ -158,7 +158,7 @@ class TournamentFlowPriority {
         final matchPlayers = {
           for (final player in [match.homePlayer, match.awayPlayer])
             if (player != null)
-              ...player.individuals.map((p) => p.profileId ?? p.name),
+              ...player.individuals.map((p) => p.tournamentIdentity),
         };
         if (matchPlayers.any(laggingPlayers.contains)) {
           priorities.add(match);
@@ -176,7 +176,7 @@ class TournamentFlowPriority {
       for (final player in group.players) {
         for (final individual in player.individuals) {
           playedByPlayer.putIfAbsent(
-            individual.profileId ?? individual.name,
+            individual.tournamentIdentity,
             () => 0,
           );
         }
@@ -185,7 +185,7 @@ class TournamentFlowPriority {
         for (final player in [match.homePlayer, match.awayPlayer]) {
           if (player == null) continue;
           for (final individual in player.individuals) {
-            final id = individual.profileId ?? individual.name;
+            final id = individual.tournamentIdentity;
             playedByPlayer.update(id, (count) => count + 1, ifAbsent: () => 1);
           }
         }
@@ -202,7 +202,7 @@ class TournamentFlowPriority {
         final matchPlayers = {
           for (final player in [match.homePlayer, match.awayPlayer])
             if (player != null)
-              ...player.individuals.map((p) => p.profileId ?? p.name),
+              ...player.individuals.map((p) => p.tournamentIdentity),
         };
         if (matchPlayers.any(leadingPlayers.contains)) {
           deprioritized.add(match);

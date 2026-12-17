@@ -160,10 +160,15 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   KratzerDefaults _kratzerDefaults = const KratzerDefaults();
   DateTime _tournamentDate = DateUtils.dateOnly(DateTime.now());
   TournamentGameFormat _stageGameFormat = const TournamentGameFormat();
+  String _swissFirstRoundMode = 'random';
+  int _swissFirstRoundSeed = 0;
+
+  late final Future<void> _groupTieBreakersReady;
 
   @override
   void initState() {
     super.initState();
+    _swissFirstRoundSeed = Random().nextInt(0x7fffffff);
     _showEntryChoices = !widget.skipEntryChoices;
     final existing = widget.existingTournament;
     if (existing != null) {
@@ -181,7 +186,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
         _editStage(0);
       }
     }
-    unawaited(_loadGroupTieBreakers());
+    _groupTieBreakersReady = _loadGroupTieBreakers();
     unawaited(_applyDefaultRanking());
     unawaited(_refreshEloRankingAvailability());
     unawaited(_loadDirectorDefaults());
@@ -1587,7 +1592,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     }
 
     setState(() {
-      _players.add(TournamentPlayer(name: playerName, isGenerated: false));
+      _players.add(
+        TournamentPlayer.create(name: playerName, isGenerated: false),
+      );
       _syncParticipantCountToPlayers();
       _playerNameController.clear();
     });
@@ -1613,7 +1620,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     setState(() {
       _players.addAll([
         for (final name in names)
-          TournamentPlayer(name: name, isGenerated: false),
+          TournamentPlayer.create(name: name, isGenerated: false),
       ]);
       _syncParticipantCountToPlayers();
     });
@@ -1706,7 +1713,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ..addAll(
             selectedProfiles
                 .map(
-                  (profile) => TournamentPlayer(
+                  (profile) => TournamentPlayer.create(
                     profileId: profile.id,
                     name: profile.displayName,
                     isGenerated: false,
@@ -2061,11 +2068,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       : _groupTieBreakers)
                   .where(
                     (rule) =>
-                        (_selectedStageType == 'swiss' ||
-                            (rule != 'buchholz' && rule != 'medianBuchholz')) &&
                         (rule != 'elo' ||
-                            (_hasSelectedEloRanking &&
-                                _eloRatingsByPlayerId.isNotEmpty)),
+                        (_hasSelectedEloRanking &&
+                            _eloRatingsByPlayerId.isNotEmpty)),
                   ),
             )
           : defaultGroupTieBreakers,
@@ -2081,6 +2086,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       groupMatchmakingRatings: _isGroupStageForm
           ? Map.unmodifiable(_groupMatchmakingRatings)
           : const {},
+      swissFirstRoundMode: _isGroupStageForm
+          ? _swissFirstRoundMode
+          : 'participant_order',
+      swissFirstRoundSeed: _swissFirstRoundSeed,
       groupDrawOnStart: _selectedStageType == 'groups'
           ? _groupDrawOnStart
           : false,
@@ -2205,6 +2214,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _kratzerBoardDistribution =
         _kratzerDefaults.playersPerBoard?.toString() ?? 'balanced';
     _stageGameFormat = const TournamentGameFormat();
+    _swissFirstRoundMode = 'random';
+    _swissFirstRoundSeed = Random().nextInt(0x7fffffff);
   }
 
   void _editStage(int index) {
@@ -2235,6 +2246,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _kratzerBonusLifeForHighFinish = stage.kratzerBonusLifeForHighFinish;
       _kratzerHandicapsEnabled = stage.kratzerHandicapsEnabled;
       _stageGameFormat = stage.gameFormat;
+      _swissFirstRoundMode = stage.swissFirstRoundMode;
+      _swissFirstRoundSeed = stage.swissFirstRoundSeed;
       _allowGroupTieBreakDeciders = false;
       _tieBreakGameFormat = stage.tieBreakGameFormat;
 
@@ -2580,6 +2593,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
 
   Future<void> _createTournament() async {
     if (_isCreatingTournament) return;
+    await _groupTieBreakersReady;
+    if (!mounted) return;
     if (_stages.any(
       (stage) => stage.isGroupStage && !hasValidGroupSizes(stage.groupSizes),
     )) {
@@ -2660,11 +2675,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
               : stage,
       ];
       final needsMatchmakingRatings = preparedStages.any(
-        (stage) => stage.groupSizes.asMap().entries.any(
-          (entry) =>
-              stage.maxGamesForGroup(entry.key) != null &&
-              stage.matchmakingStrategyForGroup(entry.key) != 'random',
-        ),
+        (stage) =>
+            stage.swissFirstRoundMode == 'ratings' ||
+            stage.groupSizes.asMap().entries.any(
+              (entry) =>
+                  stage.maxGamesForGroup(entry.key) != null &&
+                  stage.matchmakingStrategyForGroup(entry.key) != 'random',
+            ),
       );
       final loadedGroupRatings =
           needsMatchmakingRatings ||
@@ -3920,7 +3937,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                                 _countsForRanking = false;
                                 _localRankingIds.clear();
                               }
-                              _finalEndsTournament = value != 'kratzer';
+                              _finalEndsTournament =
+                                  value != 'kratzer' &&
+                                  value != 'double_knockout';
                               if (value == 'kratzer') {
                                 if (!_kratzerLivesTouched) {
                                   _kratzerLives =
@@ -4064,7 +4083,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Handicaps aktivieren'),
                         subtitle: const Text(
-                          'Im Turnier lassen sich Handicaps verwalten und einzelnen Teilnehmern zuweisen.',
+                          'Handicaps sind Hinweise ohne Einfluss auf Spiel oder Leben. Neue Zufallszuordnungen erfolgen nur auf Knopfdruck.',
                         ),
                         value: _kratzerHandicapsEnabled,
                         onChanged: (value) => setState(() {
@@ -4355,6 +4374,61 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     breakpoint: 620,
                   ),
                   const SizedBox(height: 12),
+                  if (_selectedStageType == 'swiss' ||
+                      _playTypesForGroupSizes(
+                        groupSizes,
+                      ).contains('swiss')) ...[
+                    DropdownButtonFormField<String>(
+                      key: const ValueKey('swiss-first-round-mode'),
+                      initialValue: _swissFirstRoundMode,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Swiss-Erstrunde',
+                        helperText:
+                            'Die Paarungsart und der Zufalls-Seed werden mit dem Turnier gespeichert.',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'random',
+                          child: Text('Zufällige Startreihenfolge (Seed)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'ratings',
+                          child: Text(
+                            'Elo-Setzliste, sonst Teilnehmerreihenfolge',
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'participant_order',
+                          child: Text('Teilnehmerreihenfolge als Setzliste'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _markDirty();
+                          _swissFirstRoundMode = value;
+                        });
+                      },
+                    ),
+                    if (_swissFirstRoundMode == 'random')
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: const ValueKey('reshuffle-swiss-seed'),
+                          onPressed: () => setState(() {
+                            _markDirty();
+                            _swissFirstRoundSeed = Random().nextInt(0x7fffffff);
+                          }),
+                          icon: const Icon(Icons.shuffle),
+                          label: Text(
+                            'Neue Auslosung · Seed $_swissFirstRoundSeed',
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                  ],
                   ExpertSetupSection(
                     title: 'Bei Punktgleichheit',
                     summary: 'Reihenfolge der Tabellenkriterien anpassen',
@@ -4367,12 +4441,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                         availableTieBreakers: availableGroupTieBreakers
                             .where(
                               (rule) =>
-                                  (_selectedStageType == 'swiss' ||
-                                      (rule != 'buchholz' &&
-                                          rule != 'medianBuchholz')) &&
                                   (rule != 'elo' ||
-                                      (_hasSelectedEloRanking &&
-                                          _eloRatingsByPlayerId.isNotEmpty)),
+                                  (_hasSelectedEloRanking &&
+                                      _eloRatingsByPlayerId.isNotEmpty)),
                             )
                             .toList(),
                         onMoveTieBreaker: (index, direction) =>

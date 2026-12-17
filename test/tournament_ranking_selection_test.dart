@@ -409,6 +409,11 @@ void main() {
         isKratzer: true,
         participants: tournament.players,
       );
+      final initialKratzerLives = {
+        for (final player in tournament.players)
+          player: (tournament.runStages[0] as KnockoutTournamentRunStage)
+              .livesRemainingFor(player),
+      };
 
       await tester.pumpWidget(
         MaterialApp(
@@ -463,6 +468,33 @@ void main() {
           persisted.runStages.single as KnockoutTournamentRunStage;
       expect(persistedStage.kratzerHandicapsEnabled, isTrue);
       expect(persistedStage.kratzerHandicapAssignments, {0: 'Linke Hand'});
+      expect(
+        tournament.activityLog.any(
+          (entry) => entry.message.contains('neue zufällige Handicaps'),
+        ),
+        isFalse,
+      );
+      for (final player in tournament.players) {
+        expect(updated.livesRemainingFor(player), initialKratzerLives[player]);
+      }
+
+      final randomizeButton = find.byKey(
+        const ValueKey('kratzer-random-handicaps'),
+      );
+      await tester.ensureVisible(randomizeButton);
+      await tester.tap(randomizeButton);
+      await tester.pumpAndSettle();
+      expect(
+        tournament.activityLog.any(
+          (entry) =>
+              entry.message ==
+              'Allen Teilnehmern neue zufällige Handicaps zugewiesen',
+        ),
+        isTrue,
+      );
+      for (final player in tournament.players) {
+        expect(updated.livesRemainingFor(player), initialKratzerLives[player]);
+      }
 
       expect(
         find.byKey(const ValueKey('kratzer-bonus-life-180')),
@@ -539,7 +571,8 @@ void main() {
       final tieBreakerSetup = tester.widget<GroupTieBreakerSetup>(
         find.byType(GroupTieBreakerSetup),
       );
-      expect(tieBreakerSetup.tieBreakers, hasLength(4));
+      expect(tieBreakerSetup.tieBreakers, contains('medianBuchholz'));
+      expect(tieBreakerSetup.tieBreakers, isNot(contains('elo')));
       final expected = List<String>.from(tieBreakerSetup.tieBreakers);
       final first = expected.removeAt(1);
       expected.insert(0, first);

@@ -268,4 +268,105 @@ void main() {
     expect(result?.homeLegs, 2);
     expect(result?.awayLegs, 2);
   });
+
+  testWidgets('walkover requires and retains the selected winner', (
+    tester,
+  ) async {
+    MatchResult? result;
+    final home = TournamentPlayer.generated(1);
+    final away = TournamentPlayer.generated(2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (_) => ResultDialog(
+                    match: GroupMatch(
+                      round: 1,
+                      homePlayer: home,
+                      awayPlayer: away,
+                    ),
+                    allowAdministration: true,
+                  ),
+                );
+              },
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    final outcomeSelector = find.byKey(
+      const ValueKey('match-outcome-selector'),
+    );
+    await tester.ensureVisible(outcomeSelector);
+    await tester.tap(outcomeSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Walkover / Nichtantritt').last);
+    await tester.pumpAndSettle();
+    final winnerSelector = find.byKey(
+      const ValueKey('match-outcome-winner-selector'),
+    );
+    await tester.ensureVisible(winnerSelector);
+    await tester.tap(winnerSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(home.name).last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+
+    expect(result?.outcome, MatchOutcome.walkover);
+    expect(result?.outcomeWinnerParticipantId, home.tournamentIdentity);
+    expect(result?.homeLegs, isNull);
+  });
+
+  testWidgets('an annulled knockout remains unresolved by policy', (
+    tester,
+  ) async {
+    MatchResult? result;
+    final match = GroupMatch(
+      round: 1,
+      homePlayer: TournamentPlayer.generated(1),
+      awayPlayer: TournamentPlayer.generated(2),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (_) =>
+                      ResultDialog(match: match, requiresWinner: true),
+                );
+              },
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('match-outcome-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annulliert · ohne Wertung').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(
+      find.text(
+        'Ein KO-Spiel muss wiederholt oder mit einem Sieger abgeschlossen werden.',
+      ),
+      findsOneWidget,
+    );
+  });
 }

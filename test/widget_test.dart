@@ -3,6 +3,7 @@ import 'package:dart_tournament_manager/features/tournaments/presentation/widget
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/planning_suggestion_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _expectRandomSeedingOption(WidgetTester tester) async {
   final seedingField = find.byWidgetPredicate(
@@ -45,6 +46,10 @@ Future<void> _expectRandomSeedingOption(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   Future<void> openTournamentCreation(WidgetTester tester) async {
     await tester.tap(find.text('Turnier erstellen'));
     await tester.pumpAndSettle();
@@ -718,6 +723,7 @@ void main() {
           .tieResolutionMode,
       isNull,
     );
+    expect(tournament.qualificationDecisionLog, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
@@ -2457,7 +2463,7 @@ void main() {
 
     await openReviewSection(tester);
     await revealInCurrentForm(tester, find.text('Turnier anlegen'));
-    await tester.tap(find.text('Turnier anlegen'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Turnier anlegen'));
     await pumpUntilRunPage(tester);
     await selectTournamentDashboard(tester);
 

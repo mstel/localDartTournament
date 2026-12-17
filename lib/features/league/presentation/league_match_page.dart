@@ -769,7 +769,7 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
           slot++
         )
           _profiles['$team:$slot'] ??
-              TournamentPlayer(
+              TournamentPlayer.create(
                 name: _rosters[team][slot].text.trim(),
                 isGenerated: false,
               ),
@@ -976,7 +976,7 @@ class _LeagueMatchPageState extends State<LeagueMatchPage> {
           : next.players.length;
       next.players.insert(
         insertAt,
-        TournamentPlayer(name: name, isGenerated: false),
+        TournamentPlayer.create(name: name, isGenerated: false),
       );
       final teamName = teamSide == 0 ? league.homeTeam : league.awayTeam;
       next.addActivity(

@@ -156,6 +156,7 @@ void main() {
     expect(const PlayerWithdrawalService().reconcile(tournament), isTrue);
     expect(match.homeLegs, 0);
     expect(match.awayLegs, 2);
+    expect(match.matchOutcome, MatchOutcome.walkover);
     expect(match.winner, ben);
     expect(match.countsForStatistics, isTrue);
   });
@@ -183,5 +184,6 @@ void main() {
     expect(match.hasResult, isFalse);
     expect(match.countsForStatistics, isFalse);
     expect(match.winner, isNull);
+    expect(match.matchOutcome, MatchOutcome.voided);
   });
 }

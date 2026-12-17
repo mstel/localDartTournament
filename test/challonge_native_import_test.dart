@@ -149,6 +149,27 @@ void main() {
     expect(group.matches.single.hasResult, isTrue);
     expect(group.matches.single.winner, isNull);
   });
+  test('single elimination imports a scoreless walkover with its winner', () {
+    final data = fixture('single elimination', [
+      [1, 1, 2, 0, 0],
+    ]);
+    (data['matches'] as List).single['scores_csv'] = '';
+    (data['matches'] as List).single['winner_id'] = 1;
+
+    final result = native(data);
+    final match = (result.runStages.single as KnockoutTournamentRunStage).rounds
+        .expand((round) => round)
+        .single;
+    expect(match.matchOutcome, MatchOutcome.walkover);
+    expect(match.winner?.profileId, 'p1');
+    expect(match.isResolved, isTrue);
+  });
+  test('single elimination rejects a completed draw without a winner', () {
+    final data = fixture('single elimination', [
+      [1, 1, 2, 2, 2],
+    ]);
+    expect(() => native(data), throwsFormatException);
+  });
   test(
     'double elimination replays grand final and reset using production runtime',
     () {

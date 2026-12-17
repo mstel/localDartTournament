@@ -2,7 +2,9 @@ import 'dart:async';
 
 import '../../../../../shared/widgets/sport_settings_section.dart';
 import '../../../domain/knockout_round_names.dart';
+import '../../../domain/engines/kratzer_fairness_audit.dart';
 import 'round_match_list.dart';
+import 'kratzer_fairness_summary.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/tournament_models.dart';
@@ -83,6 +85,17 @@ class KnockoutRunSection extends StatelessWidget {
             constraints.maxWidth < 840 ||
             MediaQuery.textScalerOf(context).scale(16) > 24;
         if (stage.isKratzer) {
+          final kratzerMatches = stage.rounds.expand((round) => round).toList();
+          final fairnessParticipants = stage.participants.isNotEmpty
+              ? stage.participants
+              : kratzerMatches
+                    .expand((match) => match.scratchEligiblePlayers)
+                    .toSet()
+                    .toList();
+          final fairness = const KratzerFairnessAudit().evaluate(
+            participants: fairnessParticipants,
+            matches: kratzerMatches,
+          );
           final activePlayers = stage.participants
               .where((player) => stage.livesRemainingFor(player) > 0)
               .toList();
@@ -100,6 +113,10 @@ class KnockoutRunSection extends StatelessWidget {
                 const Text(
                   '3–6 Teilnehmer pro Board spielen gleichzeitig. Es gibt keinen Sieger: pro Partie wird genau ein Kratzer eingetragen.',
                 ),
+                if (fairness.completedMatches > 0) ...[
+                  const SizedBox(height: 8),
+                  KratzerFairnessSummary(report: fairness),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,

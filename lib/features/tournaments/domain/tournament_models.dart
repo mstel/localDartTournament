@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
 import 'director_schedule_modes.dart';
 import 'player_withdrawal.dart';
 import 'imported_tournament_archive.dart';
@@ -156,6 +158,14 @@ KratzerTieBehavior _kratzerTieBehaviorFromJson(Object? value) =>
     );
 
 bool _boolFromJson(Object? value) => value is bool && value;
+
+MatchOutcome _matchOutcomeFromJson(Object? value) {
+  if (value == null) return MatchOutcome.regular;
+  return MatchOutcome.values.firstWhere(
+    (outcome) => outcome.name == value,
+    orElse: () => throw FormatException('Ungültiger Matchausgang: $value'),
+  );
+}
 
 String _directorSchedulingStrategyFromJson(Object? value, String mode) =>
     DirectorScheduleModes.schedulingStrategy(value, mode);
@@ -425,8 +435,37 @@ Map<String, dynamic> _runStageToJson(TournamentRunStage stage) {
   return {'kind': 'unknown', 'name': stage.name};
 }
 
+String _participantUuidV4() {
+  final bytes = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+String _legacyParticipantUuid(Map<String, dynamic> json) {
+  final profileId = json['profileId'] as String?;
+  final identity = profileId == null
+      ? 'local:${(json['name'] as String? ?? '').trim().toLowerCase()}'
+      : 'profile:$profileId';
+  final bytes = sha256.convert(utf8.encode(identity)).bytes.take(16).toList();
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 class TournamentPlayer {
+  /// Const constructor retained for static definitions and legacy fixtures.
+  /// Use [TournamentPlayer.create] when adding a real participant.
   const TournamentPlayer({
+    this.participantId = '',
     this.profileId,
     required this.name,
     required this.isGenerated,
@@ -435,8 +474,30 @@ class TournamentPlayer {
     this.kratzerStartingScratches = 0,
   });
 
+  /// Creates a new participant with an identity that remains stable when the
+  /// participant is renamed or serialized.
+  factory TournamentPlayer.create({
+    String? participantId,
+    String? profileId,
+    required String name,
+    required bool isGenerated,
+    String? compactName,
+    List<TournamentPlayer> members = const [],
+    int kratzerStartingScratches = 0,
+  }) => TournamentPlayer(
+    participantId: participantId ?? _participantUuidV4(),
+    profileId: profileId,
+    name: name,
+    isGenerated: isGenerated,
+    compactName: compactName,
+    members: members,
+    kratzerStartingScratches: kratzerStartingScratches,
+  );
+
   factory TournamentPlayer.fromJson(Map<String, dynamic> json) {
     return TournamentPlayer(
+      participantId:
+          json['participantId'] as String? ?? _legacyParticipantUuid(json),
       profileId: json['profileId'] as String?,
       name: json['name'] as String? ?? '',
       isGenerated: json['isGenerated'] as bool? ?? false,
@@ -453,14 +514,20 @@ class TournamentPlayer {
   }
 
   factory TournamentPlayer.generated(int number) {
-    return TournamentPlayer(name: 'Teilnehmer $number', isGenerated: true);
+    return TournamentPlayer.create(
+      name: 'Teilnehmer $number',
+      isGenerated: true,
+    );
   }
 
+  final String participantId;
   final String? profileId;
   final String name;
   final bool isGenerated;
   final String? compactName;
   final int kratzerStartingScratches;
+  String get tournamentIdentity =>
+      participantId.isNotEmpty ? participantId : profileId ?? name;
   String get shortDisplayName {
     if (isTeam) {
       return members.map((player) => player.shortDisplayName).join(' / ');
@@ -481,13 +548,22 @@ class TournamentPlayer {
   factory TournamentPlayer.team(Iterable<TournamentPlayer> players) {
     final members = players.expand((p) => p.individuals).toList();
     if (members.length < 2 ||
-        members.map((p) => p.profileId ?? p.name).toSet().length !=
+        members
+                .map(
+                  (player) =>
+                      player.profileId ??
+                      (player.participantId.isNotEmpty
+                          ? player.participantId
+                          : player.name),
+                )
+                .toSet()
+                .length !=
             members.length) {
       throw ArgumentError(
         'Ein Team benötigt mindestens zwei unterschiedliche Teilnehmer.',
       );
     }
-    return TournamentPlayer(
+    return TournamentPlayer.create(
       name: members.map((p) => p.name).join(' / '),
       isGenerated: false,
       members: List.unmodifiable(members),
@@ -495,13 +571,15 @@ class TournamentPlayer {
   }
 
   TournamentPlayer copyWith({
+    String? participantId,
     String? profileId,
     String? name,
     bool? isGenerated,
     String? compactName,
     int? kratzerStartingScratches,
   }) {
-    return TournamentPlayer(
+    return TournamentPlayer.create(
+      participantId: participantId ?? this.participantId,
       profileId: profileId ?? this.profileId,
       name: name ?? this.name,
       isGenerated: isGenerated ?? this.isGenerated,
@@ -514,6 +592,7 @@ class TournamentPlayer {
 
   Map<String, dynamic> toJson() {
     return {
+      if (participantId.isNotEmpty) 'participantId': participantId,
       if (profileId != null) 'profileId': profileId,
       'name': name,
       'isGenerated': isGenerated,
@@ -526,8 +605,11 @@ class TournamentPlayer {
 
   @override
   bool operator ==(Object other) {
-    return other is TournamentPlayer &&
-        other.profileId == profileId &&
+    if (other is! TournamentPlayer) return false;
+    if (participantId.isNotEmpty && other.participantId.isNotEmpty) {
+      return other.participantId == participantId;
+    }
+    return other.profileId == profileId &&
         other.name == name &&
         other.isGenerated == isGenerated &&
         other.compactName == compactName &&
@@ -535,18 +617,20 @@ class TournamentPlayer {
         other.members.length == members.length &&
         Iterable<int>.generate(
           members.length,
-        ).every((i) => members[i] == other.members[i]);
+        ).every((index) => members[index] == other.members[index]);
   }
 
   @override
-  int get hashCode => Object.hash(
-    profileId,
-    name,
-    isGenerated,
-    compactName,
-    kratzerStartingScratches,
-    Object.hashAll(members),
-  );
+  int get hashCode => participantId.isNotEmpty
+      ? participantId.hashCode
+      : Object.hash(
+          profileId,
+          name,
+          isGenerated,
+          compactName,
+          kratzerStartingScratches,
+          Object.hashAll(members),
+        );
 }
 
 class TournamentStage {
@@ -563,7 +647,7 @@ class TournamentStage {
   const TournamentStage({
     required this.name,
     required this.type,
-    this.finalEndsTournament = true,
+    bool? finalEndsTournament,
     this.knockoutLives,
     this.kratzerPlayersPerBoard,
     this.kratzerPreferSameScratchCount = false,
@@ -585,6 +669,9 @@ class TournamentStage {
     this.groupMaxGamesPerPlayer = const [],
     this.groupMatchmakingStrategies = const [],
     this.groupMatchmakingRatings = const {},
+    String? swissFirstRoundMode,
+    this.swissFirstRoundSeed = 0,
+    this.swissFirstRoundAlgorithmVersion = 1,
     List<String>? groupTieBreakers,
     this.allowGroupTieBreakDeciders = false,
     this.tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1),
@@ -609,7 +696,11 @@ class TournamentStage {
     this.qualificationSummary,
     this.qualificationPlaceStatuses = const {},
     this.gameFormat = const TournamentGameFormat(),
-  }) : groupPlayType =
+  }) : swissFirstRoundMode =
+           swissFirstRoundMode ??
+           (type == 'swiss' ? 'random' : 'participant_order'),
+       finalEndsTournament = finalEndsTournament ?? type != 'double_knockout',
+       groupPlayType =
            groupPlayType ?? (type == 'swiss' ? 'swiss' : 'round_robin'),
        groupTieBreakers =
            groupTieBreakers ??
@@ -653,6 +744,9 @@ class TournamentStage {
     return TournamentStage(
       name: json['name'] as String? ?? '',
       type: type,
+      // Older records without this field were loaded with false. Preserve
+      // that historical reset-final behavior; newly configured stages use
+      // the type-aware constructor default instead.
       finalEndsTournament: json['finalEndsTournament'] as bool? ?? false,
       knockoutLives: json['knockoutLives'] as int?,
       kratzerPlayersPerBoard: _kratzerPlayersPerBoardFromJson(
@@ -696,6 +790,11 @@ class TournamentStage {
       groupMatchmakingRatings: _stringIntMapFromJson(
         json['groupMatchmakingRatings'],
       ),
+      swissFirstRoundMode:
+          json['swissFirstRoundMode'] as String? ?? 'participant_order',
+      swissFirstRoundSeed: json['swissFirstRoundSeed'] as int? ?? 0,
+      swissFirstRoundAlgorithmVersion:
+          json['swissFirstRoundAlgorithmVersion'] as int? ?? 1,
       groupTieBreakers: _groupTieBreakersFromJson(
         json['groupTieBreakers'],
         swiss: swiss,
@@ -791,6 +890,9 @@ class TournamentStage {
       : null;
   final List<String> groupMatchmakingStrategies;
   final Map<String, int> groupMatchmakingRatings;
+  final String swissFirstRoundMode;
+  final int swissFirstRoundSeed;
+  final int swissFirstRoundAlgorithmVersion;
   String matchmakingStrategyForGroup(int index) =>
       index >= 0 && index < groupMatchmakingStrategies.length
       ? groupMatchmakingStrategies[index]
@@ -855,6 +957,9 @@ class TournamentStage {
       'groupMaxGamesPerPlayer': groupMaxGamesPerPlayer,
       'groupMatchmakingStrategies': groupMatchmakingStrategies,
       'groupMatchmakingRatings': groupMatchmakingRatings,
+      'swissFirstRoundMode': swissFirstRoundMode,
+      'swissFirstRoundSeed': swissFirstRoundSeed,
+      'swissFirstRoundAlgorithmVersion': swissFirstRoundAlgorithmVersion,
       'groupTieBreakers': groupTieBreakers,
       'tieBreakerConfigVersion': 2,
       'allowGroupTieBreakDeciders': allowGroupTieBreakDeciders,
@@ -893,6 +998,9 @@ class TournamentStage {
     String? groupAssignmentMode,
     List<String>? groupMatchmakingStrategies,
     Map<String, int>? groupMatchmakingRatings,
+    String? swissFirstRoundMode,
+    int? swissFirstRoundSeed,
+    int? swissFirstRoundAlgorithmVersion,
     int? knockoutParticipantCount,
     int? knockoutAdvancingCount,
     int? knockoutBracketSize,
@@ -957,6 +1065,10 @@ class TournamentStage {
         groupMatchmakingStrategies ?? this.groupMatchmakingStrategies,
     groupMatchmakingRatings:
         groupMatchmakingRatings ?? this.groupMatchmakingRatings,
+    swissFirstRoundMode: swissFirstRoundMode ?? this.swissFirstRoundMode,
+    swissFirstRoundSeed: swissFirstRoundSeed ?? this.swissFirstRoundSeed,
+    swissFirstRoundAlgorithmVersion:
+        swissFirstRoundAlgorithmVersion ?? this.swissFirstRoundAlgorithmVersion,
     groupTieBreakers: groupTieBreakers ?? this.groupTieBreakers,
     allowGroupTieBreakDeciders:
         allowGroupTieBreakDeciders ?? this.allowGroupTieBreakDeciders,
@@ -1027,6 +1139,9 @@ class TournamentStage {
     groupMaxGamesPerPlayer: groupMaxGamesPerPlayer,
     groupMatchmakingStrategies: groupMatchmakingStrategies,
     groupMatchmakingRatings: groupMatchmakingRatings,
+    swissFirstRoundMode: swissFirstRoundMode,
+    swissFirstRoundSeed: swissFirstRoundSeed,
+    swissFirstRoundAlgorithmVersion: swissFirstRoundAlgorithmVersion,
     groupTieBreakers: groupTieBreakers,
     allowGroupTieBreakDeciders: allowGroupTieBreakDeciders,
     tieBreakGameFormat: tieBreakGameFormat,
@@ -1111,6 +1226,9 @@ class TournamentStage {
     groupMaxGamesPerPlayer: groupMaxGamesPerPlayer,
     groupMatchmakingStrategies: groupMatchmakingStrategies,
     groupMatchmakingRatings: groupMatchmakingRatings,
+    swissFirstRoundMode: swissFirstRoundMode,
+    swissFirstRoundSeed: swissFirstRoundSeed,
+    swissFirstRoundAlgorithmVersion: swissFirstRoundAlgorithmVersion,
     groupTieBreakers: groupTieBreakers,
     allowGroupTieBreakDeciders: allowGroupTieBreakDeciders,
     tieBreakGameFormat: tieBreakGameFormat,
@@ -1354,7 +1472,7 @@ class CreatedTournament {
         : LeagueMatch.fromJson(
             Map<String, dynamic>.from(json['leagueMatch'] as Map),
           );
-    return CreatedTournament(
+    final restored = CreatedTournament(
       id: json['id'] as String?,
       createdAt: _dateTimeFromJson(json['createdAt']),
       tournamentDate: _dateTimeFromJson(json['tournamentDate']),
@@ -1510,6 +1628,53 @@ class CreatedTournament {
         json['acknowledgedGroupEndReviews'],
       ).toSet(),
     );
+    restored._normalizePersistedMatchResults();
+    return restored;
+  }
+
+  void _normalizePersistedMatchResults() {
+    for (var stageIndex = 0; stageIndex < runStages.length; stageIndex++) {
+      if (stageIndex >= stages.length) break;
+      final runStage = runStages[stageIndex];
+      final matches = switch (runStage) {
+        GroupTournamentRunStage(:final groups) => groups.expand(
+          (group) => group.matches,
+        ),
+        KnockoutTournamentRunStage(:final matches) => matches,
+        _ => const <GroupMatch>[],
+      };
+      for (final match in matches) {
+        if (match.isAnnulled || match.matchOutcome == MatchOutcome.voided) {
+          continue;
+        }
+        if (match.matchOutcome == MatchOutcome.abandoned) continue;
+        if (match.matchOutcome == MatchOutcome.walkover ||
+            match.matchOutcome == MatchOutcome.forfeit) {
+          if (!match.hasResult) match.matchOutcome = MatchOutcome.abandoned;
+          continue;
+        }
+        if (!match.hasScore) continue;
+        final winnerRequired =
+            !match.isKratzer &&
+            (match.isDecider ||
+                runStage is KnockoutTournamentRunStage ||
+                runStage is GroupTournamentRunStage &&
+                    runStage.groups.any(
+                      (group) =>
+                          const {
+                            'mini_knockout',
+                            'double_knockout',
+                            'triple_knockout',
+                          }.contains(group.playType) &&
+                          group.matches.contains(match),
+                    ));
+        if (winnerRequired && match.winner == null) {
+          match.matchOutcome = MatchOutcome.abandoned;
+        } else if (match.winner == null) {
+          match.matchOutcome = MatchOutcome.draw;
+        }
+      }
+    }
   }
 
   final String id;
@@ -2008,6 +2173,14 @@ class KratzerLifeChange {
   };
 }
 
+/// A result's operational status is distinct from its optional score.
+///
+/// `regular` covers scored matches (including a score-derived draw). A
+/// `walkover` or `forfeit` may carry a winner without a played-leg score.
+/// `abandoned` remains unresolved until replayed; `voided` is resolved but
+/// contributes no result to standings.
+enum MatchOutcome { regular, draw, walkover, forfeit, abandoned, voided }
+
 class GroupMatch {
   GroupMatch({
     this.homePlayer,
@@ -2021,6 +2194,8 @@ class GroupMatch {
     this.awayLegs,
     this.homeSets,
     this.awaySets,
+    this.matchOutcome = MatchOutcome.regular,
+    this.outcomeWinnerParticipantId,
     this.allowsBye = false,
     this.placementKey,
     this.placementRank,
@@ -2061,6 +2236,8 @@ class GroupMatch {
       awayLegs: json['awayLegs'] as int?,
       homeSets: json['homeSets'] as int?,
       awaySets: json['awaySets'] as int?,
+      matchOutcome: _matchOutcomeFromJson(json['matchOutcome']),
+      outcomeWinnerParticipantId: json['outcomeWinnerParticipantId'] as String?,
       allowsBye: json['allowsBye'] as bool? ?? false,
       placementKey: json['placementKey'] as String?,
       placementRank: json['placementRank'] as int?,
@@ -2116,6 +2293,8 @@ class GroupMatch {
   int? awayLegs;
   int? homeSets;
   int? awaySets;
+  MatchOutcome matchOutcome;
+  String? outcomeWinnerParticipantId;
   bool get hasSetScore => homeSets != null && awaySets != null;
   int? get homeScore => hasSetScore ? homeSets : homeLegs;
   int? get awayScore => hasSetScore ? awaySets : awayLegs;
@@ -2134,6 +2313,14 @@ class GroupMatch {
             : scratchedPlayer == null
             ? 'Noch offen'
             : 'Kratzer: ${scratchedPlayer!.name}'
+      : matchOutcome == MatchOutcome.walkover
+      ? 'Walkover · ${winner?.name ?? 'Sieger unbekannt'}'
+      : matchOutcome == MatchOutcome.forfeit
+      ? 'Aufgabe · ${winner?.name ?? 'Sieger unbekannt'}'
+      : matchOutcome == MatchOutcome.abandoned
+      ? 'Abgebrochen · Wiederholung erforderlich'
+      : matchOutcome == MatchOutcome.voided
+      ? 'Annulliert'
       : withdrawalIgnored
       ? 'Nicht gewertet'
       : '$homeScore:$awayScore${hasSetScore ? ' Sets' : ''}${withdrawalSignature != null && !withdrawalHadResult ? ' · kampflos' : ''}';
@@ -2157,6 +2344,71 @@ class GroupMatch {
   List<KratzerLifeChange> kratzerLifeChanges;
   int manualScratchAdjustment;
   int? fixedScheduleOrder;
+  void clearOutcome() {
+    matchOutcome = MatchOutcome.regular;
+    outcomeWinnerParticipantId = null;
+  }
+
+  void markWalkover(TournamentPlayer winner) {
+    if (!hasPlayers ||
+        (winner != homePlayer && winner != awayPlayer) ||
+        isResolved) {
+      throw StateError(
+        'Walkover benötigt ein offenes Match und einen Teilnehmer als Sieger.',
+      );
+    }
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.walkover;
+    outcomeWinnerParticipantId = winner.tournamentIdentity;
+  }
+
+  void markForfeit(TournamentPlayer winner) {
+    if (!hasPlayers ||
+        (winner != homePlayer && winner != awayPlayer) ||
+        isResolved) {
+      throw StateError(
+        'Forfeit benötigt ein offenes Match und einen Teilnehmer als Sieger.',
+      );
+    }
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.forfeit;
+    outcomeWinnerParticipantId = winner.tournamentIdentity;
+  }
+
+  void markAbandoned() {
+    if (!hasPlayers || isResolved) {
+      throw StateError('Abbruchstatus benötigt ein offenes Match.');
+    }
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.abandoned;
+    outcomeWinnerParticipantId = null;
+  }
+
+  void markVoided() {
+    if (!hasPlayers || isResolved) {
+      throw StateError('Annullierung benötigt ein offenes Match.');
+    }
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.voided;
+    outcomeWinnerParticipantId = null;
+  }
+
   bool get countsForStatistics =>
       hasResult &&
       !isKratzer &&
@@ -2181,12 +2433,30 @@ class GroupMatch {
       ? scratchedPlayer != null ||
             kratzerLifeChanges.isNotEmpty ||
             manualScratchAdjustment != 0
-      : hasScore && !isAnnulled;
+      : !isAnnulled &&
+            matchOutcome != MatchOutcome.abandoned &&
+            matchOutcome != MatchOutcome.voided &&
+            (matchOutcome == MatchOutcome.walkover ||
+                    matchOutcome == MatchOutcome.forfeit
+                ? hasPlayers &&
+                      outcomeWinnerParticipantId != null &&
+                      outcomeWinnerParticipantId!.isNotEmpty &&
+                      (outcomeWinnerParticipantId ==
+                              homePlayer?.tournamentIdentity ||
+                          outcomeWinnerParticipantId ==
+                              awayPlayer?.tournamentIdentity)
+                : matchOutcome == MatchOutcome.draw
+                ? hasScore && homeScore == awayScore
+                : hasScore);
   bool get hasTeamParticipant =>
       homePlayer?.isTeam == true ||
       awayPlayer?.isTeam == true ||
       players.any((player) => player.isTeam);
-  bool get isResolved => isAnnulled || hasResult || winner != null;
+  bool get isResolved =>
+      isAnnulled ||
+      matchOutcome == MatchOutcome.voided ||
+      hasResult ||
+      winner != null;
 
   TournamentPlayer? get winner {
     if (isKratzer) return null;
@@ -2196,9 +2466,23 @@ class GroupMatch {
     if (allowsBye && awayPlayer != null && homePlayer == null) {
       return awayPlayer;
     }
-    if (!hasResult) {
+    if (matchOutcome == MatchOutcome.abandoned ||
+        matchOutcome == MatchOutcome.voided ||
+        isAnnulled) {
       return null;
     }
+    if (matchOutcome == MatchOutcome.walkover ||
+        matchOutcome == MatchOutcome.forfeit) {
+      if (!hasResult) return null;
+      if (outcomeWinnerParticipantId == homePlayer?.tournamentIdentity) {
+        return homePlayer;
+      }
+      if (outcomeWinnerParticipantId == awayPlayer?.tournamentIdentity) {
+        return awayPlayer;
+      }
+      return null;
+    }
+    if (!hasResult) return null;
     if (homeScore! == awayScore!) {
       return null;
     }
@@ -2233,6 +2517,10 @@ class GroupMatch {
       'awayLegs': awayLegs,
       'homeSets': homeSets,
       'awaySets': awaySets,
+      if (matchOutcome != MatchOutcome.regular)
+        'matchOutcome': matchOutcome.name,
+      if (outcomeWinnerParticipantId != null)
+        'outcomeWinnerParticipantId': outcomeWinnerParticipantId,
       'allowsBye': allowsBye,
       'placementKey': placementKey,
       'placementRank': placementRank,
@@ -2355,6 +2643,20 @@ class QualificationPlan {
     this.playoffWinnerCountOverride,
   });
 
+  QualificationPlan.immutable({
+    required this.totalQualifiers,
+    required this.fixedPerGroup,
+    required this.extraCount,
+    required this.extraRank,
+    required this.eligibleGroupSize,
+    required List<int> extraGroups,
+    List<int> fixedByGroup = const [],
+    Map<String, QualificationPlaceStatus> placeStatuses = const {},
+    this.playoffWinnerCountOverride,
+  }) : extraGroups = List.unmodifiable(extraGroups),
+       fixedByGroup = List.unmodifiable(fixedByGroup),
+       placeStatuses = Map.unmodifiable(placeStatuses);
+
   final int totalQualifiers;
   final int fixedPerGroup;
   final int extraCount;
@@ -2403,7 +2705,7 @@ class QualificationPlan {
   }
 
   factory QualificationPlan.fromJson(Map<String, dynamic> json) {
-    return QualificationPlan(
+    return QualificationPlan.immutable(
       totalQualifiers: json['totalQualifiers'] as int? ?? 0,
       fixedPerGroup: json['fixedPerGroup'] as int? ?? 0,
       extraCount: json['extraCount'] as int? ?? 0,

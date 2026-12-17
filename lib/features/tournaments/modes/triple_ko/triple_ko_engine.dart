@@ -10,11 +10,15 @@ typedef TripleSources = ({TripleSource? first, TripleSource? second});
 /// Each loss bracket consumes every round of the preceding bracket.
 /// Progression and the graphical bracket share these source edges.
 class TripleKoEngine {
-  static List<List<GroupMatch>> build(List<GroupMatch> first, {int lossLimit = 3}) =>
-      _plan(first, lossLimit).rounds;
+  static List<List<GroupMatch>> build(
+    List<GroupMatch> first, {
+    int lossLimit = 3,
+  }) => _plan(first, lossLimit).rounds;
 
   static _TriplePlan _plan(List<GroupMatch> first, int lossLimit) {
-    if (lossLimit < 2 || lossLimit > 10) throw ArgumentError.value(lossLimit, 'lossLimit');
+    if (lossLimit < 2 || lossLimit > 10) {
+      throw ArgumentError.value(lossLimit, 'lossLimit');
+    }
     final rounds = <List<GroupMatch>>[first];
     final edges = <GroupMatch, TripleSources>{};
     List<GroupMatch> addRound(List<TripleSource> pool, int losses, int number) {
@@ -171,7 +175,10 @@ class TripleKoEngine {
       losses.update(loser.name, (n) => n + 1, ifAbsent: () => 1);
       origins[m.winner!.name] = (match: m, loser: false);
       origins[loser.name] = (match: m, loser: true);
-      if (losses[loser.name]! >= limit || (finalEndsTournament && pool.length == 2)) pool.remove(loser);
+      if (losses[loser.name]! >= limit ||
+          (finalEndsTournament && pool.length == 2)) {
+        pool.remove(loser);
+      }
     }
     if (update) {
       rounds
@@ -200,6 +207,7 @@ class TripleKoEngine {
       m.homeSets = null;
       m.awaySets = null;
       m.awayLegs = null;
+      m.clearOutcome();
       m.isAnnulled = false;
       m.boardNumber = null;
       m.startedAt = null;

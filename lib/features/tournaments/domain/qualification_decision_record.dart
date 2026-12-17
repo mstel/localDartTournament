@@ -46,6 +46,7 @@ class QualificationDecisionRecord {
     required this.reason,
     required this.tieBreakers,
     required this.participants,
+    this.sourceFingerprint = '',
     this.seed,
     this.matchResults = const [],
     this.resolvedOrder = const [],
@@ -59,6 +60,7 @@ class QualificationDecisionRecord {
   final String reason;
   final List<String> tieBreakers;
   final List<QualificationDecisionParticipant> participants;
+  final String sourceFingerprint;
   final int? seed;
   final List<String> matchResults;
   final List<String> resolvedOrder;
@@ -75,6 +77,7 @@ class QualificationDecisionRecord {
     reason: reason,
     tieBreakers: tieBreakers,
     participants: participants,
+    sourceFingerprint: sourceFingerprint,
     seed: seed,
     matchResults: matchResults ?? this.matchResults,
     resolvedOrder: resolvedOrder ?? this.resolvedOrder,
@@ -99,6 +102,7 @@ class QualificationDecisionRecord {
             if (item is Map<String, dynamic>)
               QualificationDecisionParticipant.fromJson(item),
         ],
+        sourceFingerprint: json['sourceFingerprint'] as String? ?? '',
         seed: json['seed'] as int?,
         matchResults: [
           for (final item in json['matchResults'] as List? ?? const [])
@@ -121,6 +125,7 @@ class QualificationDecisionRecord {
     'participants': participants
         .map((participant) => participant.toJson())
         .toList(),
+    if (sourceFingerprint.isNotEmpty) 'sourceFingerprint': sourceFingerprint,
     if (seed != null) 'seed': seed,
     if (matchResults.isNotEmpty) 'matchResults': matchResults,
     if (resolvedOrder.isNotEmpty) 'resolvedOrder': resolvedOrder,

@@ -43,8 +43,8 @@ class GroupStandingsEngine {
         );
         if (comparison != 0) return comparison;
         if (tournament != null && group.tieResolutionSeed != 0) {
-          final aId = a.player.profileId ?? a.player.name;
-          final bId = b.player.profileId ?? b.player.name;
+          final aId = a.player.tournamentIdentity;
+          final bId = b.player.tournamentIdentity;
           final drawComparison =
               _stableTieDrawKey(
                 '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$aId',
@@ -70,7 +70,8 @@ class GroupStandingsEngine {
       ];
     }
     final standings = {
-      for (final player in group.players) player.name: PlayerStanding(player),
+      for (final player in group.players)
+        player.tournamentIdentity: PlayerStanding(player),
     };
     for (final standing in standings.values) {
       standing.eloRating = _eloFor(tournament, standing.player);
@@ -91,8 +92,8 @@ class GroupStandingsEngine {
       final homePlayer = match.homePlayer;
       final awayPlayer = match.awayPlayer;
       if (homePlayer == null || awayPlayer == null) continue;
-      final home = standings[homePlayer.name];
-      final away = standings[awayPlayer.name];
+      final home = standings[homePlayer.tournamentIdentity];
+      final away = standings[awayPlayer.tournamentIdentity];
       if (home == null || away == null) continue;
       final homeLegs = match.homeLegs ?? 0;
       final awayLegs = match.awayLegs ?? 0;
@@ -156,8 +157,8 @@ class GroupStandingsEngine {
       );
       if (comparison != 0) return comparison;
       if (tournament != null && group.tieResolutionSeed != 0) {
-        final aId = a.player.profileId ?? a.player.name;
-        final bId = b.player.profileId ?? b.player.name;
+        final aId = a.player.tournamentIdentity;
+        final bId = b.player.tournamentIdentity;
         final drawComparison =
             _stableTieDrawKey(
               '${tournament.id}|${group.tieResolutionSeed}|${group.name}|$aId',

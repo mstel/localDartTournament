@@ -5,9 +5,16 @@ import 'order_of_play/order_of_play_controller.dart';
 
 class PlayerWithdrawalService {
   const PlayerWithdrawalService();
-  static String key(TournamentPlayer p) => p.profileId ?? p.name;
+  static String key(TournamentPlayer p) => p.tournamentIdentity;
   static PlayerWithdrawal? policy(CreatedTournament t, TournamentPlayer p) =>
-      t.withdrawals.where((w) => w.playerKey == key(p)).firstOrNull;
+      t.withdrawals
+          .where((w) =>
+              w.playerKey == key(p) ||
+              // Older tournament files keyed local players by display name.
+              (p.participantId.isEmpty &&
+                  p.profileId == null &&
+                  w.playerKey == p.name))
+          .firstOrNull;
 
   bool canRestore(PlayerWithdrawal withdrawal, int activeStageIndex) =>
       withdrawal.stageIndex == activeStageIndex;
@@ -56,6 +63,8 @@ class PlayerWithdrawalService {
           m.awayLegs = null;
           m.homeSets = null;
           m.awaySets = null;
+          m.matchOutcome = MatchOutcome.regular;
+          m.outcomeWinnerParticipantId = null;
           m.isAnnulled = false;
         }
         m.withdrawalSignature = null;
@@ -88,6 +97,14 @@ class PlayerWithdrawalService {
         m.homeSets = format.bestOfSets > 1 ? (homeWins ? sets : 0) : null;
         m.awaySets = format.bestOfSets > 1 ? (away == null ? sets : 0) : null;
         m.isAnnulled = home != null && away != null;
+        m.matchOutcome = m.isAnnulled
+            ? MatchOutcome.voided
+            : wasPlayed
+            ? MatchOutcome.forfeit
+            : MatchOutcome.walkover;
+        m.outcomeWinnerParticipantId = m.isAnnulled
+            ? null
+            : (home == null ? m.homePlayer : m.awayPlayer)?.tournamentIdentity;
         m.finishedAt = rules
             .map((r) => r.createdAt)
             .reduce((a, b) => a.isAfter(b) ? a : b);
@@ -106,6 +123,8 @@ class PlayerWithdrawalService {
     'homeSets': match.homeSets,
     'awaySets': match.awaySets,
     'isAnnulled': match.isAnnulled,
+    'matchOutcome': match.matchOutcome.name,
+    'outcomeWinnerParticipantId': match.outcomeWinnerParticipantId,
     'boardNumber': match.boardNumber,
     'startedAt': match.startedAt?.toUtc().toIso8601String(),
     'finishedAt': match.finishedAt?.toUtc().toIso8601String(),
@@ -132,6 +151,9 @@ class PlayerWithdrawalService {
       ..homeSets = snapshot['homeSets'] as int?
       ..awaySets = snapshot['awaySets'] as int?
       ..isAnnulled = snapshot['isAnnulled'] as bool? ?? false
+      ..matchOutcome = _matchOutcome(snapshot['matchOutcome'])
+      ..outcomeWinnerParticipantId =
+          snapshot['outcomeWinnerParticipantId'] as String?
       ..boardNumber = snapshot['boardNumber'] as int?
       ..startedAt = _date(snapshot['startedAt'])
       ..finishedAt = _date(snapshot['finishedAt'])
@@ -151,6 +173,11 @@ class PlayerWithdrawalService {
 
   DateTime? _date(Object? value) =>
       value is String ? DateTime.tryParse(value) : null;
+
+  MatchOutcome _matchOutcome(Object? value) => MatchOutcome.values.firstWhere(
+    (outcome) => outcome.name == value,
+    orElse: () => MatchOutcome.regular,
+  );
 
   TournamentPlayer? _player(Object? value) => value is Map
       ? TournamentPlayer.fromJson(Map<String, dynamic>.from(value))

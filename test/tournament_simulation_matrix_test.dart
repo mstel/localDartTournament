@@ -84,5 +84,100 @@ void main() {
         throwsA(isA<TournamentSimulationFailure>()),
       );
     });
+
+    test('generated small-field phase combinations preserve qualifiers', () {
+      final engine = TournamentSimulationEngine();
+      final failures = <String>[];
+      for (var playerCount = 2; playerCount <= 12; playerCount++) {
+        final advancingCount = playerCount.clamp(2, 4);
+        final scenarios = [
+          TournamentSimulationScenario(
+            name: 'generiert RR→KO mit $playerCount Teilnehmern',
+            playerCount: playerCount,
+            stages: [
+              SimulationGroupStageSpec(
+                name: 'Round Robin',
+                qualifiers: advancingCount,
+                groupSizes: [playerCount],
+                fixedPerGroup: advancingCount,
+              ),
+              const SimulationEliminationStageSpec(
+                name: 'Single-KO',
+                qualifiers: 1,
+                lossLimit: 1,
+              ),
+            ],
+          ),
+          TournamentSimulationScenario(
+            name: 'generiert KO→Gruppe mit $playerCount Teilnehmern',
+            playerCount: playerCount,
+            stages: [
+              SimulationEliminationStageSpec(
+                name: 'KO-Vorrunde',
+                qualifiers: advancingCount,
+                lossLimit: 1,
+              ),
+              SimulationGroupStageSpec(
+                name: 'Finalgruppe',
+                qualifiers: 1,
+                groupSizes: [advancingCount],
+                playTypes: const ['round_robin'],
+                fixedPerGroup: 1,
+              ),
+            ],
+          ),
+        ];
+        if (playerCount >= 3) {
+          scenarios.add(
+            TournamentSimulationScenario(
+              name: 'generiert Swiss→Double-KO mit $playerCount Teilnehmern',
+              playerCount: playerCount,
+              stages: [
+                SimulationGroupStageSpec(
+                  name: 'Swiss',
+                  qualifiers: advancingCount,
+                  groupSizes: [playerCount],
+                  playTypes: const ['swiss'],
+                  roundRobinRepeats: const [5],
+                  fixedPerGroup: advancingCount,
+                  swissFirstRoundMode: 'random',
+                  swissFirstRoundSeed: 20261217 + playerCount,
+                ),
+                const SimulationEliminationStageSpec(
+                  name: 'Double-KO',
+                  qualifiers: 1,
+                  lossLimit: 2,
+                ),
+              ],
+            ),
+          );
+        }
+        for (final scenario in scenarios) {
+          try {
+            final report = engine.run(
+              scenario,
+              seed: 20261217 + playerCount,
+              randomResults: true,
+            );
+            expect(
+              report.finalPlayers,
+              hasLength(scenario.stages.last.qualifiers),
+              reason: scenario.name,
+            );
+            for (final stage in report.stageReports) {
+              for (final match in stage.matches) {
+                if (!match.isKratzer) {
+                  expect(match.homePlayer, isNot(match.awayPlayer));
+                  expect(match.winner, isNotNull);
+                }
+              }
+            }
+          } catch (error) {
+            failures.add('${scenario.name}: $error');
+          }
+        }
+      }
+      expect(failures, isEmpty, reason: failures.join('\n'));
+    });
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../domain/tournament_models.dart';
 import '../../domain/engines/group_tie_breaker_engine.dart';
 
@@ -20,7 +22,21 @@ class SwissEngine {
     List<PlayerStanding> table,
   ) => const GroupTieBreakerEngine().medianBuchholz(group, player, table);
 
-  static List<GroupMatch> build(List<TournamentPlayer> players, int rounds) {
+  static List<GroupMatch> build(
+    List<TournamentPlayer> players,
+    int rounds, {
+    String firstRoundMode = 'participant_order',
+    int pairingSeed = 0,
+    int pairingAlgorithmVersion = 1,
+    Map<String, int> ratings = const {},
+  }) {
+    if (pairingAlgorithmVersion != 1) {
+      throw ArgumentError.value(
+        pairingAlgorithmVersion,
+        'pairingAlgorithmVersion',
+        'Nicht unterstützte Swiss-Erstrunden-Algorithmusversion.',
+      );
+    }
     if (players.length < 3 ||
         rounds < 1 ||
         rounds > maximumRounds(players.length)) {
@@ -28,10 +44,28 @@ class SwissEngine {
         'Swiss benötigt mindestens 3 Teilnehmer und höchstens ${maximumRounds(players.length)} Runden.',
       );
     }
+    final firstRoundPlayers = List<TournamentPlayer>.of(players);
+    switch (firstRoundMode) {
+      case 'random':
+        firstRoundPlayers.shuffle(Random(pairingSeed));
+      case 'ratings':
+        int rating(TournamentPlayer player) =>
+            ratings[player.profileId] ??
+            ratings[player.participantId] ??
+            ratings[player.name] ??
+            ratings[player.name.trim().toLowerCase()] ??
+            0;
+        firstRoundPlayers.sort((a, b) {
+          final byRating = rating(b).compareTo(rating(a));
+          return byRating != 0
+              ? byRating
+              : players.indexOf(a).compareTo(players.indexOf(b));
+        });
+    }
     final group = TournamentGroup(
       name: 'Swiss',
       playType: 'swiss',
-      players: players,
+      players: firstRoundPlayers,
       matches: [
         for (var r = 1; r <= rounds; r++)
           for (var i = 0; i < (players.length + 1) ~/ 2; i++)
@@ -75,8 +109,8 @@ class SwissEngine {
         final p = home ? m.homePlayer! : m.awayPlayer!;
         final row = rows[p]!;
         row.played++;
-        row.legsFor += home ? m.homeLegs! : m.awayLegs!;
-        row.legsAgainst += home ? m.awayLegs! : m.homeLegs!;
+        row.legsFor += (home ? m.homeLegs : m.awayLegs) ?? 0;
+        row.legsAgainst += (home ? m.awayLegs : m.homeLegs) ?? 0;
         if (m.winner == null) {
           row.draws++;
           row.points++;
@@ -113,6 +147,7 @@ class SwissEngine {
     TournamentGroup group, {
     List<String> tieBreakers = defaultSwissTieBreakers,
     Map<String, int> eloRatings = const {},
+    int pairingSearchBudget = 100000,
   }) {
     final rounds =
         group.matches
@@ -151,11 +186,15 @@ class SwissEngine {
           .map((m) => m.winner)
           .toSet();
       var attempts = 0;
+      var searchBudgetReached = false;
       List<(TournamentPlayer, TournamentPlayer)>? pair(
         List<TournamentPlayer> remaining,
       ) {
         if (remaining.isEmpty) return [];
-        if (++attempts > 100000) return null;
+        if (++attempts > pairingSearchBudget) {
+          searchBudgetReached = true;
+          return null;
+        }
         final a = remaining.first;
         final opponents = remaining.skip(1).where((b) => !met(a, b)).toList()
           ..sort((b, c) {
@@ -189,6 +228,12 @@ class SwissEngine {
         }
       }
       if (pairs == null) {
+        if (searchBudgetReached) {
+          throw StateError(
+            'Swiss: Suchlimit von $pairingSearchBudget Versuchen erreicht; '
+            'es ist nicht geklärt, ob eine wiederholungsfreie Paarung existiert.',
+          );
+        }
         throw StateError('Swiss: Keine Paarung ohne Wiederholung möglich.');
       }
       for (var i = 0; i < pairs.length; i++) {

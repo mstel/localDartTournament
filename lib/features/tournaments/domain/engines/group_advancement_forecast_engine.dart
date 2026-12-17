@@ -636,7 +636,7 @@ class GroupAdvancementForecastEngine {
     }
   }
 
-  String _playerKey(TournamentPlayer player) => player.profileId ?? player.name;
+  String _playerKey(TournamentPlayer player) => player.tournamentIdentity;
 }
 
 class _SimulatedStanding {

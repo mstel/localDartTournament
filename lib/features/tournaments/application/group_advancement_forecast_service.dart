@@ -57,7 +57,7 @@ class GroupAdvancementForecastService {
     final playerData = <String, GroupAdvancementPlayerData>{};
     for (final group in stage.groups) {
       for (final player in group.players) {
-        final key = player.profileId ?? player.name;
+        final key = player.tournamentIdentity;
         final id =
             player.profileId ?? profileByName[player.name.trim().toLowerCase()];
         if (id == null) continue;

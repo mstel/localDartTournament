@@ -577,8 +577,8 @@ class GroupTieBreakerEngine {
         continue;
       }
       final isHome = match.homePlayer == player;
-      final forLegs = isHome ? match.homeLegs! : match.awayLegs!;
-      final againstLegs = isHome ? match.awayLegs! : match.homeLegs!;
+      final forLegs = (isHome ? match.homeLegs : match.awayLegs) ?? 0;
+      final againstLegs = (isHome ? match.awayLegs : match.homeLegs) ?? 0;
       legsFor += forLegs;
       legsAgainst += againstLegs;
       points += match.winner == player
@@ -615,10 +615,14 @@ class GroupTieBreakerEngine {
           (home == first.player && away == second.player) ||
           (home == second.player && away == first.player);
       if (!isDirectDecisionMatch) continue;
-      final firstIsHome = home.name == first.player.name;
-      final firstIsAway = away.name == first.player.name;
-      final secondIsHome = home.name == second.player.name;
-      final secondIsAway = away.name == second.player.name;
+      final firstIsHome =
+          home.tournamentIdentity == first.player.tournamentIdentity;
+      final firstIsAway =
+          away.tournamentIdentity == first.player.tournamentIdentity;
+      final secondIsHome =
+          home.tournamentIdentity == second.player.tournamentIdentity;
+      final secondIsAway =
+          away.tournamentIdentity == second.player.tournamentIdentity;
       final homeLegs = match.homeLegs ?? 0;
       final awayLegs = match.awayLegs ?? 0;
       if (firstIsHome || firstIsAway) {
@@ -640,14 +644,16 @@ class GroupTieBreakerEngine {
         }
       }
       if (firstIsHome || firstIsAway) {
-        firstPoints += match.winner?.name == first.player.name
+        firstPoints +=
+            match.winner?.tournamentIdentity == first.player.tournamentIdentity
             ? 3
             : match.winner == null
             ? 1
             : 0;
       }
       if (secondIsHome || secondIsAway) {
-        secondPoints += match.winner?.name == second.player.name
+        secondPoints +=
+            match.winner?.tournamentIdentity == second.player.tournamentIdentity
             ? 3
             : match.winner == null
             ? 1

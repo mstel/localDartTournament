@@ -32,17 +32,39 @@ List<TournamentStage> preserveExistingGroupAssignment({
 
   final oldStage = existing.runStages.first as GroupTournamentRunStage;
   final ordered = oldStage.groups.expand((group) => group.players).toList();
-  String identity(TournamentPlayer player) =>
-      player.profileId ?? player.name.trim().toLowerCase();
-  final currentByIdentity = {
-    for (final player in players) identity(player): player,
+  final currentByParticipantId = {
+    for (final player in players)
+      if (player.participantId.isNotEmpty) player.participantId: player,
   };
+  final currentByProfileId = {
+    for (final player in players)
+      if (player.profileId != null) player.profileId!: player,
+  };
+  final currentByName = <String, List<TournamentPlayer>>{};
+  final previousByName = <String, int>{};
+  for (final player in players) {
+    currentByName.putIfAbsent(player.name, () => []).add(player);
+  }
+  for (final player in ordered) {
+    previousByName.update(player.name, (count) => count + 1, ifAbsent: () => 1);
+  }
   final preserved = <TournamentPlayer>[];
   final seen = <String>{};
   for (final player in ordered) {
-    final key = identity(player);
-    final current = currentByIdentity[key];
-    if (current != null && seen.add(key)) preserved.add(current);
+    final current =
+        currentByParticipantId[player.participantId] ??
+        (player.profileId == null
+            ? null
+            : currentByProfileId[player.profileId]);
+    final uniqueNameMatches = currentByName[player.name];
+    final match =
+        current ??
+        (previousByName[player.name] == 1 && uniqueNameMatches?.length == 1
+            ? uniqueNameMatches!.single
+            : null);
+    if (match != null && seen.add(match.tournamentIdentity)) {
+      preserved.add(match);
+    }
   }
   final slotsNeeded = nextStage.groupSizes.fold<int>(
     0,
@@ -50,7 +72,7 @@ List<TournamentStage> preserveExistingGroupAssignment({
   );
   for (final player in players) {
     if (preserved.length >= slotsNeeded) break;
-    if (seen.add(identity(player))) preserved.add(player);
+    if (seen.add(player.tournamentIdentity)) preserved.add(player);
   }
   if (preserved.length != slotsNeeded) return stages;
   final slotOrder = preserved

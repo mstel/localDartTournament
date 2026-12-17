@@ -148,8 +148,10 @@ class QualificationCertainty {
                   match.awayPlayer?.name == first.player.name)),
     )) {
       final firstIsHome = match.homePlayer?.name == first.player.name;
-      final firstMatchLegs = firstIsHome ? match.homeLegs! : match.awayLegs!;
-      final secondMatchLegs = firstIsHome ? match.awayLegs! : match.homeLegs!;
+      final firstMatchLegs =
+          (firstIsHome ? match.homeLegs : match.awayLegs) ?? 0;
+      final secondMatchLegs =
+          (firstIsHome ? match.awayLegs : match.homeLegs) ?? 0;
       firstLegs += firstMatchLegs;
       secondLegs += secondMatchLegs;
       if (match.winner?.name == first.player.name) {

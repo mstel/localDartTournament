@@ -1,8 +1,8 @@
 # Turnierspeicher: Schema und Migrationen
 
-Stand: 2026-11-17. Die führende Versionskonstante ist
+Stand: 2026-12-17. Die führende Versionskonstante ist
 `TournamentStorage.schemaVersion` in
-`lib/features/tournaments/data/tournament_storage.dart` (aktuell **54**).
+`lib/features/tournaments/data/tournament_storage.dart` (aktuell **59**).
 Änderungen an gespeicherten Turnierdaten müssen die Version dort, diese
 Chronik und die Migrations-/Backup-Tests gemeinsam aktualisieren. Ältere
 Speicherstände werden beim nächsten Schreiben auf die aktuelle Version
@@ -40,6 +40,11 @@ versionsgebundene Sicherung an. Höhere unbekannte Versionen werden abgelehnt.
 | 46–52 | Weitere featurebezogene Feld- und Migrationsschritte; im Quelltext nicht einzeln dokumentiert | Bestehende Felder bleiben über Model-Defaults lesbar |
 | 53 | Konfigurierbare Tie-Breaker sowie Swiss-Median-Buchholz | Alte Swiss-Tie-Breaker erhalten die bestehende Buchholz-Regel; explizite neue Auswahlen bleiben erhalten |
 | 54 | Persistiertes Protokoll knapper Qualifikationsentscheidungen | Ältere Turniere starten mit leerem Entscheidungsprotokoll; bestehende Phasen und Ergebnisse bleiben unverändert |
+| 55 | Stabile IDs für Turnierteilnehmer | Fehlende IDs werden beim Lesen deterministisch aus Profil-ID oder lokalem Namen ergänzt; die Originaldatei wird wie üblich erst beim Speichern migriert |
+| 56 | Reproduzierbare Swiss-Erstrundenpaarung mit gespeicherter Methode, Seed und Algorithmusversion | Bestehende Swiss-Phasen ohne diese Felder behalten die bisherige Teilnehmerreihenfolge und Algorithmusversion 1; gespeicherte Laufzeitpaarungen bleiben unverändert |
+| 57 | Qualifikationsentscheidungen mit Fingerprint ihrer Eingaben | Ältere manuelle und zufällige Grenzentscheidungen ohne Fingerprint gelten als nicht mehr verifizierbar und werden bei der nächsten Korrektur neu entschieden |
+| 58 | Ergebniszustand für regulär, Remis, Walkover, Aufgabe, Abbruch und Annullierung | Alte Scores bleiben regulär; unentschiedene KO-Altresultate werden als offen/wiederholungsbedürftig behandelt; legacy Annulierungen bleiben ohne Wertung |
+| 59 | Teilnahme-ID bei Bestleistungen | Ältere Bestleistungen ohne Teilnahme-ID bleiben lesbar und können weiterhin über Profil-ID/Name angezeigt werden; neue lokale Teilnehmer gleicher Namen werden getrennt gespeichert. |
 
 Der veröffentlichte Tag `v1.0.3+3` setzte die Versionskonstante auf 24;
 `v1.0.4+4` senkte sie ohne eine entsprechende JSON-Migration auf 23 zurück.

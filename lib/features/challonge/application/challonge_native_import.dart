@@ -73,7 +73,10 @@ class ChallongeNativeImport {
           .toList();
     }
 
-    GroupMatch historical(Map<String, dynamic> m) {
+    GroupMatch historical(
+      Map<String, dynamic> m, {
+      bool winnerRequired = false,
+    }) {
       final a = bySourceId['${m['player1_id']}'],
           b = bySourceId['${m['player2_id']}'];
       final bestPerformances = (m['bestPerformances'] as List? ?? const [])
@@ -106,9 +109,43 @@ class ChallongeNativeImport {
           'Spiel ${m['id']} hat keine rekonstruierbaren Teilnehmer.',
         );
       }
-      if (score == null || m['state'] != 'complete') {
+      if (m['state'] != 'complete') {
         throw FormatException(
           'Spiel ${m['id']} (${archived.name}) kann nicht vollständig in eigene Ergebnisse übertragen werden.',
+        );
+      }
+      final sourceWinner = bySourceId['${m['winner_id']}'];
+      if (score == null) {
+        if (sourceWinner == a || sourceWinner == b) {
+          final sourceLabel = '${m['scores_csv'] ?? ''}'.toLowerCase();
+          final outcome =
+              sourceLabel.contains('forfeit') || sourceLabel.contains('ff')
+              ? MatchOutcome.forfeit
+              : MatchOutcome.walkover;
+          return GroupMatch(
+            homePlayer: a,
+            awayPlayer: b,
+            round: (m['round'] as int? ?? 1).abs(),
+            matchOutcome: outcome,
+            outcomeWinnerParticipantId: sourceWinner!.participantId,
+            startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
+            finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
+            bestPerformances: bestPerformances,
+          );
+        }
+        if (sourceWinner == null && !winnerRequired) {
+          return GroupMatch(
+            homePlayer: a,
+            awayPlayer: b,
+            round: (m['round'] as int? ?? 1).abs(),
+            matchOutcome: MatchOutcome.voided,
+            startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
+            finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
+            bestPerformances: bestPerformances,
+          );
+        }
+        throw FormatException(
+          'Abgeschlossenes Spiel ${m['id']} hat weder einen eindeutigen Sieger noch ein gültiges Ergebnis.',
         );
       }
       final result = GroupMatch(
@@ -117,12 +154,16 @@ class ChallongeNativeImport {
         round: (m['round'] as int? ?? 1).abs(),
         homeLegs: int.parse(score[1]!),
         awayLegs: int.parse(score[2]!),
+        matchOutcome: int.parse(score[1]!) == int.parse(score[2]!)
+            ? MatchOutcome.draw
+            : MatchOutcome.regular,
         startedAt: DateTime.tryParse('${m['started_at'] ?? ''}'),
         finishedAt: DateTime.tryParse('${m['completed_at'] ?? ''}'),
         bestPerformances: bestPerformances,
       );
-      if (_optionalPlayerIdentity(result.winner) !=
-          _optionalPlayerIdentity(bySourceId['${m['winner_id']}'])) {
+      if ((winnerRequired && result.winner == null) ||
+          _optionalPlayerIdentity(result.winner) !=
+              _optionalPlayerIdentity(sourceWinner)) {
         throw FormatException('Widersprüchlicher Sieger in Spiel ${m['id']}.');
       }
       return result;
@@ -343,7 +384,7 @@ class ChallongeNativeImport {
     if (finals.isNotEmpty) {
       // Validate even source bye rows before replay or member creation.
       for (final m in finals) {
-        historical(m);
+        historical(m, winnerRequired: true);
       }
       final entrants = members(finals);
       final firstRound = finals
@@ -456,12 +497,14 @@ class ChallongeNativeImport {
             .toList();
 
         void applyResult(GroupMatch target, Map<String, dynamic> sourceMatch) {
-          final result = historical(sourceMatch);
+          final result = historical(sourceMatch, winnerRequired: true);
           target
             ..homePlayer = result.homePlayer
             ..awayPlayer = result.awayPlayer
             ..homeLegs = result.homeLegs
             ..awayLegs = result.awayLegs
+            ..matchOutcome = result.matchOutcome
+            ..outcomeWinnerParticipantId = result.outcomeWinnerParticipantId
             ..startedAt = result.startedAt
             ..finishedAt = result.finishedAt
             ..bestPerformances = result.bestPerformances;
@@ -570,7 +613,7 @@ class ChallongeNativeImport {
                   match['player1_id'] != null && match['player2_id'] != null,
             )
             .map((match) {
-              final result = historical(match);
+              final result = historical(match, winnerRequired: true);
               pending.remove(match);
               return GroupMatch(
                 homePlayer: result.homePlayer,
@@ -578,6 +621,8 @@ class ChallongeNativeImport {
                 round: 0,
                 homeLegs: result.homeLegs,
                 awayLegs: result.awayLegs,
+                matchOutcome: result.matchOutcome,
+                outcomeWinnerParticipantId: result.outcomeWinnerParticipantId,
                 placementRank: 3,
                 label: 'Spiel um Platz 3',
                 startedAt: result.startedAt,
@@ -628,11 +673,14 @@ class ChallongeNativeImport {
                 .toList();
             if (candidates.isEmpty) continue;
             final m = candidates.first;
-            final result = historical(m);
+            final result = historical(m, winnerRequired: true);
             final reversed =
                 result.homePlayer!.profileId != target.homePlayer!.profileId;
             target.homeLegs = reversed ? result.awayLegs : result.homeLegs;
             target.awayLegs = reversed ? result.homeLegs : result.awayLegs;
+            target
+              ..matchOutcome = result.matchOutcome
+              ..outcomeWinnerParticipantId = result.outcomeWinnerParticipantId;
             target.startedAt = result.startedAt;
             target.finishedAt = result.finishedAt;
             pending.remove(m);

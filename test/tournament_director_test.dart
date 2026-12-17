@@ -788,6 +788,105 @@ void main() {
     expect(first.entry.match.boardNumber, 1);
     expect(second.entry.match.boardNumber, 2);
   });
+  test('swap keeps both running matches and their start state', () {
+    final t = fixture(boards: 3);
+    final schedule = c.plan(t, 0);
+    final first = schedule.planned[0].entry.match;
+    final second = schedule.planned[1].entry.match;
+    expect(c.start(t, 0, first, 1), isTrue);
+    expect(c.start(t, 0, second, 2), isTrue);
+    final firstStartedAt = first.startedAt;
+    final secondStartedAt = second.startedAt;
+    final firstPlayers = first.startedPlayers;
+    final secondPlayers = second.startedPlayers;
+
+    expect(c.swapRunningMatches(t, 0, first, second), isTrue);
+    expect(first.boardNumber, 2);
+    expect(second.boardNumber, 1);
+    expect(first.startedAt, firstStartedAt);
+    expect(second.startedAt, secondStartedAt);
+    expect(first.startedPlayers, firstPlayers);
+    expect(second.startedPlayers, secondPlayers);
+    final running = c.plan(t, 0).running;
+    expect(
+      running.singleWhere((e) => identical(e.match, first)).match.boardNumber,
+      2,
+    );
+    expect(
+      running.singleWhere((e) => identical(e.match, second)).match.boardNumber,
+      1,
+    );
+
+    final restored = CreatedTournament.fromJson(t.toJson());
+    final restoredMatches =
+        (restored.runStages.first as GroupTournamentRunStage)
+            .groups
+            .first
+            .matches;
+    GroupMatch restoredFor(GroupMatch source) => restoredMatches.singleWhere(
+      (candidate) =>
+          candidate.homePlayer?.name == source.homePlayer?.name &&
+          candidate.awayPlayer?.name == source.awayPlayer?.name &&
+          candidate.round == source.round,
+    );
+    expect(restoredFor(first).boardNumber, 2);
+    expect(restoredFor(second).boardNumber, 1);
+    expect(c.plan(restored, 0).running.length, 2);
+  });
+  test(
+    'moveOrSwapRunningMatch chooses move or swap and reports old boards',
+    () {
+      final t = fixture(boards: 3);
+      final schedule = c.plan(t, 0);
+      final first = schedule.planned[0].entry.match;
+      final second = schedule.planned[1].entry.match;
+      expect(c.start(t, 0, first, 1), isTrue);
+      expect(c.start(t, 0, second, 2), isTrue);
+
+      final moved = c.moveOrSwapRunningMatch(t, 0, first, 3);
+      expect(moved.moved, isTrue);
+      expect(moved.swappedWith, isNull);
+      expect(moved.previousBoard, 1);
+      expect(first.boardNumber, 3);
+
+      final swapped = c.moveOrSwapRunningMatch(t, 0, first, 2);
+      expect(swapped.moved, isTrue);
+      expect(swapped.swappedWith, same(second));
+      expect(swapped.previousBoard, 3);
+      expect(swapped.previousOtherBoard, 2);
+      expect(first.boardNumber, 2);
+      expect(second.boardNumber, 3);
+    },
+  );
+  test('running match cannot move onto a board occupied in another stage', () {
+    final t = fixture(boards: 3);
+    final first = c.plan(t, 0).planned.first.entry.match;
+    expect(c.start(t, 0, first, 1), isTrue);
+    final otherStage = GroupTournamentRunStage(
+      name: 'Zweite Phase',
+      groupPlayType: 'round_robin',
+      qualificationPlan: null,
+      tieBreakers: defaultGroupTieBreakers,
+      groups: [
+        TournamentGroup(
+          name: 'B',
+          playType: 'round_robin',
+          players: t.players,
+          matches: [
+            GroupMatch(
+              homePlayer: t.players[4],
+              awayPlayer: t.players[5],
+              round: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+    t.runStages.add(otherStage);
+    expect(c.start(t, 1, otherStage.groups.first.matches.first, 3), isTrue);
+    expect(c.moveRunningMatch(t, 0, first, 3), isFalse);
+    expect(first.boardNumber, 1);
+  });
   test('search prioritizes running match, excludes completed pairings', () {
     final t = fixture();
     final first = c.plan(t, 0).planned.first;
@@ -799,7 +898,9 @@ void main() {
     );
     expect(
       view.canStart(
-        view.ready.firstWhere((e) => e.players.contains(t.players.first.name)),
+        view.ready.firstWhere(
+          (e) => e.players.contains(t.players.first.tournamentIdentity),
+        ),
       ),
       isFalse,
     );
@@ -836,7 +937,10 @@ void main() {
       await storage.saveTournament(loaded);
       expect((await storage.loadTournaments()).single.blockedBoards, {2});
       expect(await File('${file.path}.v17.bak').exists(), isTrue);
-      expect(jsonDecode(await file.readAsString())['schemaVersion'], 54);
+      expect(
+        jsonDecode(await file.readAsString())['schemaVersion'],
+        TournamentStorage.schemaVersion,
+      );
     },
   );
   test('director mode and strategy persist in tournament JSON', () {
@@ -1406,6 +1510,61 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(resetMatch, same(match));
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('running board card offers move and swap', (tester) async {
+    final tournament = fixture(boards: 3);
+    final controller = const OrderOfPlayController();
+    final schedule = controller.plan(tournament, 0);
+    final first = schedule.planned[0].entry.match;
+    final second = schedule.planned[1].entry.match;
+    expect(controller.start(tournament, 0, first, 1), isTrue);
+    expect(controller.start(tournament, 0, second, 2), isTrue);
+    GroupMatch? movedMatch;
+    int? targetBoard;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TournamentDirectorDashboard(
+              tournament: tournament,
+              activeStage: 0,
+              directorModeEnabled: true,
+              onChange: () async {},
+              onResult: (_) async {},
+              onBlock: (_) async {},
+              onMoveRunningMatch: (match, board) async {
+                movedMatch = match;
+                targetBoard = board;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final moveButtons = find.text('Board wechseln');
+    expect(moveButtons, findsNWidgets(2));
+    await tester.ensureVisible(moveButtons.first);
+    await tester.tap(moveButtons.first);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Auf Board 3 verschieben'), findsOneWidget);
+    expect(find.textContaining('tauschen'), findsWidgets);
+    final swapTile = find
+        .ancestor(
+          of: find.textContaining('tauschen'),
+          matching: find.byType(ListTile),
+        )
+        .first;
+    await tester.ensureVisible(swapTile);
+    await tester.tap(swapTile);
+    await tester.pumpAndSettle();
+
+    expect(movedMatch, isNotNull);
+    expect(targetBoard, 2);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(

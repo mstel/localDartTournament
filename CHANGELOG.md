@@ -1,3 +1,45 @@
+# 5.2.0+186
+
+- **Ergebnisregeln**: KO- und Entscheidungsspiele verlangen einen Sieger;
+  Ergebnisse werden vor dem Speichern zentral gegen das Spielformat geprüft.
+- **Teilnehmeridentität**: Neue Turnierteilnehmer erhalten stabile IDs, sodass
+  auch lokale Teilnehmer mit gleichem Namen unterscheidbar sind. Für
+  Bestandsdaten werden fehlende IDs deterministisch ergänzt.
+- **Turnierleitung**: Laufende Partien können Boards wechseln oder mit einer
+  anderen laufenden Partie tauschen. Gruppenboards werden nur angeboten, wenn
+  die aktive Phase mehrere Gruppen hat.
+- **Tie-Breaker**: Die Erstellung wartet auf das Laden gespeicherter
+  Einstellungen; Buchholz-Kriterien sind auch für normale Gruppen verfügbar.
+- **Double-KO-Finale**: Neue Double-KO-Phasen verwenden standardmäßig das
+  klassische Reset-Final, falls der Losers-Bracket-Sieger das erste Finale
+  gewinnt. Fehlende Werte in alten JSON-Daten behalten aus Kompatibilitäts-
+  gründen die bisherige Regel. Neue Phasen behalten im Erstellungsformular
+  ihre explizite automatische Qualifikationsverteilung.
+- **Swiss**: Die Erstrunde bietet Teilnehmerreihenfolge, Elo-Setzliste oder
+  eine Zufallsreihenfolge mit gespeichertem Seed. Das Suchlimit wird getrennt
+  von einer nachweislich unmöglichen Paarung gemeldet.
+- **Phasenkapazität**: Round-Robin-Erzeugung und Gruppenphasen werden vor dem
+  Erzeugen auf höchstens 500 Begegnungen begrenzt.
+- **Qualifikationsentscheidungen**: Manuelle und zufällige Grenzentscheidungen
+  bleiben nur erhalten, solange betroffene Teilnehmer, Plätze und Werte gleich
+  bleiben. Ungültige Entscheidungen werden bei Korrektur oder Reset verworfen.
+- **Stabilität**: Speicherfehler in der Live-Durchführung zeigen die konkrete
+  Ursache an. Bei fehlgeschlagenem Boardwechsel werden Zuordnungen restauriert.
+- **Kratzer-Handicaps**: Zuordnungen sind ausdrücklich reine Hinweise ohne
+  Spieleffekt; neue Zufallszuordnungen starten nur auf Knopfdruck.
+- **Ergebniszustände**: Reguläres Ergebnis, Remis, Walkover, Aufgabe, Abbruch
+  und Annullierung sind getrennt. KO-Annullierungen bleiben offen, bis eine
+  Wiederholung oder ein eindeutiger Sieger erfasst ist. Im Challonge-Import
+  werden Walkover-Sieger übernommen; KO-Remis ohne Sieger werden abgewiesen.
+- **Turnierspeicher**: Schema 59 ergänzt stabile Teilnehmer-IDs für Teilnehmer
+  und Bestleistungen. Swiss-Erstrundenmethode, Seed und Algorithmusversion
+  sowie Fingerprints für Qualifikationsentscheidungen werden ebenfalls
+  gespeichert.
+  Swiss-Erstrundenmethode, Seed und Algorithmusversion sowie Fingerprints für
+  Qualifikationsentscheidungen. Ältere
+  Turniere erhalten deterministische IDs beim Lesen und werden beim regulären
+  Speichern versioniert angehoben.
+
 # 5.1.8+185
 
 - **Stechen an Qualifikationsgrenzen**: Entscheidungsspiele werden nur noch

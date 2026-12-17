@@ -106,7 +106,7 @@ class ChallongeTournament {
     }
     final players = {
       for (final p in participants)
-        '${p['id']}': TournamentPlayer(
+        '${p['id']}': TournamentPlayer.create(
           profileId: profiles['${p['id']}']?.trim().isNotEmpty == true
               ? profiles['${p['id']}']!.trim()
               : null,

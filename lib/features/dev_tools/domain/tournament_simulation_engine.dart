@@ -57,6 +57,8 @@ class SimulationGroupStageSpec extends SimulationStageSpec {
     this.extraRank = 0,
     this.extraCount = 0,
     this.extraGroups = const [],
+    this.swissFirstRoundMode = 'participant_order',
+    this.swissFirstRoundSeed = 0,
   });
 
   final List<int> groupSizes;
@@ -68,6 +70,8 @@ class SimulationGroupStageSpec extends SimulationStageSpec {
   final int extraRank;
   final int extraCount;
   final List<int> extraGroups;
+  final String swissFirstRoundMode;
+  final int swissFirstRoundSeed;
 }
 
 class SimulationEliminationStageSpec extends SimulationStageSpec {
@@ -207,6 +211,8 @@ class TournamentSimulationEngine {
             groupPlayTypes: spec.playTypes,
             groupRoundRobinRepeats: spec.roundRobinRepeats,
             groupMaxGamesPerPlayer: spec.maxGamesPerPlayer,
+            swissFirstRoundMode: spec.swissFirstRoundMode,
+            swissFirstRoundSeed: spec.swissFirstRoundSeed,
             qualifiedParticipantCount: spec.qualifiers,
             fixedQualifiersByGroup: spec.fixedByGroup.isNotEmpty
                 ? spec.fixedByGroup

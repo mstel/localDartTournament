@@ -36,6 +36,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
     this.showBoardNumber,
     this.onStartOnBoard,
     this.onResetMatch,
+    this.onMoveRunningMatch,
     this.onDeferScheduleMatch,
     this.onPromoteScheduleMatch,
     this.onChooseSchedulePosition,
@@ -81,6 +82,7 @@ class TournamentDirectorDashboard extends StatefulWidget {
   final bool? showBoardNumber;
   final Future<void> Function(int board, {GroupMatch? match})? onStartOnBoard;
   final Future<void> Function(GroupMatch match)? onResetMatch;
+  final Future<void> Function(GroupMatch match, int board)? onMoveRunningMatch;
   final Future<void> Function(GroupMatch match)? onDeferScheduleMatch;
   final Future<void> Function(GroupMatch match)? onPromoteScheduleMatch;
   final Future<void> Function(GroupMatch match)? onChooseSchedulePosition;
@@ -601,6 +603,81 @@ class _TournamentDirectorDashboardState
     );
     if (match == null || !mounted) return;
     await startOnBoard(board, match: match);
+  }
+
+  /// Board-Auswahl für eine bereits laufende Partie. Freie Boards verschieben
+  /// die Partie, belegte Boards tauschen sie mit der dort laufenden Partie.
+  Future<void> _chooseBoardForRunningMatch(
+    GroupMatch match,
+    TournamentDirectorSnapshot state,
+  ) async {
+    final moveRunningMatch = widget.onMoveRunningMatch;
+    if (moveRunningMatch == null ||
+        !widget.canOperate ||
+        widget.tournament.completedStageIndexes.contains(widget.activeStage) ||
+        !mounted) {
+      return;
+    }
+    final currentBoard = match.boardNumber;
+    if (currentBoard == null) return;
+
+    final options = <({int board, String label})>[
+      for (final board in state.freeBoards)
+        if (board != currentBoard)
+          (
+            board: board,
+            label:
+                'Auf ${widget.tournament.boardDisplayName(board)} verschieben',
+          ),
+      for (final entry in state.schedule.blockingRunning)
+        if (!identical(entry.match, match) &&
+            entry.match.boardNumber != null &&
+            entry.match.boardNumber != currentBoard &&
+            !widget.tournament.blockedBoards.contains(entry.match.boardNumber))
+          (
+            board: entry.match.boardNumber!,
+            label:
+                'Mit ${entry.match.participantShortLabel} auf '
+                '${widget.tournament.boardDisplayName(entry.match.boardNumber!)} tauschen',
+          ),
+    ]..sort((a, b) => a.board.compareTo(b.board));
+    if (options.isEmpty) return;
+
+    final board = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Board für ${match.participantShortLabel} wählen'),
+        content: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 400,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < options.length; index++) ...[
+                  if (index > 0) const Divider(height: 1),
+                  ListTile(
+                    title: Text(options[index].label, maxLines: 2),
+                    onTap: () =>
+                        Navigator.of(context).pop(options[index].board),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Abbrechen'),
+          ),
+        ],
+      ),
+    );
+    if (board == null || !mounted || board == currentBoard) return;
+    await moveRunningMatch(match, board);
   }
 
   Future<void> _setGlobalWaitlistCount(int count) async {
@@ -1275,7 +1352,7 @@ class _TournamentDirectorDashboardState
                                   Padding(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: LayoutBuilder(
-                                      builder: (context, constraints) {
+                                      builder: (context, _) {
                                         final resultButton =
                                             OutlinedButton.icon(
                                               style: OutlinedButton.styleFrom(
@@ -1323,22 +1400,44 @@ class _TournamentDirectorDashboardState
                                                   'Partie zurücksetzen',
                                                 ),
                                               );
-                                        if (resetButton != null &&
-                                            constraints.maxWidth >= 300) {
-                                          return Row(
-                                            children: [
-                                              Expanded(child: resultButton),
-                                              const SizedBox(width: 8),
-                                              Expanded(child: resetButton),
-                                            ],
-                                          );
-                                        }
+                                        final moveButton =
+                                            widget.onMoveRunningMatch == null
+                                            ? null
+                                            : OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  minimumSize: const Size(
+                                                    0,
+                                                    48,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                      ),
+                                                ),
+                                                onPressed: () => _act(
+                                                  () =>
+                                                      _chooseBoardForRunningMatch(
+                                                        running.match,
+                                                        state,
+                                                      ),
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.swap_horiz_rounded,
+                                                ),
+                                                label: const Text(
+                                                  'Board wechseln',
+                                                ),
+                                              );
+                                        // Buttons umbrechen bei schmalen Boards
+                                        // und langen deutschen Beschriftungen
+                                        // statt Text zu verkleinern.
                                         return Wrap(
                                           spacing: 8,
                                           runSpacing: 8,
                                           children: [
                                             resultButton,
                                             ?resetButton,
+                                            ?moveButton,
                                           ],
                                         );
                                       },

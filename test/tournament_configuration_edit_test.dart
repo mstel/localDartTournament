@@ -1,6 +1,7 @@
 import 'package:dart_tournament_manager/features/league/domain/league_match.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_run_controller.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
@@ -18,6 +19,7 @@ class _MemoryTournamentStorage extends TournamentStorage {
 
 CreatedTournament _tournament({
   required bool hasResult,
+  int groupCount = 1,
   LeagueMatch? leagueMatch,
 }) {
   final players = [
@@ -42,20 +44,39 @@ CreatedTournament _tournament({
         groupPlayType: 'round_robin',
         qualificationPlan: null,
         tieBreakers: defaultGroupTieBreakers,
-        groups: [
-          TournamentGroup(
-            name: 'Gruppe A',
-            playType: 'round_robin',
-            players: players,
-            matches: [match],
-          ),
-        ],
+        groups: groupCount == 1
+            ? [
+                TournamentGroup(
+                  name: 'Gruppe A',
+                  playType: 'round_robin',
+                  players: players,
+                  matches: [match],
+                ),
+              ]
+            : [
+                TournamentGroup(
+                  name: 'Gruppe A',
+                  playType: 'round_robin',
+                  players: [players[0]],
+                  matches: const [],
+                ),
+                TournamentGroup(
+                  name: 'Gruppe B',
+                  playType: 'round_robin',
+                  players: [players[1]],
+                  matches: [match],
+                ),
+              ],
       ),
     ],
   );
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('editing Swiss groups rebuilds the saved run stage', (
     tester,
   ) async {
@@ -582,7 +603,7 @@ void main() {
     addTearDown(tester.view.reset);
     final storage = _MemoryTournamentStorage();
     final controller = TournamentRunController(storage: storage);
-    final tournament = _tournament(hasResult: false);
+    final tournament = _tournament(hasResult: false, groupCount: 2);
 
     Finder labeledDropdown(String label) => find.byWidgetPredicate(
       (widget) =>
@@ -680,7 +701,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final storage = _MemoryTournamentStorage();
-    final tournament = _tournament(hasResult: false)
+    final tournament = _tournament(hasResult: false, groupCount: 2)
       ..directorModeEnabled = true
       ..directorPlayOrderMode = 'dynamic'
       ..directorSchedulingStrategy = 'global';

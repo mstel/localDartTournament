@@ -668,10 +668,7 @@ class _TournamentSecondScreenViewState
               ],
               'kratzerLifeChanges': [
                 for (final change in match.kratzerLifeChanges)
-                  [
-                    change.player.profileId ?? change.player.name,
-                    change.amount,
-                  ],
+                  [change.player.tournamentIdentity, change.amount],
               ],
               'homeLegs': match.homeLegs,
               'awayLegs': match.awayLegs,
@@ -810,8 +807,8 @@ class _TournamentSecondScreenViewState
 
   String _matchIdentity(GroupMatch match) =>
       '${match.round}|'
-      '${match.homePlayer?.profileId ?? match.homePlayer?.name}|'
-      '${match.awayPlayer?.profileId ?? match.awayPlayer?.name}|'
+      '${match.homePlayer?.tournamentIdentity}|'
+      '${match.awayPlayer?.tournamentIdentity}|'
       '${match.startedAt?.toIso8601String()}';
 
   Map<int, GroupMatch> _runningMatchesByBoard(CreatedTournament tournament) {
@@ -831,8 +828,8 @@ class _TournamentSecondScreenViewState
 
   String _bestPerformanceMatchKey(GroupMatch match) =>
       '${match.round}|'
-      '${match.homePlayer?.profileId ?? match.homePlayer?.name}|'
-      '${match.awayPlayer?.profileId ?? match.awayPlayer?.name}';
+      '${match.homePlayer?.tournamentIdentity}|'
+      '${match.awayPlayer?.tournamentIdentity}';
 
   Map<String, int> _bestPerformanceCounts(CreatedTournament tournament) => {
     for (final match in TournamentTiming.matches(tournament))
@@ -1047,7 +1044,7 @@ class _TournamentSecondScreenViewState
       for (final player in stage.participants)
         if ((scratches[player] ?? player.kratzerStartingScratches) >=
             stage.eliminationLossLimit)
-          player.profileId ?? player.name: player.name,
+          player.tournamentIdentity: player.name,
     };
   }
 
@@ -6123,6 +6120,7 @@ class _TournamentSecondScreenViewState
                         ...() {
                           final standing = standings[rank];
                           final chance =
+                              forecast[standing.player.tournamentIdentity] ??
                               forecast[standing.player.profileId ??
                                   standing.player.name] ??
                               const AdvancementChance(
@@ -6780,8 +6778,8 @@ class _TournamentSecondScreenViewState
       width: width,
       key: ValueKey(
         'second-screen-running-match-${match.round}-'
-        '${match.homePlayer?.profileId ?? match.homePlayer?.name}-'
-        '${match.awayPlayer?.profileId ?? match.awayPlayer?.name}',
+        '${match.homePlayer?.tournamentIdentity}-'
+        '${match.awayPlayer?.tournamentIdentity}',
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

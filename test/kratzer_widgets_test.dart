@@ -153,7 +153,7 @@ void main() {
               find.byKey(const ValueKey('final-ends-tournament')),
             )
             .value,
-        isTrue,
+        isFalse,
       );
       final finalEndsToggle = find.byKey(
         const ValueKey('final-ends-tournament'),

@@ -189,7 +189,7 @@ class TournamentDirectorSnapshot {
       ]) {
         if (player == null) continue;
         for (final individual in player.individuals) {
-          final id = individual.profileId ?? individual.name;
+          final id = individual.tournamentIdentity;
           counts.putIfAbsent(id, () => 0);
           names.putIfAbsent(id, () => individual.name);
         }

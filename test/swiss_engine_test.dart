@@ -23,6 +23,24 @@ void finish(GroupMatch m, [bool home = true]) {
 }
 
 void main() {
+  test('two-player Swiss is rejected with a clear minimum field size', () {
+    final players = [
+      TournamentPlayer.generated(1),
+      TournamentPlayer.generated(2),
+    ];
+
+    expect(
+      () => SwissEngine.build(players, 1),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message.toString(),
+          'message',
+          contains('Swiss benötigt mindestens 3 Teilnehmer'),
+        ),
+      ),
+    );
+  });
+
   test('saved Swiss pairings and bye points survive restoring', () {
     final original = group(7, 3);
     for (final m in original.matches.where(
@@ -87,8 +105,12 @@ void main() {
       qualifiedParticipantCount: 4,
     );
     final restored = TournamentStage.fromJson(swiss.toJson());
+    final oldSwissJson = swiss.toJson()
+      ..remove('swissFirstRoundMode')
+      ..remove('swissFirstRoundSeed')
+      ..remove('swissFirstRoundAlgorithmVersion');
     final migrated = TournamentStage.fromJson({
-      ...swiss.toJson(),
+      ...oldSwissJson,
       'type': 'groups',
     });
 
@@ -100,11 +122,56 @@ void main() {
     expect(restored.type, 'swiss');
     expect(migrated.type, 'swiss');
     expect(migrated.toJson()['type'], 'swiss');
+    expect(migrated.swissFirstRoundMode, 'participant_order');
+    expect(
+      const TournamentStage(
+        name: 'New Swiss',
+        type: 'swiss',
+      ).swissFirstRoundMode,
+      'random',
+    );
     expect(
       const ConfigurationDurationEstimator()
           .preview([restored], 3, const TournamentPlanningParameters())!
           .totalMatches,
       12,
+    );
+  });
+  test('Swiss first-round method and seed are persisted and reproducible', () {
+    final players = List.generate(
+      12,
+      (index) => TournamentPlayer.generated(index + 1),
+    );
+    String firstRoundPairs(int seed) =>
+        SwissEngine.build(
+              players,
+              3,
+              firstRoundMode: 'random',
+              pairingSeed: seed,
+            )
+            .where((match) => match.round == 1)
+            .map((match) {
+              final names = [match.homePlayer!.name, match.awayPlayer!.name]
+                ..sort();
+              return names.join('|');
+            })
+            .join(';');
+    expect(firstRoundPairs(73421), firstRoundPairs(73421));
+    expect(firstRoundPairs(73421), isNot(firstRoundPairs(73422)));
+
+    final configured = TournamentStage(
+      name: 'Swiss',
+      type: 'swiss',
+      swissFirstRoundMode: 'ratings',
+      swissFirstRoundSeed: 73421,
+    );
+    final restored = TournamentStage.fromJson(configured.toJson());
+    expect(restored.swissFirstRoundMode, 'ratings');
+    expect(restored.swissFirstRoundSeed, 73421);
+    expect(restored.swissFirstRoundAlgorithmVersion, 1);
+    expect(
+      () => SwissEngine.build(players, 3, pairingAlgorithmVersion: 2),
+      throwsArgumentError,
     );
   });
   test(
@@ -206,6 +273,57 @@ void main() {
       }
     }
   });
+  test(
+    'Swiss reports exhausted search separately from proven impossibility',
+    () {
+      final budgetLimited = group(4, 2);
+      for (final match in budgetLimited.matches.where((m) => m.round == 1)) {
+        finish(match);
+      }
+      expect(
+        () => SwissEngine.advance(budgetLimited, pairingSearchBudget: 0),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('Suchlimit'),
+          ),
+        ),
+      );
+
+      final players = List.generate(
+        4,
+        (index) => TournamentPlayer.generated(index + 1),
+      );
+      final impossible = TournamentGroup(
+        name: 'Swiss',
+        playType: 'swiss',
+        players: players,
+        matches: [
+          for (var index = 1; index < players.length; index++)
+            GroupMatch(
+              round: index,
+              homePlayer: players.first,
+              awayPlayer: players[index],
+              homeLegs: 2,
+              awayLegs: 0,
+            ),
+          GroupMatch(round: 4),
+          GroupMatch(round: 4),
+        ],
+      );
+      expect(
+        () => SwissEngine.advance(impossible),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('Keine Paarung ohne Wiederholung'),
+          ),
+        ),
+      );
+    },
+  );
   test(
     'time includes board batches, round barriers and fixed waiting reserve',
     () {

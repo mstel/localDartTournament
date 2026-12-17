@@ -568,7 +568,9 @@ class TournamentRunSimulation {
         ..homeLegs = drawScore
         ..awayLegs = drawScore
         ..homeSets = null
-        ..awaySets = null;
+        ..awaySets = null
+        ..matchOutcome = MatchOutcome.draw
+        ..outcomeWinnerParticipantId = null;
       return;
     }
     final legsToWin = format.bestOfLegs ~/ 2 + 1;
@@ -584,6 +586,7 @@ class TournamentRunSimulation {
             homeSets * legsToWin + _extraLegsForSets(awaySets, legsToWin)
         ..awayLegs =
             awaySets * legsToWin + _extraLegsForSets(homeSets, legsToWin);
+      match.clearOutcome();
       return;
     }
     final maximumLost = format.allowsDraws && !match.isDecider
@@ -594,7 +597,8 @@ class TournamentRunSimulation {
       ..homeLegs = homeWins ? legsToWin : lostLegs
       ..awayLegs = homeWins ? lostLegs : legsToWin
       ..homeSets = null
-      ..awaySets = null;
+      ..awaySets = null
+      ..clearOutcome();
   }
 
   int _extraLegsForSets(int sets, int legsToWin) => List.generate(

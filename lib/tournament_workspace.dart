@@ -1,7 +1,10 @@
 import 'features/tournaments/domain/director_schedule_modes.dart';
 import 'features/tournaments/domain/player_withdrawal.dart';
+import 'features/tournaments/domain/match_result_policy.dart';
 import 'features/tournaments/domain/qualification_decision_record.dart';
+import 'features/tournaments/domain/qualification_decision_validity.dart';
 import 'features/tournaments/application/player_withdrawal_service.dart';
+import 'features/tournaments/application/tournament_dependency_invalidator.dart';
 import 'features/tournaments/application/result_entry_performance_trace.dart';
 import 'features/tournaments/application/knockout_advancement_policy.dart';
 import 'features/tournaments/domain/engines/qualification_playoff_bracket_engine.dart';
@@ -110,8 +113,7 @@ import 'features/tournaments/domain/engines/group_draw_assignment.dart';
 import 'features/tournaments/domain/engines/group_player_allocation_engine.dart';
 import 'features/tournaments/domain/engines/qualification_plan_engine.dart';
 import 'features/tournaments/domain/engines/qualification_playoff_pairing_engine.dart';
-import 'features/tournaments/domain/tournament_models.dart'
-    hide defaultGroupTieBreakers, groupLabel;
+import 'features/tournaments/domain/tournament_models.dart' hide groupLabel;
 import 'features/tournaments/domain/second_screen_widget_placement.dart';
 import 'features/tournaments/domain/tournament_format_planner.dart';
 import 'features/tournaments/domain/tournament_planning_parameters.dart';

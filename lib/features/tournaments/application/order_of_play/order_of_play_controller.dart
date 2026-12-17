@@ -547,7 +547,7 @@ class OrderOfPlayController {
       for (final entry in schedule.blockingRunning) ...entry.players,
     };
     final identities = player.individuals
-        .map((p) => p.profileId ?? p.name)
+        .map((p) => p.tournamentIdentity)
         .toSet();
     if (identities.any(busy.contains)) return null;
     final occupied = {
@@ -579,7 +579,8 @@ class OrderOfPlayController {
       return null;
     }
 
-    final isFixedGlobal = tournament.leagueMatch == null &&
+    final isFixedGlobal =
+        tournament.leagueMatch == null &&
         tournament.directorModeEnabled &&
         tournament.directorPlayOrderMode == 'fixed_schedule' &&
         tournament.directorSchedulingStrategy == 'global';
@@ -602,7 +603,11 @@ class OrderOfPlayController {
         limit: 1,
       );
       if (suggestions.isEmpty) return null;
-      return BoardAssignment(suggestions.first.entry, suggestions.first.block, board);
+      return BoardAssignment(
+        suggestions.first.entry,
+        suggestions.first.block,
+        board,
+      );
     }
 
     final busy = {
@@ -705,6 +710,7 @@ class OrderOfPlayController {
       ..awayLegs = null
       ..homeSets = null
       ..awaySets = null
+      ..clearOutcome()
       ..bestPerformances = [];
     return true;
   }
@@ -721,17 +727,126 @@ class OrderOfPlayController {
         tournament.completedStageIndexes.contains(stage)) {
       return false;
     }
-    final running = plan(tournament, stage);
-    final matchIsRunning = running.running.any(
+    final schedule = plan(tournament, stage);
+    final matchIsRunning = schedule.running.any(
       (entry) => identical(entry.match, match),
     );
     if (!matchIsRunning) return false;
     if (match.boardNumber == board) return true;
-    if (running.running.any((entry) => entry.match.boardNumber == board)) {
+    // Turnierweit prüfen: auch eine laufende Partie einer anderen Phase darf
+    // nicht auf dem Zielboard stehen.
+    if (schedule.blockingRunning.any(
+      (entry) =>
+          !identical(entry.match, match) && entry.match.boardNumber == board,
+    )) {
       return false;
     }
     match.boardNumber = board;
     return true;
+  }
+
+  /// Tauscht die Boards zweier laufender Partien. Startzeit, Spieler-Signatur
+  /// und Ergebnisse bleiben bei beiden Partien unverändert.
+  bool swapRunningMatches(
+    CreatedTournament tournament,
+    int stage,
+    GroupMatch match,
+    GroupMatch other,
+  ) {
+    if (identical(match, other) ||
+        tournament.completedStageIndexes.contains(stage)) {
+      return false;
+    }
+    final firstBoard = match.boardNumber;
+    final secondBoard = other.boardNumber;
+    if (firstBoard == null ||
+        secondBoard == null ||
+        firstBoard == secondBoard ||
+        firstBoard < 1 ||
+        firstBoard > tournament.boardCount ||
+        secondBoard < 1 ||
+        secondBoard > tournament.boardCount ||
+        tournament.blockedBoards.contains(firstBoard) ||
+        tournament.blockedBoards.contains(secondBoard)) {
+      return false;
+    }
+    final running = plan(tournament, stage).blockingRunning;
+    bool isRunning(GroupMatch candidate) =>
+        running.any((entry) => identical(entry.match, candidate));
+    if (!isRunning(match) || !isRunning(other)) return false;
+    match.boardNumber = secondBoard;
+    other.boardNumber = firstBoard;
+    return true;
+  }
+
+  /// Verschiebt eine laufende Partie auf [board]. Ist das Zielboard belegt,
+  /// tauschen die beiden laufenden Partien ihre Boards. Die alten Boardnummern
+  /// werden für einen möglichen Rollback nach einem Speicherfehler geliefert.
+  ({
+    bool moved,
+    GroupMatch? swappedWith,
+    int? previousBoard,
+    int? previousOtherBoard,
+  })
+  moveOrSwapRunningMatch(
+    CreatedTournament tournament,
+    int stage,
+    GroupMatch match,
+    int board,
+  ) {
+    final unchanged = (
+      moved: false,
+      swappedWith: null,
+      previousBoard: null,
+      previousOtherBoard: null,
+    );
+    if (board < 1 ||
+        board > tournament.boardCount ||
+        tournament.blockedBoards.contains(board) ||
+        tournament.completedStageIndexes.contains(stage)) {
+      return unchanged;
+    }
+    final schedule = plan(tournament, stage);
+    if (!schedule.running.any((entry) => identical(entry.match, match))) {
+      return unchanged;
+    }
+    final previousBoard = match.boardNumber;
+    if (previousBoard == null) return unchanged;
+    if (previousBoard == board) {
+      return (
+        moved: true,
+        swappedWith: null,
+        previousBoard: previousBoard,
+        previousOtherBoard: null,
+      );
+    }
+    final occupant = schedule.blockingRunning
+        .where(
+          (entry) =>
+              !identical(entry.match, match) &&
+              entry.match.boardNumber == board,
+        )
+        .firstOrNull
+        ?.match;
+    if (occupant == null) {
+      if (!moveRunningMatch(tournament, stage, match, board)) return unchanged;
+      return (
+        moved: true,
+        swappedWith: null,
+        previousBoard: previousBoard,
+        previousOtherBoard: null,
+      );
+    }
+    final previousOtherBoard = occupant.boardNumber;
+    if (!swapRunningMatches(tournament, stage, match, occupant)) {
+      return unchanged;
+    }
+    return (
+      moved: true,
+      swappedWith: occupant,
+      previousBoard: previousBoard,
+      previousOtherBoard: previousOtherBoard,
+    );
   }
 
   void resultRecorded(GroupMatch match) {

@@ -334,10 +334,10 @@ class _MatchRow extends StatelessWidget {
     );
     final matchIdentity = match.isKratzer
         ? match.players
-              .map((player) => player.profileId ?? player.name)
+              .map((player) => player.tournamentIdentity)
               .join('-')
-        : '${match.homePlayer?.profileId ?? match.homePlayer?.name}-'
-              '${match.awayPlayer?.profileId ?? match.awayPlayer?.name}';
+        : '${match.homePlayer?.tournamentIdentity}-'
+              '${match.awayPlayer?.tournamentIdentity}';
     final homeInsights = match.isKratzer
         ? const <PlayerInsight>[]
         : _insightsFor(match.homePlayer!, match.awayPlayer!);

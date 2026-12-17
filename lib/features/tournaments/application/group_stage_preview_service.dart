@@ -27,7 +27,7 @@ class GroupStagePreviewService {
       presented.addAll(
         List.generate(
           count - presented.length,
-          (index) => TournamentPlayer(
+          (index) => TournamentPlayer.create(
             name: 'Teilnehmer ${presented.length + index + 1} (noch offen)',
             isGenerated: true,
           ),

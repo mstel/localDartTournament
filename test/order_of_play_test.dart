@@ -149,7 +149,7 @@ void main() {
       expect(controller.start(t, 0, first.entry.match, first.board), true);
       expect(controller.suggestForPlayer(t, 0, t.players.first), isNull);
       final idle = t.players.firstWhere(
-        (p) => !first.entry.players.contains(p.name),
+        (p) => !first.entry.players.contains(p.tournamentIdentity),
       );
       final next = controller.suggestForPlayer(t, 0, idle)!;
       expect(next.board, isNot(first.board));

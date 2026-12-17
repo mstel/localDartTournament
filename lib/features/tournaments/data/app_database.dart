@@ -1032,7 +1032,7 @@ class LocalAppDatabase {
       final profiles = await loadPlayerProfiles();
       return [
         for (final profile in profiles)
-          TournamentPlayer(
+          TournamentPlayer.create(
             profileId: profile.id,
             name: profile.displayName,
             isGenerated: false,

@@ -51,12 +51,12 @@ void main() {
   });
 
   test('match best performances survive local tournament JSON roundtrip', () {
+    final firstLocalPlayer = TournamentPlayer.create(
+      name: 'Teilnehmer 1',
+      isGenerated: false,
+    );
     final match = GroupMatch(
-      homePlayer: TournamentPlayer(
-        profileId: 'player-1',
-        name: 'Teilnehmer 1',
-        isGenerated: false,
-      ),
+      homePlayer: firstLocalPlayer,
       awayPlayer: TournamentPlayer(
         profileId: 'player-2',
         name: 'Teilnehmer 2',
@@ -65,11 +65,11 @@ void main() {
       round: 1,
       homeLegs: 2,
       awayLegs: 0,
-      bestPerformances: const [
+      bestPerformances: [
         BestPerformance(
           type: BestPerformanceType.score180,
           playerName: 'Teilnehmer 1',
-          playerProfileId: 'player-1',
+          participantId: firstLocalPlayer.participantId,
         ),
         BestPerformance(
           type: BestPerformanceType.highFinish,
@@ -84,6 +84,10 @@ void main() {
 
     expect(restored.bestPerformances, hasLength(2));
     expect(restored.bestPerformances.first.type, BestPerformanceType.score180);
+    expect(
+      restored.bestPerformances.first.participantId,
+      firstLocalPlayer.participantId,
+    );
     expect(restored.bestPerformances.last.playerProfileId, 'player-2');
     expect(restored.bestPerformances.last.value, 120);
   });
@@ -162,7 +166,10 @@ void main() {
 
       final upgradedDocument =
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      expect(upgradedDocument['schemaVersion'], 54);
+      expect(
+        upgradedDocument['schemaVersion'],
+        TournamentStorage.schemaVersion,
+      );
       final upgradedTournament =
           (upgradedDocument['tournaments'] as List).single
               as Map<String, dynamic>;

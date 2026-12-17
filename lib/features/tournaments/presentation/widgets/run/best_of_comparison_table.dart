@@ -65,10 +65,10 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
 
     final drawComparison =
         _tieDrawKey(
-          '${a.tieResolutionSeed}|${a.standing.player.profileId ?? a.standing.player.name}',
+          '${a.tieResolutionSeed}|${a.standing.player.tournamentIdentity}',
         ).compareTo(
           _tieDrawKey(
-            '${b.tieResolutionSeed}|${b.standing.player.profileId ?? b.standing.player.name}',
+            '${b.tieResolutionSeed}|${b.standing.player.tournamentIdentity}',
           ),
         );
     if (drawComparison != 0) return drawComparison;

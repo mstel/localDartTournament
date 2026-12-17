@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../domain/match_result_policy.dart';
 import '../domain/tournament_models.dart';
 import '../presentation/models/match_result.dart';
 
@@ -55,11 +56,33 @@ class TournamentResultRepository {
         'Nur offene Begegnungen können gemeldet werden. Korrekturen übernimmt die Turnierleitung.',
       );
     }
+    final path = matchPath(t, match);
+    final runStageIndex = int.parse(path[1]);
+    if (runStageIndex >= t.stages.length) {
+      throw StateError('Für das Match fehlt die Turnierphasenkonfiguration.');
+    }
+    final runStage = t.runStages[runStageIndex];
+    final stageConfiguration = t.stages[runStageIndex];
+    final resultError = MatchResultPolicy.validateResult(
+      format: match.isDecider && runStage is GroupTournamentRunStage
+          ? runStage.tieBreakGameFormat
+          : stageConfiguration.gameFormat,
+      homeLegs: result.homeLegs!,
+      awayLegs: result.awayLegs!,
+      homeSets: result.homeSets,
+      awaySets: result.awaySets,
+      winnerRequired: MatchResultPolicy.requiresWinner(
+        match: match,
+        stage: runStage,
+      ),
+    );
+    if (resultError != null) throw ArgumentError(resultError);
+
     final data = await Supabase.instance.client.rpc(
       'submit_tournament_result',
       params: {
         'target_tournament': t.id,
-        'match_path': matchPath(t, match),
+        'match_path': path,
         'expected_home': match.homePlayer?.toJson(),
         'expected_away': match.awayPlayer?.toJson(),
         'expected_start': match.startedAt?.toUtc().toIso8601String(),

@@ -58,9 +58,76 @@ void main() {
   });
 
   test(
+    'every supported schema number loads and upgrades without losing IDs',
+    () async {
+    final participants = [
+      TournamentPlayer.create(name: 'Migrationsteilnehmer', isGenerated: false),
+      TournamentPlayer.create(name: 'Migrationsteilnehmer', isGenerated: false),
+    ];
+      final source = CreatedTournament(
+        id: 'migration-matrix',
+        name: 'Migrationsmatrix',
+      players: participants,
+        stages: const [],
+        runStages: const [],
+      ).toJson();
+
+      for (
+        var version = 1;
+        version <= TournamentStorage.schemaVersion;
+        version++
+      ) {
+        final schemaFile = File('${directory.path}/schema-$version.json');
+        final document = <String, dynamic>{
+          'schemaVersion': version,
+          'tournaments': [source],
+        };
+        final original = jsonEncode(document);
+        await schemaFile.writeAsString(original);
+        if (version == 24) {
+          final backupDocument = Map<String, dynamic>.from(document)
+            ..['schemaVersion'] = 22;
+          await File(
+            '${schemaFile.path}.v22.bak',
+          ).writeAsString(jsonEncode(backupDocument));
+        }
+
+        TournamentStorage.clearCache();
+        final storage = TournamentStorage(file: schemaFile);
+        final loaded = await storage.loadTournaments();
+      expect(loaded.single.players, hasLength(2));
+      expect(
+        loaded.single.players.map((player) => player.participantId).toSet(),
+        hasLength(2),
+        reason: 'Schema $version muss gleichnamige Teilnehmer trennen.',
+      );
+      expect(
+        loaded.single.players.map((player) => player.participantId),
+        participants.map((player) => player.participantId),
+        reason: 'Schema $version muss die Teilnehmeridentität bewahren.',
+      );
+        await storage.saveTournament(loaded.single);
+        final saved = jsonDecode(await schemaFile.readAsString());
+        expect(saved['schemaVersion'], TournamentStorage.schemaVersion);
+        TournamentStorage.clearCache();
+        final restored = await storage.loadTournaments();
+        expect(
+        restored.single.players.map((player) => player.participantId),
+        participants.map((player) => player.participantId),
+          reason: 'Schema $version muss nach Migration stabil bleiben.',
+        );
+      }
+    },
+  );
+
+  test(
     'unknown tournament version reports its version and remains untouched',
     () async {
-      const content = '{"schemaVersion":55,"tournaments":[]}';
+      final futureVersion = TournamentStorage.schemaVersion + 1;
+      final content = jsonEncode({
+        'schemaVersion': futureVersion,
+        'tournaments': const <Object>[],
+      });
       await file.writeAsString(content);
       final storage = TournamentStorage(file: file);
 
@@ -68,8 +135,11 @@ void main() {
         await storage.loadTournaments();
         fail('A future storage version must not be interpreted as supported.');
       } on FormatException catch (error) {
-        expect(error.message, contains('Version 55'));
-        expect(error.message, contains('1 bis 54'));
+        expect(error.message, contains('Version $futureVersion'));
+        expect(
+          error.message,
+          contains('1 bis ${TournamentStorage.schemaVersion}'),
+        );
       }
 
       await expectLater(
@@ -115,7 +185,7 @@ void main() {
       );
 
       final saved = jsonDecode(await file.readAsString());
-      expect(saved['schemaVersion'], 54);
+      expect(saved['schemaVersion'], TournamentStorage.schemaVersion);
       expect(saved['playerStatistics'], {'total': 7});
       expect(saved['archiveGeneration'], isA<String>());
       expect(saved['tournaments'], isEmpty);

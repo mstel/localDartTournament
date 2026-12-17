@@ -25,8 +25,8 @@ class GroupEndReviewService {
         [
           match.round,
           match.label,
-          match.homePlayer?.profileId ?? match.homePlayer?.name,
-          match.awayPlayer?.profileId ?? match.awayPlayer?.name,
+          match.homePlayer?.tournamentIdentity,
+          match.awayPlayer?.tournamentIdentity,
           match.homeLegs,
           match.awayLegs,
           match.isAnnulled,
@@ -98,9 +98,12 @@ class GroupEndReviewService {
     CreatedTournament tournament,
     int stageIndex,
   ) {
-    final prefix = 'stage:$stageIndex|';
-    tournament.acknowledgedGroupEndReviews.removeWhere(
-      (key) => key.startsWith(prefix),
-    );
+    tournament.acknowledgedGroupEndReviews.removeWhere((key) {
+      final match = RegExp(r'^stage:(\d+)\|').firstMatch(key);
+      final acknowledgedStage = match == null
+          ? null
+          : int.tryParse(match.group(1)!);
+      return acknowledgedStage == null || acknowledgedStage >= stageIndex;
+    });
   }
 }

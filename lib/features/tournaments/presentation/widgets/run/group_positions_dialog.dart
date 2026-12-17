@@ -291,14 +291,16 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
           }
         }
         final replacement = useCatalog
-            ? TournamentPlayer(
+            ? TournamentPlayer.create(
+                participantId: player.participantId,
                 profileId: profile!.id,
                 name: player.name,
                 isGenerated: false,
                 compactName: player.compactName,
                 kratzerStartingScratches: player.kratzerStartingScratches,
               )
-            : TournamentPlayer(
+            : TournamentPlayer.create(
+                participantId: player.participantId,
                 name: player.name,
                 isGenerated: false,
                 compactName: player.compactName,

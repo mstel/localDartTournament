@@ -19,7 +19,7 @@ class LeagueBoardRuntime {
                   'league:${source.id}:$side:$i',
             )
           else
-            TournamentPlayer(
+            TournamentPlayer.create(
               name: names[i],
               profileId: 'league:${source.id}:$side:$i',
               isGenerated: false,

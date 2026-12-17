@@ -447,7 +447,7 @@ class RunningTournamentRulesPanel extends StatefulWidget {
 class _RunningTournamentRulesPanelState
     extends State<RunningTournamentRulesPanel> {
   static const _title = Text(
-    'Weiterkommensregeln, Auslosungsmethode & Optionale Platzierungsspiele',
+    'Phasenregeln anpassen',
   );
 
   void _changed() {

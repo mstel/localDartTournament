@@ -389,11 +389,12 @@ class GroupTieBreakerSetup extends StatelessWidget {
                     ),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
                     children: [
                       const Icon(Icons.add),
-                      const SizedBox(width: 8),
                       const Text('Tie-Breaker hinzufügen'),
                     ],
                   ),

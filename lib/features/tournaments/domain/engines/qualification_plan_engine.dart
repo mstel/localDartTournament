@@ -28,7 +28,7 @@ class QualificationPlanEngine {
     );
     final cappedTotal = min(max(0, totalQualifiers), maximumQualifiers);
     if (groupCount == 0) {
-      return QualificationPlan(
+      return QualificationPlan.immutable(
         totalQualifiers: 0,
         fixedPerGroup: 0,
         extraCount: 0,
@@ -95,7 +95,7 @@ class QualificationPlanEngine {
                 .map((groupNumber) => groupSizes[groupNumber - 1])
                 .reduce(max);
 
-      return QualificationPlan(
+      return QualificationPlan.immutable(
         totalQualifiers: cappedTotal,
         fixedPerGroup: baseFixedPerGroup,
         extraCount: extraCount,
@@ -158,7 +158,7 @@ class QualificationPlanEngine {
               .map((groupNumber) => groupSizes[groupNumber - 1])
               .reduce(max);
 
-    return QualificationPlan(
+    return QualificationPlan.immutable(
       totalQualifiers: cappedTotal,
       fixedPerGroup: baseFixedPerGroup,
       extraCount: extraCount,

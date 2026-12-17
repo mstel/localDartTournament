@@ -957,16 +957,18 @@ void main() {
   );
 
   test('a two-player tail is played without an eliminated filler', () {
+    final first = player(1);
+    final second = player(2);
     final assignments = const KratzerEngine().assignRound(
-      players: [player(1), player(2)],
+      players: [first, second],
       eliminatedFillers: [player(3)],
       availableBoards: [1],
       round: 1,
     );
     expect(assignments.single.players, hasLength(2));
     expect(assignments.single.scratchEligiblePlayers.toSet(), {
-      player(1),
-      player(2),
+      first,
+      second,
     });
   });
 

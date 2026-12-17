@@ -146,6 +146,27 @@ const tournamentDevelopmentScenarios = [
     ],
   ),
   TournamentSimulationScenario(
+    name: 'Swiss mit gespeicherter zufälliger Erstrunde',
+    playerCount: 9,
+    stages: [
+      SimulationGroupStageSpec(
+        name: 'Swiss',
+        qualifiers: 2,
+        groupSizes: [9],
+        playTypes: ['swiss'],
+        roundRobinRepeats: [4],
+        fixedPerGroup: 2,
+        swissFirstRoundMode: 'random',
+        swissFirstRoundSeed: 20261217,
+      ),
+      SimulationEliminationStageSpec(
+        name: 'Finale',
+        qualifiers: 1,
+        lossLimit: 1,
+      ),
+    ],
+  ),
+  TournamentSimulationScenario(
     name: 'Swiss mit Unentschieden',
     playerCount: 8,
     stages: [

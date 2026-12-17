@@ -71,7 +71,7 @@ class PlanningDuration {
     for (var group = 0; group < groupSizes.length; group++) {
       final players = [
         for (var player = 0; player < groupSizes[group]; player++)
-          TournamentPlayer(name: 'G$group-P$player', isGenerated: true),
+          TournamentPlayer.create(name: 'G$group-P$player', isGenerated: true),
       ];
       for (final match in tournamentEngine.buildRoundRobinMatches(players)) {
         groupEntries.add(PlayEntry(match, 0, 'G$group', 'G$group'));

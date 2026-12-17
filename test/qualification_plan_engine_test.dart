@@ -7,6 +7,40 @@ const _engine = QualificationPlanEngine();
 
 void main() {
   group('QualificationPlanEngine', () {
+    test('built qualification plans are immutable snapshots', () {
+      final extraGroups = [1];
+      final fixedByGroup = [1, 0];
+      final statuses = <String, QualificationPlaceStatus>{
+        qualificationPlaceKey(1, 2): QualificationPlaceStatus.comparison,
+      };
+      final plan = QualificationPlan.immutable(
+        totalQualifiers: 2,
+        fixedPerGroup: 1,
+        extraCount: 1,
+        extraRank: 2,
+        eligibleGroupSize: 4,
+        extraGroups: extraGroups,
+        fixedByGroup: fixedByGroup,
+        placeStatuses: statuses,
+      );
+
+      extraGroups.add(2);
+      fixedByGroup[0] = 4;
+      statuses.clear();
+
+      expect(plan.extraGroups, [1]);
+      expect(plan.fixedByGroup, [1, 0]);
+      expect(plan.placeStatuses, {
+        '1:2': QualificationPlaceStatus.comparison,
+      });
+      expect(() => plan.extraGroups.add(2), throwsUnsupportedError);
+      expect(() => plan.placeStatuses.clear(), throwsUnsupportedError);
+
+      final restored = QualificationPlan.fromJson(plan.toJson());
+      expect(() => restored.fixedByGroup.add(2), throwsUnsupportedError);
+      expect(() => restored.placeStatuses.clear(), throwsUnsupportedError);
+    });
+
     test(
       'single group uses automatic distribution for top eight of eleven',
       () {
@@ -462,6 +496,7 @@ void main() {
         };
 
         final stage = TournamentStage.fromJson(json);
+        expect(stage.qualificationAdvancementPolicy, 'larger_group');
         expect(stage.qualificationPlaceStatuses['1:3'], 'fixed');
         expect(stage.qualificationPlaceStatuses['2:3'], 'comparison');
         expect(stage.qualificationPlaceStatuses['3:3'], 'comparison');

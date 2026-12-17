@@ -175,8 +175,8 @@ class QualificationPlayoffBracketEngine {
   }
 
   static String matchupKey(TournamentPlayer first, TournamentPlayer second) {
-    final firstId = first.profileId ?? first.name;
-    final secondId = second.profileId ?? second.name;
+    final firstId = first.tournamentIdentity;
+    final secondId = second.tournamentIdentity;
     return firstId.compareTo(secondId) < 0
         ? '$firstId|$secondId'
         : '$secondId|$firstId';
@@ -224,6 +224,7 @@ class QualificationPlayoffBracketEngine {
         ..homeSets = null
         ..awaySets = null
         ..awayLegs = null
+        ..clearOutcome()
         ..isAnnulled = false;
     }
     target

@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _rulesTitle =
-    'Weiterkommensregeln, Auslosungsmethode & Optionale Platzierungsspiele';
+    'Phasenregeln anpassen';
 const _panelKey = ValueKey('running-tournament-rules-panel');
 const _saveKey = ValueKey('running-rules-save');
 

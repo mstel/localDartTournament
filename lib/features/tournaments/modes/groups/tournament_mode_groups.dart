@@ -1,12 +1,5 @@
 part of '../../../../tournament_workspace.dart';
 
-const List<String> defaultGroupTieBreakers = [
-  'points',
-  'headToHead',
-  'legDifference',
-  'legsFor',
-];
-
 String groupLabel(int groupNumber) {
   var number = groupNumber;
   var label = '';
@@ -65,8 +58,34 @@ List<TournamentGroup> _buildTournamentGroupsForPlayers(
   TournamentStage stage,
   List<TournamentPlayer> players, {
   required int Function(TournamentStage stage, int groupIndex)
-      requiredRankForGroup,
+  requiredRankForGroup,
 }) {
+  var plannedMatchCount = 0;
+  const capacityEngine = TournamentEngine();
+  for (var groupIndex = 0; groupIndex < stage.groupSizes.length; groupIndex++) {
+    final size = stage.groupSizes[groupIndex];
+    final playType = _groupPlayTypeForStage(stage, groupIndex);
+    final repeats = _roundRobinRepeatForStage(stage, groupIndex);
+    final swissMaximumRounds = SwissEngine.maximumRounds(size);
+    plannedMatchCount += switch (playType) {
+      'swiss' =>
+        (size ~/ 2) *
+            repeats.clamp(1, swissMaximumRounds < 1 ? 1 : swissMaximumRounds),
+      'round_robin' => capacityEngine.roundRobinMatchCount(
+        size,
+        repeats,
+        maxGamesPerPlayer: stage.maxGamesForGroup(groupIndex),
+      ),
+      _ => capacityEngine.eliminationMatchEstimate(
+        size,
+        _lossLimitForGroupPlayType(playType),
+      ),
+    };
+    if (plannedMatchCount > TournamentEngine.maximumMatchesPerPhase) {
+      TournamentEngine.ensurePhaseCapacity(plannedMatchCount);
+    }
+  }
+
   final groups = <TournamentGroup>[];
   final playersByGroup = GroupDrawAssignment.partitionDraw(
     items: players,
@@ -95,14 +114,27 @@ List<TournamentGroup> _buildTournamentGroupsForPlayers(
           playType: groupPlayType,
           players: groupPlayers,
           matches: groupPlayType == 'swiss'
-              ? SwissEngine.build(groupPlayers, _roundRobinRepeatForStage(stage, groupIndex).clamp(1, SwissEngine.maximumRounds(groupPlayers.length)))
+              ? SwissEngine.build(
+                  groupPlayers,
+                  _roundRobinRepeatForStage(
+                    stage,
+                    groupIndex,
+                  ).clamp(1, SwissEngine.maximumRounds(groupPlayers.length)),
+                  firstRoundMode: stage.swissFirstRoundMode,
+                  pairingSeed: stage.swissFirstRoundSeed,
+                  pairingAlgorithmVersion:
+                      stage.swissFirstRoundAlgorithmVersion,
+                  ratings: stage.groupMatchmakingRatings,
+                )
               : _buildRoundRobinMatches(
-            groupPlayers,
-            repeatCount: _roundRobinRepeatForStage(stage, groupIndex),
-            maxGamesPerPlayer: stage.maxGamesForGroup(groupIndex),
-            matchmakingStrategy: stage.matchmakingStrategyForGroup(groupIndex),
-            ratings: stage.groupMatchmakingRatings,
-          ),
+                  groupPlayers,
+                  repeatCount: _roundRobinRepeatForStage(stage, groupIndex),
+                  maxGamesPerPlayer: stage.maxGamesForGroup(groupIndex),
+                  matchmakingStrategy: stage.matchmakingStrategyForGroup(
+                    groupIndex,
+                  ),
+                  ratings: stage.groupMatchmakingRatings,
+                ),
         ),
       );
     }
@@ -117,30 +149,35 @@ TournamentGroup _buildEliminationTournamentGroup({
   required String playType,
   required List<TournamentPlayer> players,
   required int Function(TournamentStage stage, int groupIndex)
-      requiredRankForGroup,
+  requiredRankForGroup,
 }) {
   final lossLimit = _lossLimitForGroupPlayType(playType);
   final requiredRank = requiredRankForGroup(stage, groupIndex);
   final rounds = lossLimit == 1
-      ? _buildKnockoutRoundsForPlayers(players, qualifyingRank: stage.placementPlaces.isEmpty ? requiredRank : 1)
-      : lossLimit == 2
-          ? _buildDoubleEliminationRoundsForPlayers(players)
-          : _buildTripleEliminationRoundsForPlayers(players);
-  final placementMatches = lossLimit == 1
-      ? stage.placementPlaces.isNotEmpty ? PlacementEngine.build(rounds, {...stage.placementPlaces.where((p) => p < players.length), if (requiredRank >= 3 && requiredRank.isOdd && requiredRank < players.length) requiredRank}) : _buildPlacementMatchesForPlayers(
-          players.length,
-          requiredRank,
+      ? _buildKnockoutRoundsForPlayers(
+          players,
+          qualifyingRank: stage.placementPlaces.isEmpty ? requiredRank : 1,
         )
+      : lossLimit == 2
+      ? _buildDoubleEliminationRoundsForPlayers(players)
+      : _buildTripleEliminationRoundsForPlayers(players);
+  final placementMatches = lossLimit == 1
+      ? stage.placementPlaces.isNotEmpty
+            ? PlacementEngine.build(rounds, {
+                ...stage.placementPlaces.where((p) => p < players.length),
+                if (requiredRank >= 3 &&
+                    requiredRank.isOdd &&
+                    requiredRank < players.length)
+                  requiredRank,
+              })
+            : _buildPlacementMatchesForPlayers(players.length, requiredRank)
       : const <GroupMatch>[];
 
   return TournamentGroup(
     name: groupLabel(groupIndex + 1),
     playType: playType,
     players: players,
-    matches: [
-      for (final round in rounds) ...round,
-      ...placementMatches,
-    ],
+    matches: [for (final round in rounds) ...round, ...placementMatches],
     knockoutRounds: rounds,
     placementMatches: placementMatches,
     eliminationLossLimit: lossLimit,
@@ -164,8 +201,16 @@ List<GroupMatch> _buildRoundRobinMatches(
   );
 }
 
-int _roundRobinMatchCount(int groupSize, int repeatCount, {int? maxGamesPerPlayer}) {
-  return tournamentEngine.roundRobinMatchCount(groupSize, repeatCount, maxGamesPerPlayer: maxGamesPerPlayer);
+int _roundRobinMatchCount(
+  int groupSize,
+  int repeatCount, {
+  int? maxGamesPerPlayer,
+}) {
+  return tournamentEngine.roundRobinMatchCount(
+    groupSize,
+    repeatCount,
+    maxGamesPerPlayer: maxGamesPerPlayer,
+  );
 }
 
 int _groupEliminationMatchEstimate(
@@ -338,7 +383,11 @@ List<List<GroupMatch>> _buildTripleEliminationRoundsForPlayers(
           _groupSlotOrderAvoidsByePair(slotOrder)
       ? List<int?>.from(slotOrder)
       : _automaticGroupSlotOrder(players.length, bracketSize);
-  return _buildTripleEliminationRoundsFromSlots(players, slots, lossLimit: lossLimit);
+  return _buildTripleEliminationRoundsFromSlots(
+    players,
+    slots,
+    lossLimit: lossLimit,
+  );
 }
 
 void _advanceKnockoutWinnersInBuiltRounds(List<List<GroupMatch>> rounds) {

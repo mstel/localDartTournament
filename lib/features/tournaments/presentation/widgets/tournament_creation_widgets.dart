@@ -221,7 +221,10 @@ class _TripleEliminationPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final previewPlayers = [
       for (var index = 0; index < participantLabels.length; index++)
-        TournamentPlayer(name: participantLabels[index], isGenerated: true),
+        TournamentPlayer.create(
+          name: participantLabels[index],
+          isGenerated: true,
+        ),
     ];
     final rounds = _buildTripleEliminationRoundsFromSlots(
       previewPlayers,
@@ -389,7 +392,10 @@ class _DoubleEliminationPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final previewPlayers = [
       for (var index = 0; index < participantLabels.length; index++)
-        TournamentPlayer(name: participantLabels[index], isGenerated: true),
+        TournamentPlayer.create(
+          name: participantLabels[index],
+          isGenerated: true,
+        ),
     ];
     final rounds = _buildDoubleEliminationRoundsFromSlots(
       previewPlayers,
@@ -896,8 +902,9 @@ class _GroupQualificationSetup extends StatelessWidget {
       );
     }
     final plan = qualificationPlan;
-    final canUseLargerGroup =
-        QualificationPlanEngine.canUseLargerGroupPolicy(groupSizes);
+    final canUseLargerGroup = QualificationPlanEngine.canUseLargerGroupPolicy(
+      groupSizes,
+    );
     final totalQualifiers = plan?.totalQualifiers ?? 0;
     final canUseBestRank = QualificationPlanEngine.canUseBestRankPolicy(
       groupSizes: groupSizes,

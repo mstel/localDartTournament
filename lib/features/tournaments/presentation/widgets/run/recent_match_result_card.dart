@@ -89,8 +89,8 @@ class RecentMatchResultLogEntry extends StatelessWidget {
           key ??
           ValueKey(
             'recent-result-${match.round}-'
-            '${match.isKratzer ? match.participantLabel : homePlayer?.profileId ?? homePlayer?.name}-'
-            '${awayPlayer?.profileId ?? awayPlayer?.name}',
+            '${match.isKratzer ? match.participantLabel : homePlayer?.tournamentIdentity}-'
+            '${awayPlayer?.tournamentIdentity}',
           ),
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Column(
@@ -179,7 +179,7 @@ class RecentMatchResultLogEntry extends StatelessWidget {
                   message: undoTooltip,
                   child: IconButton(
                     key: ValueKey(
-                      'recent-result-undo-${match.round}-${match.homePlayer?.profileId ?? match.homePlayer?.name}-${match.awayPlayer?.profileId ?? match.awayPlayer?.name}',
+                      'recent-result-undo-${match.round}-${match.homePlayer?.tournamentIdentity}-${match.awayPlayer?.tournamentIdentity}',
                     ),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,

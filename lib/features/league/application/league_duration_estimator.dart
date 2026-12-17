@@ -21,9 +21,9 @@ class LeagueDurationEstimator {
   }) {
     final players = [
       for (final name in league.homePlayers)
-        TournamentPlayer(name: name, isGenerated: false),
+        TournamentPlayer.create(name: name, isGenerated: false),
       for (final name in league.awayPlayers)
-        TournamentPlayer(name: name, isGenerated: false),
+        TournamentPlayer.create(name: name, isGenerated: false),
     ];
     final tournament = CreatedTournament(
       name: 'Ligaspiel-Zeitvorschau',

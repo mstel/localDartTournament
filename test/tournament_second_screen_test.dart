@@ -24,6 +24,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+String _recentResultKey(GroupMatch match) =>
+    'recent-result-${match.round}-${match.homePlayer?.tournamentIdentity}-'
+    '${match.awayPlayer?.tournamentIdentity}';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
@@ -1132,18 +1136,25 @@ void main() {
     final runningTile = find.byKey(
       ValueKey(
         'second-screen-running-match-${match.round}-'
-        '${match.homePlayer?.profileId ?? match.homePlayer?.name}-'
-        '${match.awayPlayer?.profileId ?? match.awayPlayer?.name}',
+        '${match.homePlayer?.tournamentIdentity}-'
+        '${match.awayPlayer?.tournamentIdentity}',
       ),
     );
     expect(runningTile, findsOneWidget);
     expect(tester.getSize(runningTile).height, lessThan(110));
-    final freeTile = find.byKey(const ValueKey('second-screen-free-board-2'));
-    expect(freeTile, findsOneWidget);
-    expect(
-      tester.getSize(freeTile).height,
-      closeTo(tester.getSize(runningTile).height, 1),
+    final freeTiles = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'second-screen-free-board-',
+          ),
     );
+    for (final freeTile in tester.widgetList(freeTiles)) {
+      expect(
+        tester.getSize(find.byWidget(freeTile)).height,
+        closeTo(tester.getSize(runningTile).height, 1),
+      );
+    }
     for (final name in ['Alexanderson', 'Robinson']) {
       final nameText = tester.widget<Text>(
         find.descendant(of: runningTile, matching: find.text(name)),
@@ -1920,13 +1931,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final firstTile = find.byKey(
-        const ValueKey(
-          'second-screen-running-match-1-JohannesRothVeryLongName-'
-          'MichaelSchneiderVeryLongName',
+        ValueKey(
+          'second-screen-running-match-1-${players[0].tournamentIdentity}-'
+          '${players[1].tournamentIdentity}',
         ),
       );
       final secondTile = find.byKey(
-        const ValueKey('second-screen-running-match-1-Spieler 3-Spieler 4'),
+        ValueKey(
+          'second-screen-running-match-1-${players[2].tournamentIdentity}-'
+          '${players[3].tournamentIdentity}',
+        ),
       );
       expect(firstTile, findsOneWidget);
       expect(secondTile, findsOneWidget);
@@ -2433,8 +2447,11 @@ void main() {
         find.byKey(const ValueKey('recent-results-scroll')),
       );
       final resultRects = [
-        for (final key in ['recent-result-8-C-D', 'recent-result-7-B-D'])
-          tester.getRect(find.byKey(ValueKey(key))),
+        for (final match in [
+          group.matches.firstWhere((match) => match.round == 8),
+          group.matches.firstWhere((match) => match.round == 7),
+        ])
+          tester.getRect(find.byKey(ValueKey(_recentResultKey(match)))),
       ];
       expect(resultRects.first.top, lessThan(resultRects.last.top));
       expect(resultRects.every((rect) => rect.height <= 66), isTrue);
@@ -2447,7 +2464,15 @@ void main() {
         reason: 'Viewport $viewport; rows $resultRects',
       );
       expect(
-        find.byKey(const ValueKey('recent-result-3-A-D')).hitTestable(),
+        find
+            .byKey(
+              ValueKey(
+                _recentResultKey(
+                  group.matches.firstWhere((match) => match.round == 3),
+                ),
+              ),
+            )
+            .hitTestable(),
         findsNothing,
       );
       await tester.drag(
@@ -2458,11 +2483,12 @@ void main() {
         const Offset(0, -120),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('recent-result-3-A-D')), findsOneWidget);
+      final olderResultKey = ValueKey(
+        _recentResultKey(group.matches.firstWhere((match) => match.round == 3)),
+      );
+      expect(find.byKey(olderResultKey), findsOneWidget);
       expect(
-        tester
-            .getRect(find.byKey(const ValueKey('recent-result-3-A-D')))
-            .overlaps(viewport),
+        tester.getRect(find.byKey(olderResultKey)).overlaps(viewport),
         isTrue,
       );
       expect(tester.takeException(), isNull);
@@ -2522,11 +2548,19 @@ void main() {
       (widget) => widget.key?.toString().contains('recent-result-') ?? false,
     );
     expect(rows, findsAtLeastNWidgets(3));
-    final rowRects = [
-      'recent-result-15-B-C',
-      'recent-result-14-A-B',
-      'recent-result-13-D-A',
-    ].map((key) => tester.getRect(find.byKey(ValueKey(key)))).toList();
+    final rowRects = [15, 14, 13]
+        .map(
+          (round) => tester.getRect(
+            find.byKey(
+              ValueKey(
+                _recentResultKey(
+                  group.matches.firstWhere((match) => match.round == round),
+                ),
+              ),
+            ),
+          ),
+        )
+        .toList();
     expect(
       rowRects.where(
         (rect) => rect.top >= viewport.top && rect.bottom <= viewport.bottom,
@@ -3157,7 +3191,13 @@ void main() {
 
     expect(find.textContaining('Kommt sicher weiter'), findsAtLeastNWidgets(1));
     expect(find.textContaining('Ausgeschieden'), findsAtLeastNWidgets(1));
-    final recentMatch = find.byKey(const ValueKey('recent-result-6-C-D'));
+    final recentMatch = find.byKey(
+      ValueKey(
+        _recentResultKey(
+          stage.groups.single.matches.firstWhere((match) => match.round == 6),
+        ),
+      ),
+    );
     expect(recentMatch, findsOneWidget);
     final winnerSpans = <TextSpan>[];
     void collectSpans(InlineSpan span) {

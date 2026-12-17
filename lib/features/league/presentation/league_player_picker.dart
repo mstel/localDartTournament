@@ -84,7 +84,7 @@ class _LeaguePlayerPickerState extends State<LeaguePlayerPicker> {
                       onTap: () => Navigator.pop(
                         context,
                         LeaguePlayerChoice(
-                          TournamentPlayer(
+                          TournamentPlayer.create(
                             name: profile.displayName,
                             profileId: profile.id,
                             isGenerated: false,

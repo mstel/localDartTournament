@@ -189,8 +189,14 @@ void main() {
       seed: 23,
     );
 
-    expect(result[players[0].name]!.groupWinProbability, greaterThan(16.7));
-    expect(result[players[1].name]!.groupWinProbability, lessThan(16.7));
+    expect(
+      result[players[0].tournamentIdentity]!.groupWinProbability,
+      greaterThan(16.7),
+    );
+    expect(
+      result[players[1].tournamentIdentity]!.groupWinProbability,
+      lessThan(16.7),
+    );
   });
 
   test(
@@ -259,8 +265,8 @@ void main() {
         seed: 41,
       );
 
-      expect(result[second.name]!.groupWinProbability, 100);
-      expect(result[first.name]!.groupWinProbability, 0);
+      expect(result[second.tournamentIdentity]!.groupWinProbability, 100);
+      expect(result[first.tournamentIdentity]!.groupWinProbability, 0);
     },
   );
 
@@ -323,8 +329,8 @@ void main() {
         seed: 7,
       );
 
-      expect(result[second.name]!.groupWinProbability, 100);
-      expect(result[first.name]!.groupWinProbability, 0);
+      expect(result[second.tournamentIdentity]!.groupWinProbability, 100);
+      expect(result[first.tournamentIdentity]!.groupWinProbability, 0);
     },
   );
 

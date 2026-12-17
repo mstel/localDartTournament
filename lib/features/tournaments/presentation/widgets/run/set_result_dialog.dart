@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../domain/set_result_validation.dart';
+import '../../../domain/match_result_policy.dart';
 import '../../models/match_result.dart';
 import 'best_performance_editor.dart';
 import '../../../../statistics/domain/best_performance.dart';
@@ -12,8 +13,10 @@ class SetResultDialog extends StatefulWidget {
     required this.match,
     required this.format,
     this.allowAdministration = true,
+    this.requiresWinner = false,
   });
   final bool allowAdministration;
+  final bool requiresWinner;
   final GroupMatch match;
   final TournamentGameFormat format;
   @override
@@ -24,6 +27,8 @@ class _SetResultDialogState extends State<SetResultDialog> {
   late final List<TextEditingController> fields;
   late final List<FocusNode> focusNodes;
   String? error;
+  MatchOutcome selectedOutcome = MatchOutcome.regular;
+  String? selectedOutcomeWinner;
   bool recordBestPerformances = false;
   List<BestPerformance> bestPerformances = [];
   final _bestPerformanceKey = GlobalKey<BestPerformanceEditorState>();
@@ -31,6 +36,8 @@ class _SetResultDialogState extends State<SetResultDialog> {
   void initState() {
     super.initState();
     bestPerformances = [...widget.match.bestPerformances];
+    selectedOutcome = widget.match.matchOutcome;
+    selectedOutcomeWinner = widget.match.outcomeWinnerParticipantId;
     recordBestPerformances = bestPerformances.isNotEmpty;
     fields = [
       for (final value in [
@@ -101,6 +108,26 @@ class _SetResultDialogState extends State<SetResultDialog> {
   }
 
   void save() {
+    if (selectedOutcome != MatchOutcome.regular &&
+        selectedOutcome != MatchOutcome.draw) {
+      final outcomeError = MatchResultPolicy.validateOutcome(
+        outcome: selectedOutcome,
+        winnerParticipantId: selectedOutcomeWinner,
+        match: widget.match,
+        winnerRequired: widget.requiresWinner || widget.match.isDecider,
+      );
+      if (outcomeError != null) {
+        setState(() => error = outcomeError);
+        return;
+      }
+      Navigator.of(context).pop(
+        MatchResult.outcomeStatus(
+          outcome: selectedOutcome,
+          outcomeWinnerParticipantId: selectedOutcomeWinner,
+        ),
+      );
+      return;
+    }
     final values = fields.map((f) => int.tryParse(f.text)).toList();
     if (values.any((v) => v == null) ||
         !isValidSetResult(
@@ -218,6 +245,61 @@ class _SetResultDialogState extends State<SetResultDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.allowAdministration)
+              DropdownButtonFormField<MatchOutcome>(
+                key: const ValueKey('match-outcome-selector'),
+                initialValue: selectedOutcome,
+                decoration: const InputDecoration(labelText: 'Abschlussart'),
+                items: const [
+                  DropdownMenuItem(
+                    value: MatchOutcome.regular,
+                    child: Text('Reguläres Ergebnis'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.walkover,
+                    child: Text('Walkover / Nichtantritt'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.forfeit,
+                    child: Text('Aufgabe während des Matches'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.abandoned,
+                    child: Text('Abgebrochen · Wiederholung offen'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.voided,
+                    child: Text('Annulliert · ohne Wertung'),
+                  ),
+                ],
+                onChanged: (value) => setState(() {
+                  selectedOutcome = value ?? MatchOutcome.regular;
+                  error = null;
+                }),
+              ),
+            if (widget.allowAdministration &&
+                (selectedOutcome == MatchOutcome.walkover ||
+                    selectedOutcome == MatchOutcome.forfeit))
+              DropdownButtonFormField<String>(
+                key: const ValueKey('match-outcome-winner-selector'),
+                initialValue: selectedOutcomeWinner,
+                decoration: const InputDecoration(labelText: 'Sieger'),
+                items: [
+                  for (final player in [
+                    widget.match.homePlayer,
+                    widget.match.awayPlayer,
+                  ])
+                    if (player != null)
+                      DropdownMenuItem(
+                        value: player.tournamentIdentity,
+                        child: Text(player.name),
+                      ),
+                ],
+                onChanged: (value) => setState(() {
+                  selectedOutcomeWinner = value;
+                  error = null;
+                }),
+              ),
             Text(widget.format.label),
             const SizedBox(height: 16),
             scoreRow('Gewonnene Sets', 0),

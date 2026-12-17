@@ -1,0 +1,723 @@
+# Turniersystem: technische und fachliche Referenz
+
+**Zielstand:** Release `v5.2.0+186` (Arbeitsstand, noch nicht festgeschrieben)
+
+**Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 59`
+
+**Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
+Kombinationen und möglichen Fehlerfällen.
+
+> Diese Referenz beschreibt den Arbeitsstand für v5.2.0+186,
+> nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
+> bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
+> Engines, Modelle und Tests maßgeblich. Die vorhandene
+> [`APP_DOKUMENTATION.md`](APP_DOKUMENTATION.md) trägt einen älteren
+> Versionsstand und sollte nicht als aktuelle Quelle für Turnierregeln
+> verwendet werden.
+
+## 1. Umfang und Architektur
+
+Das Turniersystem umfasst Turniererstellung, Phasenplanung, Live-Durchführung,
+Ergebnis-/Tabellenansichten, Turnierleitung, Zweitmonitor und Abschlusswertung.
+Spieler- und Teammodelle, Ranglisten-Elo, Bestleistungen und optionaler
+Live-Webzugriff sind angebunden, aber besitzen teilweise eigene Features und
+Speicher.
+
+Der Ablauf ist konfigurations- und laufzeitgetrennt:
+
+1. `TournamentStage` beschreibt die geplante Phase: Typ, Gruppen, Format,
+   Setzregeln, Qualifikation, Tie-Breaker und weitere Optionen.
+2. `TournamentRunStage` enthält den tatsächlichen Laufzeitbaum mit Gruppen,
+   Begegnungen, Paarungen, Ergebnissen und Fortschritt.
+3. `ProductionTournamentRuntime` und die Turnierlaufzeit bauen und propagieren
+   Begegnungen. Die Simulations-/Vorschaupfade verwenden diese Laufzeit, statt
+   eine getrennte Turnierlogik zu implementieren.
+4. `TournamentStorage` serialisiert das Turnier als versioniertes JSON. Ein
+   Phasen- oder Matchwechsel aktualisiert persistierte Laufzeitdaten.
+
+Wichtige Fundstellen:
+
+- [Domain-Modelle](../lib/features/tournaments/domain/tournament_models.dart)
+- [Turnier-Engine](../lib/features/tournaments/domain/engines/tournament_engine.dart)
+- [Gruppenmodus](../lib/features/tournaments/modes/groups/tournament_mode_groups.dart)
+- [Swiss-Engine](../lib/features/tournaments/modes/swiss/swiss_engine.dart)
+- [Qualifikationsplan](../lib/features/tournaments/domain/engines/qualification_plan_engine.dart)
+- [Gruppenwertung](../lib/features/tournaments/domain/engines/group_standings_engine.dart)
+- [Tie-Breaker-Engine](../lib/features/tournaments/domain/engines/group_tie_breaker_engine.dart)
+- [Live-Turnierlauf](../lib/features/tournaments/presentation/pages/tournament_run_page.dart)
+- [Turnierspeicher](../lib/features/tournaments/data/tournament_storage.dart)
+
+Die Architektur ist noch nicht vollständig in unabhängige Dart-Libraries
+aufgeteilt. Ein Teil der Seiten, Mode-Builder und Hilfsfunktionen ist über
+`lib/tournament_workspace.dart` als `part` gekoppelt. Die Domain-Modelle,
+mehrere Engines und ein Teil der Widgets sind bereits eigenständige Libraries.
+Für ein Audit deshalb bei privaten Helfern im Workspace auch die aufrufenden
+Pages untersuchen.
+
+## 2. Turnier und Phasenkonfiguration
+
+Ein Turnier enthält Teilnehmer, eine geordnete Liste von Phasenkonfigurationen
+(`stages`) sowie die dazugehörigen Laufzeitphasen (`runStages`). Die nächste
+Phase erhält Teilnehmer aus dem Ergebnis der vorherigen Phase; eine explizite
+Qualifikations-Playoff-Phase ist eine Sonderform, weil sichere Qualifizierte
+die Playoff-Partien überspringen.
+
+### Teilnehmer
+
+- Einzelspieler können mit einem Spielerprofil oder als lokal erzeugte
+  Turnierteilnehmer aufgenommen werden.
+- Ein `TournamentPlayer` kann auch ein Team mit Mitgliedern enthalten.
+- Im Kratzer-Modus können zusätzlich einzelne Teilnehmer mit einer von der
+  Gruppe abweichenden Startzahl an Leben beitreten.
+- Wenn Teilnehmer oder Phase nach Beginn geändert werden, muss die Laufzeit
+  berücksichtigen, ob abhängige Paarungen/Ergebnisse ungültig werden. Das ist
+  nicht gleichbedeutend mit einem freien Überschreiben des Turniers: Der
+  Erstellungs-Controller verweigert ein vollständiges Überschreiben, wenn
+  bereits Ergebnisse existieren.
+
+### Turnierweite Einstellungen
+
+| Feld/Einstellung | Auswirkung |
+|---|---|
+| Name, Notizen, Turnierdatum | Identifikation, Darstellung und zeitliche Zuordnung des Turniers. |
+| `boardCount`, Boardnamen, Live-Board-URLs, gesperrte Boards | Zahl/Bezeichnung nutzbarer Boards; gesperrte Boards werden bei Zuweisung und Vorschlägen ausgeschlossen. |
+| `countsForRanking`, `rankingIds` | Steuert, ob Ergebnisse in eine lokale Rangliste einfließen. Das Modell persistiert höchstens eine Ranglisten-ID. Wertung ist für Team- und Kratzer-Turniere in der Creation-UI deaktiviert. |
+| `tieBreakEloRatings` | Snapshot für Elo-Tie-Breaker; wird nicht mit der aktuellen Elo nach dem Turnier ersetzt. |
+| `tournamentSettings` | Rückstandshinweise, Audio/Ansagen, Signalton und optionales Live-Web-Opt-in; diese Werte verändern keine Matchresultate. |
+| Director-/Schedule-Einstellungen | Dynamische oder feste Reihenfolge, Gruppenzuordnung zu Boards, globale Warteliste und manuelle Spielreihenfolge. |
+| `secondScreenLayouts`, `secondScreenDefaultLayouts` | Benutzerdefinierte und phasenbezogene Zweitmonitor-Layouts. |
+| `plannedMinimumMinutes`, `plannedMinutes`, `plannedMatches`, `planningParameterSnapshot` | Gespeicherte Schätzwerte und die Parameterbasis, mit der diese berechnet wurden. Sie sind keine nachträgliche Garantie tatsächlicher Dauer/Partien. |
+| Start/Ende/Pause, `activeStageIndex`, abgeschlossene Phasen | Laufstatus und Zeitmessung; getrennt von Phasenkonfiguration und tatsächlichen Matchdaten. |
+
+### Spiel- und Matchformat
+
+`TournamentGameFormat` speichert:
+
+| Einstellung | Wirkung |
+|---|---|
+| Spieltyp | `x01` oder `cricket` |
+| X01-Startwert | z. B. 301 oder 501 |
+| Out-Regel | `single_out`, `double_out` oder `master_out` |
+| Double-In | verlangt Double-In, sofern für das Spiel ausgewertet |
+| Legs | Best-of-Leg-Distanz |
+| Sets | Best-of-Set-Distanz; jedes Set hat wiederum die konfigurierte Leg-Distanz |
+
+Die unterstützten Best-of-Leg-Werte im Modell sind ungerade Zahlen von 1 bis
+101. Draw-fähige Formate sind auf ein Set mit gerader Leg-Distanz begrenzt;
+reguläre Best-of-Leg-Werte sind ungerade Zahlen bis 101. Die zentrale
+`MatchResultPolicy` verlangt vor dem Speichern einen Sieger für KO-Matches und
+Stechen und validiert sowohl Legs als auch Sets. Externe Import- und
+Altbestands-Ladepfade bleiben zusätzlich zu prüfen.
+
+Format ist phasenbezogen, nicht global: Gruppen-/Swiss-Phase, KO-Phase und
+Tie-Break-Stechen können eigene Formate haben. Ein Playoff, das automatisch
+aus einer Gruppenphase entsteht, übernimmt das Format der Quellphase.
+
+### Gruppenverteilung und Setzung
+
+Konfigurierbar bzw. im Modell gespeichert sind Gruppenzahl/-größen,
+Gruppen-Slot-Reihenfolge, Zuweisungsmodus und ein optionales Los beim Start.
+Der Gruppen-Zuweisungsmodus kennt `manual`, `strengthLevels`, `balanced` und
+`random`. Eine gespeicherte Spielerliste kann zunächst nur eine vorläufige
+alphabetische Gruppenzuordnung darstellen. „Manuell noch nicht zugewiesen“
+ist für die Oberfläche nur relevant, wenn mehr als eine Gruppe existiert;
+Swiss wird von diesem Gruppen-Zuweisungshinweis ausgenommen.
+
+Die Gruppenbezeichnung wird aus der laufenden Gruppennummer als A, B, …, Z,
+AA usw. gebildet. Bei manueller Gruppenslot-Reihenfolge müssen Teilnehmer
+eindeutig und mit den Gruppengrößen vereinbar zugeordnet sein; eine ungültige
+Reihenfolge fällt im Builder auf die automatische Standardbelegung zurück.
+
+## 3. Unterstützte Phasenformen
+
+Die gespeicherte Phasenform und der Spieltyp innerhalb einer Gruppe sind
+unterschiedliche Begriffe. `TournamentStage.type` kennt insbesondere
+`groups`, `swiss`, `single_knockout`, `double_knockout`,
+`triple_knockout`, `kratzer` und `qualification_playoff`. In einer
+Gruppenphase kann `groupPlayTypes` je Gruppe auch verschiedene Spielarten
+speichern.
+
+### 3.1 Gruppen: Round Robin
+
+Jeder spielt gegen jeden in seiner Gruppe. Mit `n` Teilnehmenden entstehen
+ohne Begrenzung `n × (n − 1) / 2` Begegnungen je vollständigem Umlauf.
+`groupRoundRobinRepeats` vervielfacht den Umlauf; Werte unter 1 werden beim
+Builder auf einen Umlauf angehoben. Die Home-/Away-Reihenfolge wird bei
+wiederholten Umläufen getauscht.
+
+Ein optionales positives `groupMaxGamesPerPlayer` begrenzt die Begegnungen pro
+Teilnehmer. Dann erzeugt der Zähler höchstens
+`floor(n × min(limit, (n − 1) × repeats) / 2)` Begegnungen. Der Builder verwendet
+`LimitedRoundRobinEngine`, einschließlich Matchmaking-Strategie und optionaler
+Ratings. Das ist weiterhin ein begrenztes Liga-/Round-Robin-Format und kein
+Swiss: die festgelegten Gegner werden nicht nach jedem Rundenergebnis neu
+gepaart.
+
+Die Matchmaking-Strategie hat im Modell `elo` als Default; die ausgewählten
+Ratings werden separat gespeichert. Welche Strategieoptionen die aktuelle
+Oberfläche anbietet, ist zusätzlich anhand des Creation-Widgets zu prüfen.
+
+### 3.2 Gruppen: Schweizer System (Swiss)
+
+- Swiss wird als eigene Phasenform dargestellt, verwendet im Lauf aber
+  `TournamentGroup`-Gruppen mit `playType == 'swiss'`.
+- Eine Swiss-Gruppe benötigt mindestens 3 Teilnehmende. Mehrere unabhängige
+  Swiss-Gruppen sind möglich.
+- Die Rundenzahl wird vorab durch `groupRoundRobinRepeats` gespeichert und ist
+  auf `ceil(Teilnehmerzahl / 2)` begrenzt. Für `n` Teilnehmer sind je Runde
+  `floor(n / 2)` reale Partien plus ggf. ein Freilos vorgesehen.
+- Sieg: 3 Matchpunkte; Unentschieden: je 1 Punkt; Niederlage: 0. Ein Freilos
+  vergibt 3 Punkte, erhöht aber weder gespielte Partien noch Legs.
+- Die nächste Runde wird erst gepaart, wenn alle Partien der vorigen Runde
+  entschieden oder anderweitig aufgelöst sind. Ergebnisse früherer Runden
+  beeinflussen spätere Runden; eine Korrektur invalidiert nachfolgende
+  Paarungen/Ergebnisse.
+- Wiederholungsgegner werden durch rückwärtssuchendes Pairing vermieden.
+  Vorrangig werden punktnahe Gegner gepaart; bei ungeradem Feld erhält ein
+  möglichst niedrig platzierter Spieler ohne früheres Freilos ein Freilos.
+- Die Erstrunde kann Teilnehmerreihenfolge, gespeicherte Zufallsauslosung oder
+  Elo-Setzliste verwenden. Zufallsmethode, Seed und Algorithmusversion werden
+  gespeichert; nicht unterstützte Algorithmusversionen werden abgewiesen.
+- Die Paarungssuche unterscheidet ein ausgeschöpftes Suchbudget von einer
+  nachgewiesen unmöglichen wiederholungsfreien Paarung.
+
+Swiss ist eine Darts-Adaption der Grundidee, kein zertifiziertes FIDE-Dutch-
+System. Schach-Farbregeln werden nicht abgebildet. Details und bekannte
+Sonderregeln stehen in [swiss.md](swiss.md).
+
+### 3.3 Gruppen: Mini-KO, Doppel-KO und Triple-KO
+
+In einer Gruppenphase kann eine Gruppe statt Liga/Swiss ein
+Eliminationsformat verwenden:
+
+- `mini_knockout`: einfache Eliminierung innerhalb der Gruppe.
+- `double_knockout`: zwei Niederlagen bis zum Ausscheiden.
+- `triple_knockout`: standardmäßig drei Niederlagen bis zum Ausscheiden.
+
+Die Qualifikationsplanung bestimmt, bis zu welchem Rang die Gruppe
+Teilnehmende liefern muss. Das ist wichtig: Der Gruppenbaum muss nicht immer
+einen vollständigen Turniersieger bestimmen, wenn nur mehrere obere Ränge
+weitergehen. Optionale Platzierungsspiele werden nur für Single-KO-Gruppen
+angelegt; Doppel-/Triple-KO-Gruppen verwenden ihre jeweilige Eliminations-
+Ranglogik.
+
+### 3.4 Einfaches KO
+
+Single Elimination: eine Niederlage beendet den Weg im Hauptraster. Der Baum
+wird auf eine passende Zweierpotenz erweitert; nicht besetzte Slots sind
+Freilose/Auto-Advances. Das Ergebnis des Matches befüllt den nächsten
+Rundenslot. Der Standard-Seed-Order versucht hohe Seeds voneinander zu trennen.
+
+`placementPlaces` kann zusätzliche Plätze wie 3, 5 oder 7 ausspielen. Die
+`PlacementEngine` baut nur die zu den gewählten Platzierungen nötigen
+Verliererpfade. Sie modelliert Eingänge explizit als Gewinner oder Verlierer
+vorheriger Matches. Wenn sich ein Quellmatch ändert, werden abhängige
+Platzierungsergebnisse zurückgesetzt.
+
+### 3.5 Doppel-KO
+
+Teilnehmer starten im Winners Bracket. Erste Niederlage führt ins Losers
+Bracket; die zweite Niederlage scheidet aus. Gewinner werden entlang des
+Winners Bracket weitergeleitet, Verlierer fallen in definierte Losers-
+Bracket-Runden. Die Finals sind getrennt markiert.
+
+Das Grand Final tritt Gewinner des Winners Bracket gegen Gewinner des Losers
+Bracket. Ist `finalEndsTournament == false` und der Losers-Bracket-Spieler
+gewinnt das Grand Final, wird ein Reset Final angesetzt, weil beide dann
+entsprechend dem Doppel-KO-Prinzip wieder eine Niederlage haben. Ist
+`finalEndsTournament == true`, wird diese Reset-Final-Bedingung übersprungen.
+Die Bracket-Ansicht gruppiert Runden anhand dieser Label und Quellbeziehungen.
+
+### 3.6 Triple-KO / Mehrfachelimination
+
+Triple-KO verwendet eine obere Gewinnerlinie und darunter nach Verlustzahl
+gestaffelte Brackets. Die Engine kann eine Verlustgrenze von 2 bis 10
+verarbeiten; die UI-Phasenform „Triple-KO“ setzt die übliche Grenze 3.
+Verlierer werden anhand ihrer Verlustzahl in die nächste Auffanglinie
+weitergegeben. Der Finalpool wird nach Niederlagen sortiert; ausgeschieden
+wird nach Erreichen der Verlustgrenze. `finalEndsTournament` kann die
+Turnierbeendigung im Finale vorziehen.
+
+### 3.7 Qualifikations-Playoff
+
+Ein Playoff aus einer Gruppenphase wird nicht zwangsläufig als vollständiger
+KO-Baum mit einer einzigen Runde gebaut. Das Schema legt getrennt fest:
+
+- bereits sicher qualifizierte Teilnehmer,
+- Playoff-Kandidaten,
+- Zahl der Playoff-Sieger, die noch Plätze erhalten.
+
+Die `QualificationPlayoffBracketEngine` verkleinert jede Runde gezielt auf
+die gewünschte Siegerzahl. Freilose werden rechnerisch in die Zielgröße
+eingebaut. Die Eingangsreihenfolge bestimmt, wer diese Freilose erhält.
+Kandidaten werden über Gruppenplatz und Gruppennummer sortiert und von den
+Extremen gepaart (z. B. bester Kandidat gegen den Kandidaten mit dem
+niedrigsten Rang). Frühere Begegnungen zwischen Kandidaten werden bei der
+Erstpaarung berücksichtigt, um Wiederholungen möglichst zu vermeiden.
+
+## 4. Gruppenwertung und Tie-Breaker
+
+Die Reihenfolge der Tie-Breaker ist pro Phase gespeichert; es wird von links
+nach rechts das erste unterscheidende Kriterium angewendet. Neue Defaults aus
+dem aktuellen Domain-Modell:
+
+| Spielart | Standardreihenfolge |
+|---|---|
+| Normale Gruppe | Matchpunkte → Leg-Differenz → gewonnene Legs → direkter Vergleich → Median-Buchholz → Elo |
+| Swiss | Matchpunkte → Buchholz → Leg-Differenz → gewonnene Legs → direkter Vergleich → Median-Buchholz → Elo |
+
+Alte explizit gespeicherte Reihenfolgen bleiben bei der Deserialisierung
+erhalten; Defaults sind keine rückwirkende Regeländerung für jedes alte
+Turnier. Für historische Swiss-Daten existieren Tie-Breaker-Konfigurations-
+Migrationen.
+
+Im Phasenformular können Tie-Breaker einzeln hinzugefügt, entfernt und
+umgeordnet werden; eine leere Liste bedeutet, dass keine Tie-Breaker in die
+Wertung eingehen. Die globalen Einstellungen speichern dagegen eine
+vollständige Reihenfolge aller verfügbaren Kriterien und dienen als
+Ausgangswert. Die Liste einer bestehenden Phase wird separat im Turnier
+gespeichert.
+
+### Metriken im Detail
+
+- **Matchpunkte:** Gruppenwertung zählt Sieg als 3, Niederlage als 0 und ein
+  ergebnisloses Unentschieden als je 1. In Swiss kommen 3 Punkte für ein
+  Freilos hinzu.
+- **Leg-Differenz:** gewonnene minus verlorene Legs.
+- **Gewonnene Legs:** kumulierte Legs.
+- **Direkter Vergleich:** Zwei Teilnehmer können anhand ihres gewerteten
+  Matches verglichen werden. Bei mehreren Gleichplatzierten ist eine
+  vollständige Mini-Tabelle erforderlich: jede Teilnehmerpaarung muss ein
+  abgeschlossenes, gewertetes Match haben. Die Mini-Tabelle vergleicht
+  Matchpunkte, Leg-Differenz und gewonnene Legs. Unvollständige Mini-Tabellen
+  werden übersprungen; die nächste aktive Regel greift. Der direkte Vergleich
+  ist zwischen getrennten Gruppen nicht anwendbar.
+- **Buchholz:** Summe der Matchpunkte gewerteter Gegner. Ein Freilos erzeugt
+  einen virtuellen Gegner mit dem Punktestand des Spielers abzüglich der durch
+  Freilose gewonnenen 3 Punkte, mindestens 0.
+- **Median-Buchholz:** Gegnerpunktesumme, bei mindestens drei berücksichtigten
+  Gegnern ohne höchsten und niedrigsten Wert. Bei weniger Gegnern werden alle
+  vorhandenen Werte addiert.
+- **Elo:** absoluter vor dem Turnier gespeicherter Ranglisten-Snapshot, kein
+  während der Gruppenphase fortlaufend berechneter Wert. Nur vergleichbar,
+  wenn beide Seiten einen Snapshot-Wert besitzen. Ranglisten-Elo wird nur
+  geladen, wenn Ranglistenwertung aktiv ist und die Teilnehmer Einzelspieler
+  sind.
+
+Bei gruppenübergreifenden Zusatzplätzen werden Matchpunkte pro gewerteter
+Partie (inklusive Freilos), Leg-Differenz und Legs pro gespielter Partie,
+Buchholz pro gewertetem Gegner und Median-Buchholz pro nach dem Median
+berücksichtigtem Gegner verglichen. Elo bleibt absolut. Ein Kriterium ohne
+gültigen Nenner auf einer Seite wird übersprungen. In der Tie-Breaker-Engine
+werden Quotienten kreuzmultipliziert verglichen, nicht durch gerundete
+Dezimalanzeigen.
+
+Stechen und statistisch gewertete Gruppenpartien sind verschieden: als
+`isDecider` markierte Matches beeinflussen weder reguläre Tabelle noch
+Swiss-Paarungshistorie oder Matchstatistiken. Decider entscheiden nur den
+Qualifikationsvergleich, für den sie erstellt wurden.
+
+## 5. Weiterkommen: Regelmodell und Grenzfälle
+
+Die Planung wird in `QualificationPlanEngine` aus Gruppengrößen,
+Gesamtzahl der gewünschten Qualifizierten, automatischer/manueller Verteilung
+und den markierten Tabellenplätzen berechnet. Die Gesamtzahl wird auf die
+Gesamtteilnehmerzahl begrenzt.
+
+Vier Statuswerte können für Gruppenplatzierungen gespeichert sein:
+
+| Status | Fachliche Bedeutung |
+|---|---|
+| `fixed` | Der Rangplatz in dieser Gruppe qualifiziert direkt. |
+| `comparison` | Der Platz konkurriert gruppenübergreifend mit demselben Rang in anderen berechtigten Gruppen um Zusatzplätze. |
+| `playoff` | Dieser Rang wird Kandidat eines Qualifikations-Playoffs. |
+| `eliminated` | Dieser Rang ist in der aktuellen Regel nicht qualifiziert. |
+
+### Verteilungsregeln
+
+- **Automatic:** verteilt zunächst möglichst gleich viele feste Plätze pro
+  Gruppe. Restplätze werden nach der wirksamen automatischen Regel verteilt.
+- **Best rank:** vergleicht den gleichen Tabellenrang über Gruppen hinweg.
+  Gruppen unterschiedlicher Größe erhalten dadurch keinen automatischen
+  Größenbonus.
+- **Larger group:** weist zusätzliche feste Plätze vollständigen
+  Gruppengrößenstufen zu, soweit möglich. Reicht die Restzahl nicht für die
+  gesamte Stufe, bleibt ein Vergleichsplatz übrig.
+- Bei gleich großen Gruppen ist `larger_group` nicht sinnvoll und wird auf
+  `best_rank` zurückgeführt. Eine einzelne Gruppe benötigt keinen
+  gruppenübergreifenden Vergleich; die UI/Engine kann deshalb stattdessen
+  direkte feste Plätze berechnen.
+- Die Vorempfehlung hängt von Gruppengrößen und Qualifikationszahl ab:
+  klare/teilbare Verteilung kann `automatic` bleiben, Restplätze können `best_rank`
+  empfehlen und ungleiche Gruppengrößen können `larger_group` empfehlen.
+
+Im manuellen Modus lassen sich feste Plätze je Gruppe, ein Rang für
+Zusatzplätze, die Anzahl Zusatzplätze und Gruppen für den Vergleich einstellen.
+Playoff-Kandidaten und Playoff-Siegerzahl werden separat berücksichtigt.
+Validierung meldet unter anderem ungerade Playoff-Kandidatanzahl, zu viele
+feste Plätze, fehlende Vergleichsgruppen und eine Summe, die nicht exakt der
+gewünschten Qualifikationszahl entspricht.
+
+### Wann wird ein Gleichstand abgefragt?
+
+Der Phasenabschluss fragt nicht nach jeder identischen Tabellenposition.
+`_groupsWithUnresolvedQualificationTie` prüft erst nach Abschluss aller
+gewerteten Gruppenpartien und nur an Grenzen, an denen Statusklassen wechseln:
+
+- innerhalb einer Gruppe zwischen direkt qualifiziert/nicht direkt
+  qualifiziert,
+- zwischen Vergleichsplatz und nicht vergleichsberechtigtem Platz,
+- beim letzten tatsächlich verfügbaren gruppenübergreifenden Vergleichsplatz,
+- an einer Playoff-/Ausscheidungsgrenze.
+
+Ein Gleichstand unter Spielern, die alle sicher weiterkommen, erzeugt damit
+kein überflüssiges Stechen. Ebenso muss kein exaktes Tabellenranking für alle
+Ausgeschiedenen hergestellt werden, wenn diese Reihenfolge keine
+Qualifikationsentscheidung beeinflusst.
+
+### Möglichkeiten bei offenem Qualifikationsgleichstand
+
+Wenn alle aktiven Regeln die Grenze nicht eindeutig entscheiden, sind
+verfügbar:
+
+1. **Stechen:** Die eng relevanten betroffenen Spieler erhalten
+   Entscheidungspartien im konfigurierten Tie-Break-Format. Die App speichert
+   Teilnehmer, Werte, Rang, aktive Tie-Breaker und Matchresultate. Bleibt ein
+   Stechen selbst unentschieden, muss die offene Entscheidung erneut gelöst
+   werden.
+2. **Zufall:** Es wird ein Zufalls-Seed pro betroffener Gruppe gespeichert;
+   aus Turnier-ID, Seed, Gruppe und stabiler Teilnehmerkennung entsteht eine
+   reproduzierbare Sortierung. Ein Bestätigungsdialog zeigt das Ergebnis, bevor
+   fortgefahren wird.
+3. **Manuell:** Die Turnierleitung wählt eine Reihenfolge für die
+   Gleichstandsgruppe. Die manuelle Reihenfolge wird gespeichert und nur für
+   weiterhin durch die aktiven Regeln gleich bewertete Spieler herangezogen.
+4. **Abbrechen/Regeln anpassen:** Es kann zunächst nicht fortgefahren oder die
+   Tie-Breaker-Reihenfolge angepasst werden.
+
+Jede finale Entscheidung wird als `QualificationDecisionRecord` mit Aktion,
+Grund, Phase, Teilnehmer-Snapshot, Werten, Seed und/oder Resultaten protokolliert.
+Zurücksetzen oder Korrigieren einer früheren Phase muss diese Entscheidung und
+alle davon abhängigen Folgepaarungen konsistent invalidieren.
+
+## 6. KO-Setzung, Bäume und Platzierungen
+
+KO-Phasen können Teilnehmerzahl, Weiterkommen, Bracket-Größe, Freilose,
+Slot-Reihenfolge und Seeding-Modus speichern. In der UI bzw. im Modell
+vorkommende Modi sind feste Kreuzsetzung (`cross`), Zufall (`random`),
+zufällige Gruppenkreuzung (`random_cross`), Elo (`elo`) und manuelle
+Slot-Reihenfolge (`manual`). Die verfügbare konkrete Option hängt davon ab, ob
+die Phase aus Gruppen kommt und ob die nötigen Elo-Daten vorhanden sind.
+
+Bei Gruppenqualifizierten kann `cross` gruppenübergreifend nach Rang
+setzen; die Gruppen-Bye-Seeding-Engine weist außerdem Seeds/Byes unter
+Berücksichtigung der vorherigen Tabellen zu. Ein manueller Slot-Order wird
+validiert; ungültige Werte werden nicht blind übernommen. Ein Ziehen beim
+Start (`knockoutDrawOnStart`) kann die gespeicherte Reihenfolge durch eine
+Auslosung ersetzen. Für Single-KO wird der Baum aus Siegern fortgeschrieben;
+für Mehrfach-KO sind Verliererpfade genauso relevant.
+
+### Platzierungsspiele
+
+Im KO können optionale Platzierungen konfiguriert werden, insbesondere 3, 5,
+7 und weitere explizit gewählte Ränge. Nicht jeder Turnierbaum benötigt
+vollständige Trostrunden. `PlacementEngine` verfolgt nur die erforderlichen
+Gewinner-/Verliererpfade, um die markierten Plätze zu bestimmen.
+
+### Abschlusskriterien
+
+- Einfaches KO endet regulär, wenn das letzte entscheidende Match einen Sieger
+  hat.
+- Mehrfachelimination endet bei nur noch einem aktiven Spieler oder wenn die
+  konfigurierte Anzahl Weiterkommender erreicht ist.
+- Doppel-KO kann ein Reset Final benötigen, sofern das Finale den gesamten
+  Lauf nicht ausdrücklich beendet.
+- Platzierungsmatches werden zusätzlich gewertet, soweit sie Teilnehmer haben
+  und noch offen sind.
+- Ein Ergebnis zu korrigieren oder die Zahl der Weiterkommenden bzw.
+  Platzierungsspiele nachträglich zu ändern kann Folgepaarungen und Ergebnisse
+  ungültig machen. Die Laufzeit muss diese Abhängigkeiten zurücksetzen statt
+  veraltete Matchresultate auf neuen Paarungen stehen zu lassen.
+
+## 7. Kratzer-Modus
+
+Kratzer ist ein Ausscheidungsformat mit Leben statt klassischem 1-gegen-1-KO.
+Jeder Teilnehmer startet mit konfigurierbaren Leben. Ein Kratzer vermindert
+sein Restleben; bei 0 scheidet er aus. Spieler können vorab bereits
+Startkratzer haben. Ein Match enthält 2 bis 6 Spieler; eine Person erhält
+entsprechend der Ergebnisregel den Kratzer.
+
+Konfiguration in `TournamentStage`/Laufzeit:
+
+- Leben/Eliminationsgrenze (`lossLimit`, UI-Default 3).
+- Feste Teilnehmerzahl pro Board (2–6) oder automatische gleichmäßige
+  Verteilung über verfügbare Boards.
+- Gleichstandverhalten: letzter Spieler mit höchster Punktzahl oder alle
+  Spieler mit höchster Punktzahl erhalten den Kratzer.
+- Paarung nach ähnlichem Kratzer-/Lebensstand bevorzugen.
+- Wiederholte Begegnungen vermeiden.
+- „Bis zum Ausscheiden spielen“: eine Gruppe, in der niemand ausgeschieden
+  ist, kann auf dem Board fortgesetzt werden; freie Boards/übrige Spieler
+  können parallel neu gepaart werden.
+- Anzeige der Leben als minimalistisch, Kratzer oder Herzen.
+- Bonusleben für 180 oder High Finish.
+- Teilnehmerbezogene Handicaps: Liste von Bezeichnungen plus Zuordnung,
+  bearbeitbar während des Turniers.
+
+Die Kratzer-Engine berechnet aktive Spieler aus Startkratzern, Kratzern,
+manuellen Lebensänderungen und Bonusleben. Pairing versucht bei aktivierten
+Präferenzen den Lebensstand auszugleichen und Wiederholungen zu reduzieren.
+„Vermeiden“ ist eine Optimierungspriorität; nicht als mathematische Garantie
+für beliebig lange Turniere dokumentieren. Eine Zeit-/Fortschrittsvorschau
+weist Minimum und Maximum aus, weil die tatsächliche Partieanzahl vom Verlauf
+abhängt.
+
+### Handicap-Regel (für v5.2.0+186 bestätigt)
+
+Handicap-Bezeichnungen und Teilnehmerzuordnungen sind gespeichert und auf
+Leitungs-/Zweitmonitoransichten sichtbar. Eine Aktion verteilt neue zufällige
+Handicap-Bezeichnungen unter den Teilnehmern. Diese Zuordnungen sind reine
+Hinweise: Sie verändern weder Spielbedingungen noch Leben, Punkte oder
+Ergebnisse. Die Zufalls-Neuzuordnung wird ausschließlich über die sichtbare
+Schaltfläche ausgelöst und nie nach einem Match automatisch gestartet.
+
+## 8. Laufende Durchführung, Ergebnisse und Regeln ändern
+
+Ein Match speichert Teilnehmer, Leg-/Set-Ergebnis, Rundennummer,
+Boardzuweisung, Start-/Endzeit, gegebenenfalls gestartete Spieler,
+Bestleistungen, Hinweise/Achievement-Benachrichtigungen, Rückzugsdaten und
+Sonderfelder für Stechen/Platzierung/Kratzer. Unentschiedene Gruppenspiele
+können als Draw in die Gruppenwertung eingehen. Bei KO muss ein Sieger
+existieren, damit die Weitergabe funktioniert.
+
+Im laufenden Turnier können unter anderem Ergebnisse erfasst/korrigiert,
+Partien zurückgesetzt, Phasen zurückgesetzt, Spieler zurückgezogen und
+bestimmte Regeln bearbeitet werden. Eine Regeländerung kann bereits
+qualifizierte oder abgeleitete Phasen betreffen. Die Anwendung besitzt
+Vorschau-/Bestätigungsabläufe für Kaskaden mit verlorenen Ergebnissen und
+wiederherstellbaren Snapshots; die genaue betroffene Matchmenge hängt davon
+ab, welche Änderung gespeichert wird.
+
+### Turnierleitung und Spielreihenfolge
+
+Die gespeicherten Leitungseinstellungen umfassen unter anderem Boards,
+Boardnamen, gesperrte Boards und Gruppenzuweisungen. `boardCount` wird beim
+Laden auf 1 bis 64 begrenzt; Boardnummern sind ebenfalls auf diesen Bereich
+begrenzt.
+
+Der Spielplan unterstützt drei maßgebliche Modi:
+
+- **Dynamisch:** offene Partien werden für freie Boards laufend neu priorisiert;
+  es gibt keine unveränderliche Matchzuweisung.
+- **Fest – gruppenbasiert:** gespeicherte Reihenfolge und Gruppenzuordnung zu
+  Boards; ist auf dem Gruppenset kein Spiel möglich, kann das Board frei
+  bleiben.
+- **Fest – turnierweit:** gespeicherte Gesamt-Reihenfolge als Empfehlung;
+  vorgezogene Partien sind möglich, ohne die restliche Reihenfolge zu löschen.
+
+Verfügbare Hinweise können Teilnehmer- und Gruppenrückstand, Spielfortschritt,
+Wartezeit und verfügbare Matches berücksichtigen. Schwellenwerte,
+prozentbasierter Gruppenvergleich, Sprachausgabe, Namensformat, Vorlesen
+weiterer Empfehlungen sowie ein Signalton für Hinweise/freie Boards sind
+einstellbar. Sie beeinflussen Leitung/Anzeige, nicht die fachliche
+Qualifikation oder Matchwertung.
+
+Ein Matchresultat in einer früheren Swiss-Runde kann spätere Runden ändern;
+ein KO-Resultat kann alle folgenden Sieger-/Verlierer-Slots ändern. Undo,
+Zurücksetzen und Ergebnisänderungen sind daher keine rein kosmetischen
+Aktionen.
+
+## 9. Simulation, Formatfinder und Zeitvorschau
+
+### Formatfinder
+
+Der Formatfinder sucht mögliche Phasenfolgen anhand von Spielerzahl,
+Boardzahl, Mindestspielen, Zieldauer bzw. Dauerfenster, aktivierten Modi,
+maximaler Phasenzahl, Spiel- und Leg-/Set-Distanz sowie optionalen
+Setz-/Elo-Präferenzen. Ein Schätzer erstellt die Laufzeitphasen mit der
+Produktionslaufzeit, spielt repräsentative Ergebnisse durch und simuliert
+Boardblöcke und Swiss-Rundenwechsel. Er speichert oder verändert nicht den
+Turnierentwurf.
+
+Bei KO-/Mehrfachelimination und Kratzer kann eine Partieanzahl variabel sein;
+die Vorschau unterscheidet deshalb Minimum und Projektion. Für Swiss werden
+Rundenbarrieren und die konfigurierte Wartezeit berücksichtigt. Die
+Ergebnisreihenfolge der repräsentativen Simulation ist keine Prognose des
+tatsächlichen Siegers.
+
+**Wichtige Leistungsgrenze:** `TournamentEngine.maximumMatchesPerPhase` ist
+500. `ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit` gibt
+`null` zurück, wenn eine automatische Zeitschätzung diese Grenze überschreitet.
+Diese Schranke ist eine Grenze des automatischen Schätzers, keine allgemeine
+Laufzeit-Schranke für die Match-Erzeugung oder ein Beweis, dass sehr große
+Round-Robin-Konfigurationen nicht gebaut werden können. Eine übergroße
+Round-Robin-Phase kann ohne `groupMaxGamesPerPlayer` weiterhin quadratisch
+wachsen. Das ist ein wichtiger Unterschied für Performance-Audits.
+
+### Simulationsmodus im laufenden Turnier
+
+Die laufende Phase kann mit einem Seed simuliert werden; Aktivierung wählt
+einen neuen Seed. Die simulierten Ergebnisse sind Vorschau, werden in
+Tabellen/Zwischenständen gezeigt und nicht in die echten Ergebnisse
+übernommen, bis der Nutzer übernimmt. Nach abgeschlossener Simulation lässt
+sich mit „Mit anderem Seed simulieren“ eine weitere Vorschau erzeugen.
+Zurücksetzen, Undo, Fortschritt und Übernahme müssen die Vorschau-/Tabellen-
+Caches invalidieren.
+
+## 10. Zweitmonitor und Live-Präsentation
+
+Der Zweitmonitor kann ein konfigurierbares Layout aus Widgets anzeigen.
+Gespeicherte Einträge enthalten Widget-ID, Breiten-/Höheneinheiten,
+Zeilenumbruch und Spaltenposition. Zu den im Code benannten Widgetarten
+gehören:
+
+- Tabellen/Siegprognose mit Umschalter,
+- KO-Turnierbaum,
+- Live-Ticker/zuletzt beendete Matches,
+- nächste Begegnungen/Boardbelegung,
+- Vorschau nächste Phase,
+- Fortschritt nach Phasen,
+- Hinweise/Empfehlungen,
+- Bestleistungen/Highlights,
+- Rangliste,
+- Mannschaftsvergleich,
+- Kratzer-Leben und Handicap-Zuordnungen.
+
+Die Inhalte werden aus Turnierkonfiguration, Laufzeit und gemeinsamen
+Standings-/Preview-Services aufgebaut. Die Layoutauswahl kann phasenbezogen
+gespeichert werden; für KO gibt es ein separates Default-Layout, damit der
+KO-Baum automatisch dargestellt werden kann. Die konkrete Standardbelegung
+ist in `tournament_second_screen_view.dart` sowie den
+`SecondScreenLayoutDefaultsStorage`-Defaults festgelegt und kann von
+turnierspezifischen Layouts überschrieben werden.
+
+Gruppenzuweisungs-, Auslosungs- und Phasenabschluss-Dialoge sowie
+Benachrichtigungen für Turnierstart, Phasenende, Turnierende und Bestleistungen
+sind eigene persistierbare Zweitmonitor-Anfragen/Aktivitäten. Sie sind von
+den Layout-Widgets zu unterscheiden: ein Layout bestimmt dauerhafte Inhalte,
+eine Anfrage/Animation ist ein zeitweiliges Ereignis.
+
+Zusätzlich existiert eine optionale, schlanke Live-Webansicht über Supabase.
+Sie ist nicht derselbe Bildschirm wie der lokale Zweitmonitor und exportiert
+bewusst nur ausgewählte Turnierdaten. Siehe [live_tournament.md](live_tournament.md).
+
+## 11. Speicherung, Migration und Rückverfolgbarkeit
+
+`TournamentStorage` speichert Turniere in einem versionierten JSON-Dokument.
+Der aktuelle Schemawert ist 58; nicht unterstützte höhere Versionen werden
+abgelehnt statt still überschrieben. Vor Schema-Upgrades werden
+versionsgebundene Sicherungen verwendet. Das Turniermodell enthält optional
+Aktivitäts- und Qualifikationsentscheidungsprotokolle sowie Laufzeitdaten.
+
+Separate Einstellungen haben eigene Versionsstände; etwa
+`TournamentSettings.schemaVersion == 2`. Neue optionale Felder werden beim
+Laden mit Defaults ergänzt. Die ausführliche Historie und bekannte
+Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_schema.md).
+
+Wichtige nicht gleichzusetzende Versionsstände:
+
+- `pubspec.yaml` Release-Version: `5.2.0+186`.
+- Turnier-JSON-Schemaversion: `58`.
+- TournamentSettings-Version: `2`.
+- Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
+
+Eine Änderung an `TournamentStage` allein aktualisiert nicht automatisch alte
+explizit gespeicherte Werte. Neue Defaults, JSON-Deserialisierung und
+Migrationsverhalten müssen getrennt geprüft werden.
+
+## 12. Vorhandene Tests und was sie aussagen
+
+Es existieren gezielte Tests, unter anderem:
+
+- `test/tournament_simulation_matrix_test.dart`: produktionsnahe
+  Szenariomatrix mit Baum-/Matchreport in `build/tournament_simulation/`.
+- `test/group_tie_breaker_engine_test.dart`,
+  `test/qualification_plan_engine_test.dart`,
+  `test/qualification_certainty_test.dart`: Wertung, Grenzfälle und
+  Qualifikationsverteilung.
+- `test/qualification_playoff_bracket_engine_test.dart`: Playoff-
+  Rundengrößen, Freilose und Fortschreibung.
+- `test/swiss_engine_test.dart`: Swiss-Rundenbarriere, Freilose,
+  Wiederholungsfreiheit, Ergebnisinvalidierung und Zeitberechnung.
+- `test/placement_engine_test.dart`, `test/double_ko_placement_test.dart`,
+  `test/knockout_round_names_test.dart`: Platzierungs-/KO-Strukturen.
+- `test/kratzer_engine_test.dart`, `test/kratzer_mode_test.dart`,
+  `test/kratzer_bonus_life_test.dart`: Leben, Paarung und Bonusleben.
+- `test/tournament_run_simulation_test.dart`,
+  `test/tournament_simulation_controls_test.dart`: Seed-/Simulationsvorschau.
+- `test/tournament_second_screen_test.dart`,
+  `test/responsive_pages_test.dart`, `test/adaptive_layout_test.dart`:
+  Zweitmonitor und responsive Oberflächen.
+
+Ein Test, der einzelne Beispiele abdeckt, beweist nicht automatisch das
+Verhalten jeder Kombination aus Format, Gruppenart, Qualifikationsstatus,
+Rückzug, Ergebnisänderung und Layout. Der letzte Release-Workflow führte
+Analyse, Tests und Plattform-Builds erfolgreich aus; das ist kein Ersatz für
+eine manuelle Vor-Ort-Prüfung aller UI-Abläufe.
+
+## 13. Dezember-Befunde: Umsetzung und Nachweis
+
+Die ursprüngliche Dezemberliste wurde gegen Implementierung und Regressionen
+abgeglichen. „Abgedeckt“ bedeutet, dass es einen gezielten Codepfad und
+mindestens einen Test gibt; es ist keine Behauptung, dass jede denkbare
+Kombination mathematisch erschöpfend geprüft wurde.
+
+| Befund | Umsetzung | Nachweis |
+| --- | --- | --- |
+| P0: Sieger-/Ergebnisregeln | Zentrale Leg-/Set-Validierung; KO und Stechen erfordern einen Sieger; Ergebnisarten werden getrennt gespeichert. | `MatchResultPolicy`; `test/match_result_policy_test.dart`, `test/draw_formats_test.dart`, `test/challonge_native_import_test.dart` |
+| P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. | `TournamentPlayer.tournamentIdentity`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
+| P1: Kapazitätsgrenze | Gruppenphase wird vor Erzeugung auf 500 Matches begrenzt; automatische Schätzung bricht oberhalb ihrer Grenze kontrolliert ab. | `TournamentEngine.maximumMatchesPerPhase`; `test/limited_round_robin_test.dart` |
+| P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; Seed und Algorithmusversion persistieren. Suchlimit und Unmöglichkeit sind unterscheidbar; 2er Swiss wird mit Mindestfeldhinweis abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart` |
+| Tie-Breaker-Defaults | Modell, Creation-UI und gespeicherte Einstellungen verwenden konsistente Defaults; gemischte Gruppen verwenden eine gemeinsame Phasenregel. | `test/group_tie_breaker_engine_test.dart`, `test/widget_test.dart` |
+| Gemischte Gruppen und Qualifikation | Gemeinsame Tie-Break-Reihenfolge wird auf Gruppenwertung und Grenzentscheidungen angewandt; unveränderlicher `QualificationPlan` speichert konkrete Plätze und Vergleichskandidaten. | `QualificationPlanEngine`; `test/qualification_plan_engine_test.dart`, `test/group_tie_breaker_engine_test.dart` |
+| Wiederholbare Tie-Entscheidung | Fingerprints verknüpfen die Entscheidung mit Ergebnis- und Konfigurationseingaben. Korrekturen invalidieren veraltete Entscheidungen und abhängige Laufzeitstände; Aktivitäten werden protokolliert. | `QualificationDecisionValidity`, `TournamentDependencyInvalidator`; `test/qualification_decision_validity_test.dart`, `test/tournament_dependency_invalidator_test.dart` |
+| Kratzer-Handicap | Persistierte Hinweise beeinflussen weder Regeln noch Ergebnisse; neue Zuordnung nur per Button. Fairnessübersicht zählt Spiele, Pausen, Wiederholungen und Wartezeiten lesend. | `KratzerFairnessAudit`; `test/kratzer_fairness_audit_test.dart`, `test/kratzer_widgets_test.dart` |
+| Kleine/leere Felder und Gruppenlabels | Ungültiges 2er Swiss wird abgelehnt; Gruppenlabels gehen über Z hinaus weiter; Gleichnamige lokale Spieler bleiben getrennte Einträge. | `test/swiss_engine_test.dart`, `test/tournament_engine_test.dart`, `test/match_result_policy_test.dart` |
+| Mehrphasen-Kapazität/Weitergabe | Produktionslaufzeit-Simulation deckt kleine Felder und häufige Sequenzen ab; ungerade/variable Eliminationsfelder erhalten nur echte Gewinner als Qualifizierte. | `test/tournament_simulation_matrix_test.dart`, `test/tournament_engine_test.dart` |
+| Dauer und Fortschritt | Variable Knockout-/Kratzergrößen zeigen Grenzen bzw. Projektion; Fortschrittsanzeige verwendet geplante Slots und erklärt keine Prognose zur exakten Dauer. | `test/tournament_engine_test.dart`, `test/kratzer_engine_test.dart`, `test/tournament_second_screen_test.dart` |
+| Zweitmonitor und responsive Ansichten | Layoutwechsel verwenden phasenbezogene Defaults; lange Inhalte sind scrollbar. Responsive Regressionen prüfen mobile, Tablet- und Desktop-Maße sowie 200-%-Text. | `test/tournament_second_screen_test.dart`, `test/adaptive_layout_test.dart`, `test/responsive_pages_test.dart` |
+| Defaults und Altstände | Neue Double-KO-Phasen nutzen Reset-Finale; Legacy-JSON erhält fehlende Defaults kompatibel. Jeder unterstützte Storage-Schema-Stand wird im Safety-Test geladen und gespeichert. | `test/tournament_engine_test.dart`, `test/update_storage_safety_test.dart`; Schema 59 |
+
+### Bewusste Produktgrenzen
+
+- Swiss verlangt mindestens drei Teilnehmende. Ein kleineres Feld wird
+  verständlich abgewiesen statt durch eine ungültige Paarung simuliert.
+- Kratzer ist kein regulärer Qualifikationslieferant für Folgephasen. Der
+  Modus endet mit seinem eigenen Ausscheidungs-/Abschlusszustand.
+- Externe Live-Webdaten, ein globaler transaktionaler Graph für andere
+  Prozesse und Geräteinstallation/Upgrade sind nicht Teil der lokalen
+  Turnierlaufzeit; externe Synchronisation muss separat geprüft werden.
+- Der Simulationstest deckt repräsentative Felder und Sequenzen ab, keine
+  vollständige kartesische Produktmatrix aller Optionen. Neue freigegebene
+  Kombinationen müssen dort als Produktionslaufzeit-Szenario ergänzt werden.
+
+## 14. Quellenindex
+
+- [Turniermodelle und JSON-Felder](../lib/features/tournaments/domain/tournament_models.dart)
+- [Ergebnisrichtlinie](../lib/features/tournaments/domain/match_result_policy.dart)
+- [Abhängigkeitsinvalidierung bei Korrekturen](../lib/features/tournaments/application/tournament_dependency_invalidator.dart)
+- [Kratzer-Fairnessbericht (nur lesend)](../lib/features/tournaments/domain/engines/kratzer_fairness_audit.dart)
+- [Bestleistung mit Teilnahme-ID](../lib/features/statistics/domain/best_performance.dart)
+- [Gültigkeit von Qualifikationsentscheidungen](../lib/features/tournaments/domain/qualification_decision_validity.dart)
+- [Qualifikationsverteilungs-Engine](../lib/features/tournaments/domain/engines/qualification_plan_engine.dart)
+- [Qualifikationssicherheit während laufender Gruppen](../lib/features/tournaments/domain/engines/qualification_certainty.dart)
+- [Qualifikations-Playoff-Paarung](../lib/features/tournaments/domain/engines/qualification_playoff_pairing_engine.dart)
+- [Qualifikations-Playoff-Baum](../lib/features/tournaments/domain/engines/qualification_playoff_bracket_engine.dart)
+- [Gruppenwertung](../lib/features/tournaments/domain/engines/group_standings_engine.dart)
+- [Tie-Breaker-Details](../lib/features/tournaments/domain/engines/group_tie_breaker_engine.dart)
+- [KO-Platzierungsbaum](../lib/features/tournaments/domain/engines/placement_engine.dart)
+- [Triple-KO-Engine](../lib/features/tournaments/modes/triple_ko/triple_ko_engine.dart)
+- [Kratzer-Engine](../lib/features/tournaments/modes/kratzer/kratzer_engine.dart)
+- [Swiss-Regeln (Benutzerdokumentation)](swiss.md)
+- [Weiterkommen und Playoffs (Benutzerdokumentation)](qualification_rules.md)
+- [Storage-Schemachronik](tournament_storage_schema.md)
+- [Verbindliche Turnierregeln](tournament_rules.md)
+- [Phasen-Kompatibilitätsmatrix](tournament_compatibility_matrix.md)
+
+---
+
+**Hinweis für nachgelagerte Prüfung:** Bitte die gesamte Datei zusammen mit
+den verlinkten Engines und Tests lesen. Unterschiede zwischen beabsichtigtem
+Regeltext, UI-Beschreibung, Domain-Modell und tatsächlich aufrufendem Code als
+separate Befunde ausweisen. Keine Annahme aus dieser Dokumentation als Beweis
+für getestetes Verhalten behandeln.

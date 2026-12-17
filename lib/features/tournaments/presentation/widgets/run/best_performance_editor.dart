@@ -36,7 +36,7 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
   void initState() {
     super.initState();
     final home = widget.match.homePlayer;
-    _playerId = home == null ? null : (home.profileId ?? home.name);
+    _playerId = home?.tournamentIdentity;
   }
 
   @override
@@ -54,7 +54,7 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
     final players = _players;
     if (players.isEmpty || !_pending) return true;
     final player = players.firstWhere(
-      (candidate) => (candidate.profileId ?? candidate.name) == _playerId,
+      (candidate) => candidate.tournamentIdentity == _playerId,
       orElse: () => players.first,
     );
     final value = int.tryParse(_value.text.trim());
@@ -72,6 +72,7 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
           type: _type,
           playerName: player.name,
           playerProfileId: player.profileId,
+          participantId: player.participantId,
           value: value,
         ),
       );
@@ -127,7 +128,7 @@ class BestPerformanceEditorState extends State<BestPerformanceEditor> {
             items: [
               for (final player in players)
                 DropdownMenuItem<String?>(
-                  value: player.profileId ?? player.name,
+                  value: player.tournamentIdentity,
                   child: Text(player.name),
                 ),
             ],

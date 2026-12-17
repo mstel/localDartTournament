@@ -11,12 +11,12 @@ class PlayEntry {
   Set<String> get players => {
     if (match.isKratzer)
       ...match.players.expand(
-        (player) => player.individuals.map((p) => p.profileId ?? p.name),
+        (player) => player.individuals.map((p) => p.tournamentIdentity),
       ),
     if (match.homePlayer != null)
-      ...match.homePlayer!.individuals.map((p) => p.profileId ?? p.name),
+      ...match.homePlayer!.individuals.map((p) => p.tournamentIdentity),
     if (match.awayPlayer != null)
-      ...match.awayPlayer!.individuals.map((p) => p.profileId ?? p.name),
+      ...match.awayPlayer!.individuals.map((p) => p.tournamentIdentity),
   };
   String get playerSignature => (players.toList()..sort()).join('\u0000');
 }

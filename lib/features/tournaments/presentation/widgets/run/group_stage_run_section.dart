@@ -181,10 +181,20 @@ class _GroupStageRunSectionState extends State<GroupStageRunSection> {
                 leading: const Icon(Icons.tune),
                 childrenPadding: const EdgeInsets.only(bottom: 12),
                 children: [
-                  OutlinedButton.icon(
+                  OutlinedButton(
                     onPressed: onEditPositions,
-                    icon: const Icon(Icons.open_with),
-                    label: const Text('Positionen bearbeiten'),
+                    child: const Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.open_with),
+                        Text(
+                          'Positionen bearbeiten',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
                   ),
                   const Text(
                     'Teilnehmer können vor der ersten Begegnung oder Ergebniseingabe getauscht werden.',

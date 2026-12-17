@@ -6,6 +6,7 @@ import '../../../../../app/app_theme.dart';
 import '../../../domain/tournament_models.dart';
 import '../../utils/match_display_label.dart';
 import '../../../domain/set_result_validation.dart';
+import '../../../domain/match_result_policy.dart';
 import '../../models/match_result.dart';
 import 'set_result_dialog.dart';
 import 'kratzer_life_indicator.dart';
@@ -481,10 +482,12 @@ class ResultDialog extends StatefulWidget {
     required this.match,
     this.format = const TournamentGameFormat(),
     this.allowAdministration = true,
+    this.requiresWinner = false,
   });
 
   final TournamentGameFormat format;
   final bool allowAdministration;
+  final bool requiresWinner;
 
   final GroupMatch match;
 
@@ -494,6 +497,8 @@ class ResultDialog extends StatefulWidget {
 
 class _ResultDialogState extends State<ResultDialog> {
   String? _error;
+  MatchOutcome _selectedOutcome = MatchOutcome.regular;
+  String? _selectedOutcomeWinner;
   bool _recordBestPerformances = false;
   List<BestPerformance> _bestPerformances = [];
   final _bestPerformanceKey = GlobalKey<BestPerformanceEditorState>();
@@ -508,6 +513,8 @@ class _ResultDialogState extends State<ResultDialog> {
   void initState() {
     super.initState();
     _bestPerformances = [...widget.match.bestPerformances];
+    _selectedOutcome = widget.match.matchOutcome;
+    _selectedOutcomeWinner = widget.match.outcomeWinnerParticipantId;
     _recordBestPerformances = _bestPerformances.isNotEmpty;
     _homeLegsController = TextEditingController(
       text: widget.match.homeLegs?.toString() ?? '0',
@@ -573,26 +580,49 @@ class _ResultDialogState extends State<ResultDialog> {
   }
 
   void _save() {
+    if (_selectedOutcome != MatchOutcome.regular &&
+        _selectedOutcome != MatchOutcome.draw) {
+      if ((_selectedOutcome == MatchOutcome.walkover ||
+              _selectedOutcome == MatchOutcome.forfeit) &&
+          _selectedOutcomeWinner == null) {
+        setState(() => _error = 'Bitte den Sieger auswählen.');
+        return;
+      }
+      final outcomeError = MatchResultPolicy.validateOutcome(
+        outcome: _selectedOutcome,
+        winnerParticipantId: _selectedOutcomeWinner,
+        match: widget.match,
+        winnerRequired: widget.requiresWinner || widget.match.isDecider,
+      );
+      if (outcomeError != null) {
+        setState(() => _error = outcomeError);
+        return;
+      }
+      Navigator.of(context).pop(
+        MatchResult.outcomeStatus(
+          outcome: _selectedOutcome,
+          outcomeWinnerParticipantId: _selectedOutcomeWinner,
+        ),
+      );
+      return;
+    }
     final homeLegs = int.tryParse(_homeLegsController.text);
     final awayLegs = int.tryParse(_awayLegsController.text);
-    if (homeLegs == null ||
-        awayLegs == null ||
-        !isValidLegResult(
-          widget.format,
-          homeLegs: homeLegs,
-          awayLegs: awayLegs,
-        )) {
+    if (homeLegs == null || awayLegs == null) {
       setState(
         () => _error =
             'Das Ergebnis muss zum Spielformat passen; pro Seite sind höchstens $_maxLegs Legs möglich.',
       );
       return;
     }
-    if (widget.match.isDecider && homeLegs == awayLegs) {
-      setState(
-        () => _error =
-            'Unentschieden nur bei gerader Leg-Zahl und vollständig gespieltem Match. Entscheidungsspiele benötigen einen Sieger.',
-      );
+    final resultError = MatchResultPolicy.validateLegResult(
+      format: widget.format,
+      homeLegs: homeLegs,
+      awayLegs: awayLegs,
+      winnerRequired: widget.requiresWinner || widget.match.isDecider,
+    );
+    if (resultError != null) {
+      setState(() => _error = resultError);
       return;
     }
     if (_recordBestPerformances &&
@@ -694,6 +724,7 @@ class _ResultDialogState extends State<ResultDialog> {
         match: widget.match,
         format: widget.format,
         allowAdministration: widget.allowAdministration,
+        requiresWinner: widget.requiresWinner,
       );
     }
     final provisionalWinner = _provisionalWinnerName();
@@ -707,6 +738,61 @@ class _ResultDialogState extends State<ResultDialog> {
               Text(
                 _error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (widget.allowAdministration)
+              DropdownButtonFormField<MatchOutcome>(
+                key: const ValueKey('match-outcome-selector'),
+                initialValue: _selectedOutcome,
+                decoration: const InputDecoration(labelText: 'Abschlussart'),
+                items: const [
+                  DropdownMenuItem(
+                    value: MatchOutcome.regular,
+                    child: Text('Reguläres Ergebnis'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.walkover,
+                    child: Text('Walkover / Nichtantritt'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.forfeit,
+                    child: Text('Aufgabe während des Matches'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.abandoned,
+                    child: Text('Abgebrochen · Wiederholung offen'),
+                  ),
+                  DropdownMenuItem(
+                    value: MatchOutcome.voided,
+                    child: Text('Annulliert · ohne Wertung'),
+                  ),
+                ],
+                onChanged: (outcome) => setState(() {
+                  _selectedOutcome = outcome ?? MatchOutcome.regular;
+                  _error = null;
+                }),
+              ),
+            if (widget.allowAdministration &&
+                (_selectedOutcome == MatchOutcome.walkover ||
+                    _selectedOutcome == MatchOutcome.forfeit))
+              DropdownButtonFormField<String>(
+                key: const ValueKey('match-outcome-winner-selector'),
+                initialValue: _selectedOutcomeWinner,
+                decoration: const InputDecoration(labelText: 'Sieger'),
+                items: [
+                  for (final player in [
+                    widget.match.homePlayer,
+                    widget.match.awayPlayer,
+                  ])
+                    if (player != null)
+                      DropdownMenuItem(
+                        value: player.tournamentIdentity,
+                        child: Text(player.name),
+                      ),
+                ],
+                onChanged: (winner) => setState(() {
+                  _selectedOutcomeWinner = winner;
+                  _error = null;
+                }),
               ),
             if (widget.format.allowsDraws)
               Text(

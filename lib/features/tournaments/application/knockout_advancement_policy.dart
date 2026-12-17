@@ -15,14 +15,14 @@ class KnockoutAdvancementPolicy {
       for (final match in round) {
         for (final player in [match.homePlayer, match.awayPlayer]) {
           if (player == null) continue;
-          final key = player.profileId ?? player.name;
+          final key = player.tournamentIdentity;
           players[key] = player;
           losses.putIfAbsent(key, () => 0);
         }
         if (!match.hasResult) continue;
         final loser = match.loser;
         if (loser == null) continue;
-        final key = loser.profileId ?? loser.name;
+        final key = loser.tournamentIdentity;
         losses[key] = (losses[key] ?? 0) + 1;
       }
     }

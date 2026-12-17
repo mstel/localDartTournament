@@ -78,15 +78,23 @@ void main() {
     },
   );
 
-  test('new stages default to single final, legacy stages keep lives mode', () {
+  test('grand-final defaults are type-aware and legacy JSON is preserved', () {
     const stage = TournamentStage(name: 'KO', type: 'triple_knockout');
     expect(stage.finalEndsTournament, isTrue);
+    expect(
+      const TournamentStage(
+        name: 'Double KO',
+        type: 'double_knockout',
+      ).finalEndsTournament,
+      isFalse,
+    );
     expect(
       TournamentStage.fromJson({
         'name': 'Alt',
         'type': 'triple_knockout',
       }).finalEndsTournament,
       isFalse,
+      reason: 'Missing legacy values retain their pre-v5.2 reset-final rule.',
     );
     final configured = TournamentStage(
       name: 'Kratzer',

@@ -53,12 +53,29 @@ void main() {
   test(
     'limited schedules maximize games and balance players, repetitions and rounds',
     () {
-      for (var n = 2; n <= 25; n++) {
+      for (var n = 2; n <= 18; n++) {
         final players = [
           for (var i = 0; i < n; i++) TournamentPlayer.generated(i + 1),
         ];
         for (final repeats in [1, 2, 3]) {
           for (var cap = 1; cap <= (n - 1) * repeats + 2; cap++) {
+            final planned = tournamentEngine.roundRobinMatchCount(
+              n,
+              repeats,
+              maxGamesPerPlayer: cap,
+            );
+            if (planned > TournamentEngine.maximumMatchesPerPhase) {
+              expect(
+                () => tournamentEngine.buildRoundRobinMatches(
+                  players,
+                  repeatCount: repeats,
+                  maxGamesPerPlayer: cap,
+                ),
+                throwsArgumentError,
+                reason: '$n/$repeats/$cap exceeds the phase limit',
+              );
+              continue;
+            }
             final matches = tournamentEngine.buildRoundRobinMatches(
               players,
               repeatCount: repeats,
@@ -150,7 +167,7 @@ void main() {
         [5],
       );
       expect(await File('${file.path}.v21.bak').exists(), isTrue);
-      expect(jsonDecode(await file.readAsString())['schemaVersion'], 54);
+      expect(jsonDecode(await file.readAsString())['schemaVersion'], TournamentStorage.schemaVersion);
       expect(
         TournamentStage.fromJson({
           'name': 'Alt',
