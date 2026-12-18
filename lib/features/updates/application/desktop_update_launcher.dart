@@ -238,29 +238,28 @@ try {
   \$remainingProcesses = @(Get-OriginalAppProcesses)
   if (\$remainingProcesses.Count -gt 0) {
     Write-UpdateLog 'Beende nicht reagierende App-Instanzen nach dem Update-Backup.'
-    foreach (\$process in \$remainingProcesses) {
+    # Terminate other instances first. The current app is the helper's parent;
+    # ending it last keeps the handoff script alive until all older processes
+    # and shared-storage locks have been released.
+    \$orderedProcesses = @(
+      \$remainingProcesses | Sort-Object { if (\$_.Id -eq $parentPid) { 1 } else { 0 } }
+    )
+    foreach (\$process in \$orderedProcesses) {
       Write-UpdateLog "Beende App-Instanz PID \$(\$process.Id), Pfad: \$(\$process.Path)"
-      \$taskkill = Join-Path \$env:SystemRoot 'System32\\taskkill.exe'
       try {
-        # The helper is a child of the original app. Do not use taskkill /T:
-        # it would terminate this updater together with the app process tree.
-        Write-UpdateLog "Führe taskkill nur für PID \$(\$process.Id) aus (ohne Prozessbaum)."
-        \$taskkillOutput = & \$taskkill /PID \$process.Id /F 2>&1
-        \$taskkillExitCode = \$LASTEXITCODE
-        if (\$taskkillOutput) {
-          Write-UpdateLog "taskkill PID \$(\$process.Id): \$(\$taskkillOutput -join ' ')"
-        }
-        if (\$taskkillExitCode -ne 0) {
-          Write-UpdateLog "taskkill PID \$(\$process.Id) endete mit Code \$taskkillExitCode; versuche Stop-Process."
-          Stop-Process -Id \$process.Id -Force -ErrorAction Stop
+        \$process.Refresh()
+        if (-not \$process.HasExited) {
+          Write-UpdateLog "Beende ausschließlich PID \$(\$process.Id) über Process.Kill()."
+          \$process.Kill()
+          if (-not \$process.WaitForExit(10000)) {
+            throw 'Der Prozess ist nach Process.Kill() noch aktiv.'
+          }
+          Write-UpdateLog "App-Instanz PID \$(\$process.Id) wurde beendet."
+        } else {
+          Write-UpdateLog "App-Instanz PID \$(\$process.Id) war bereits beendet."
         }
       } catch {
-        Write-UpdateLog "Beenden von PID \$(\$process.Id) fehlgeschlagen: \$(\$_.Exception.Message)"
-        try {
-          Stop-Process -Id \$process.Id -Force -ErrorAction Stop
-        } catch {
-          Write-UpdateLog "Stop-Process für PID \$(\$process.Id) fehlgeschlagen: \$(\$_.Exception.Message)"
-        }
+        Write-UpdateLog "Beenden von PID \$(\$process.Id) fehlgeschlagen: \$(\$_.Exception.GetType().FullName): \$(\$_.Exception.Message) (HRESULT: \$(\$_.Exception.HResult))"
       }
     }
     \$exitDeadline = [DateTime]::UtcNow.AddSeconds(10)

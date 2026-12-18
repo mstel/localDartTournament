@@ -1,3 +1,10 @@
+# 5.2.8+194
+
+- **Windows-Updater:** verbleibende App-Instanzen werden einzeln beendet und
+  das tatsächliche Prozessende wird abgewartet. Andere Instanzen werden vor
+  dem Update-Auslöser beendet, damit der Helfer seinen Übergabevorgang
+  abschließen kann. Fehlerdetails einschließlich HRESULT landen im Restart-Log.
+
 # 5.2.7+193
 
 - Der manuelle Cloud-Abgleich zeigt jetzt ausdrücklich, ob Standardwerte,

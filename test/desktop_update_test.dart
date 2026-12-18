@@ -506,11 +506,10 @@ void main() {
     expect(windows, contains('GetFileNameWithoutExtension'));
     expect(windows, contains('OrdinalIgnoreCase'));
     expect(windows, contains('CloseMainWindow()'));
-    expect(windows, contains(r'Stop-Process -Id $process.Id -Force'));
-    expect(windows, contains(r'taskkill.exe'));
-    expect(windows, contains(r'/PID $process.Id /F'));
-    expect(windows, isNot(contains(r'/PID $process.Id /T /F')));
-    expect(windows, contains('ohne Prozessbaum'));
+    expect(windows, contains(r'$process.Kill()'));
+    expect(windows, contains(r'$process.WaitForExit(10000)'));
+    expect(windows, contains(r'$remainingProcesses | Sort-Object'));
+    expect(windows, contains(r'Sort-Object { if ($_.Id -eq 4321)'));
     expect(windows, contains(r'Verbleibend: $details'));
     expect(windows, contains('nicht reagierende App-Instanzen'));
     expect(windows, contains('Update wurde erfolgreich aktiviert.'));
