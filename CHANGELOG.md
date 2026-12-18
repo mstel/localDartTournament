@@ -1,3 +1,18 @@
+# 5.2.4+190
+
+- Swiss-Phasen mit mehreren Gruppen unterstützen Gruppenzuweisung und denselben
+  Hinweis-/Zweitmonitor-Ablauf wie andere Gruppenphasen.
+- Tie-Breaker lassen sich je Kriterium als standardmäßig aktiv festlegen.
+- Kratzer-Handicaps können einzelnen Teilnehmenden neu zugelost werden.
+- Teilnehmende lassen sich vor dem ersten Spiel entfernen und nach Spielstart
+  mit Erhalt bereits erfasster Ergebnisse zurückziehen.
+- Zeitplanung zeigt die Genauigkeit anhand tatsächlich gespielter Legs und
+  misst Board-Intervalle nur diagnostisch; Empfehlungen betreffen die Leg-Dauer.
+- Leitungskacheln, Vorschlagsliste, auswählbare Fehlermeldungen und datierte
+  Fehlerprotokolle wurden verbessert.
+- Nutzereinstellungen werden inkrementell als eigener Cloud-Backup-Bestand
+  synchronisiert; Papierkorb und Fehlerlogs bleiben ausgeschlossen.
+
 # 5.2.3+189
 
 - **Windows-Updater**: Der Update-Helfer beendet verbliebene Prozesse des alten

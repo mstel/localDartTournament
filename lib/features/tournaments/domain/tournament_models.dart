@@ -940,7 +940,6 @@ class TournamentStage {
   /// nicht als Zuweisung, wenn tatsächlich mehrere Gruppen gespielt werden.
   bool get hasPendingManualGroupAssignment =>
       isGroupStage &&
-      type != 'swiss' &&
       (groupCount ?? groupSizes.length) > 1 &&
       groupAssignmentMode == 'manual' &&
       groupSlotOrder.isEmpty &&

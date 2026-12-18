@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../shared/widgets/sport_menu.dart';
+import '../../../app/application_error_log.dart';
 import '../data/defaults_transfer_service.dart';
 
 class DefaultsTransferPanel extends StatefulWidget {
@@ -101,6 +102,89 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
     });
   }
 
+  Future<void> _exportLogs() async {
+    await _run(() async {
+      final directory = await ApplicationErrorLog.directory;
+      final files = await directory
+          .list()
+          .where(
+            (entity) =>
+                entity is File && entity.path.toLowerCase().endsWith('.log'),
+          )
+          .cast<File>()
+          .toList();
+      files.sort((a, b) => a.path.compareTo(b.path));
+      if (files.isEmpty) {
+        if (mounted) {
+          setState(() => _message = 'Es sind noch keine Fehlerlogs vorhanden.');
+        }
+        return;
+      }
+      if (!mounted) return;
+      final selected = <File>{...files};
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, updateDialog) => AlertDialog(
+            title: const Text('Fehlerlogs auswählen'),
+            content: SizedBox(
+              width: 420,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final file in files)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: selected.contains(file),
+                      title: Text(file.uri.pathSegments.last),
+                      onChanged: (value) => updateDialog(() {
+                        if (value == true) {
+                          selected.add(file);
+                        } else {
+                          selected.remove(file);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Abbrechen'),
+              ),
+              FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, true),
+                child: const Text('Exportieren'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true) return;
+      final content = StringBuffer('Dart Turnierverwaltung – Fehlerlogs\n');
+      for (final file
+          in selected.toList()..sort((a, b) => a.path.compareTo(b.path))) {
+        content.writeln('\n===== ${file.uri.pathSegments.last} =====\n');
+        content.write(await file.readAsString());
+      }
+      final location = await getSaveLocation(
+        suggestedName: 'Turnier-Fehlerlogs.txt',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'Text', extensions: ['txt']),
+        ],
+        confirmButtonText: 'Fehlerlogs exportieren',
+      );
+      if (location == null) return;
+      await File(location.path).writeAsString(content.toString(), flush: true);
+      if (mounted) {
+        setState(() => _message = 'Ausgewählte Fehlerlogs wurden exportiert.');
+      }
+    });
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -110,6 +194,11 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
     try {
       await action();
     } catch (error) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Settings transfer failed',
+        error,
+        StackTrace.current,
+      );
       if (mounted) {
         setState(() {
           _failed = true;
@@ -143,6 +232,13 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
                 'Standardwerte und gespeicherte Zweitmonitor-Layouts aus einer JSON-Datei übernehmen.',
             icon: Icons.upload_file_outlined,
             onTap: _busy ? null : _import,
+          ),
+          SportMenuAction(
+            label: 'Fehlerlogs exportieren',
+            description:
+                'Ausgewählte, nach Datum abgelegte Fehlerprotokolle als Textdatei speichern.',
+            icon: Icons.receipt_long_outlined,
+            onTap: _busy ? null : _exportLogs,
           ),
         ],
       ),

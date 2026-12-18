@@ -317,6 +317,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     Key? key,
     Widget? leading,
   }) {
+    final canWithdrawDuringRun =
+        widget.tournament.finishedAt == null &&
+        PlayerWithdrawalService.policy(widget.tournament, player) == null &&
+        !_canAdjustParticipants &&
+        _simulation == null &&
+        (_hasRecordedTournamentResults() || _hasStartedMatches);
     final activeStage = _activeStageIndex < widget.tournament.runStages.length
         ? widget.tournament.runStages[_activeStageIndex]
         : null;
@@ -379,19 +385,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               ),
               onPressed: () => _removeParticipant(player),
             ),
-          if (widget.tournament.finishedAt == null &&
-              PlayerWithdrawalService.policy(widget.tournament, player) ==
-                  null &&
-              !_canAdjustParticipants &&
-              _hasRecordedTournamentResults())
-            IconButton(
-              tooltip: 'Teilnehmer zurückziehen',
-              icon: const Icon(
-                Icons.person_off_outlined,
-                size: 20,
-                color: Colors.red,
+          if (canWithdrawDuringRun)
+            Tooltip(
+              message:
+                  'Teilnehmer zurückziehen; bereits eingetragene Ergebnisse bleiben erhalten.',
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  foregroundColor: Colors.red,
+                ),
+                icon: const Icon(
+                  Icons.person_off_outlined,
+                  size: 18,
+                  color: Colors.red,
+                ),
+                onPressed: () => _withdrawPlayer(player),
+                label: const Text('Zurückziehen'),
               ),
-              onPressed: () => _withdrawPlayer(player),
             ),
         ],
       ),
@@ -406,7 +416,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       leading: const Icon(Icons.people_alt_outlined),
       title: Text(title),
       subtitle: const Text(
-        'Namen anpassen oder Teilnehmer aus dem Turnier entfernen.',
+        'Vor dem ersten Spiel entfernen; nach Spielstart über das Person-minus-Symbol zurückziehen.',
       ),
       childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
       children: [
@@ -10565,8 +10575,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
             _stageViewMode == StageViewMode.results);
     final Widget? phaseActions = showPhaseActions
         ? Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 12,
             alignment: WrapAlignment.end,
             children: [
               TournamentStageActionsMenu(
@@ -10598,6 +10608,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               ),
               OutlinedButton.icon(
                 key: const ValueKey('capture-best-performance'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: () => unawaited(
                   _captureBestPerformance(
                     preferRunningMatches:
@@ -10610,6 +10621,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               if (_stageViewMode == StageViewMode.director)
                 OutlinedButton.icon(
                   key: const ValueKey('director-show-standings'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
                   onPressed: _showStandings,
                   icon: const Icon(Icons.table_chart_outlined),
                   label: const Text('Tabellen & Zwischenstände'),
@@ -12547,6 +12561,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     label: const Text('Teilnehmer hinzufügen'),
                                   ),
                               ],
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Nach Spielstart kannst du Teilnehmer über „Zurückziehen“ aus dem Turnier nehmen. Bereits gespielte Ergebnisse bleiben erhalten.',
+                              ),
                             ),
                             const SizedBox(height: 8),
                             for (final player in widget.tournament.players)

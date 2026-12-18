@@ -251,8 +251,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
   Future<void> _loadGroupTieBreakers() async {
     try {
       final saved = await Future.wait([
-        _groupTieBreakerPreferences.load(),
-        _groupTieBreakerPreferences.load(swiss: true),
+        _groupTieBreakerPreferences.loadActive(),
+        _groupTieBreakerPreferences.loadActive(swiss: true),
       ]);
       if (!mounted) return;
       setState(() {
@@ -2090,7 +2090,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
           ? _swissFirstRoundMode
           : 'participant_order',
       swissFirstRoundSeed: _swissFirstRoundSeed,
-      groupDrawOnStart: _selectedStageType == 'groups'
+      groupDrawOnStart:
+          (_selectedStageType == 'groups' || _selectedStageType == 'swiss')
           ? _groupDrawOnStart
           : false,
       groupAssignmentMode: _isGroupStageForm
@@ -2099,7 +2100,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 : _groupAllocationMode.name
           : 'strengthLevels',
       groupSlotOrder:
-          _selectedStageType == 'groups' &&
+          (_selectedStageType == 'groups' || _selectedStageType == 'swiss') &&
               !_isFollowUpGroupStage &&
               _groupAllocationMode == GroupPlayerAllocationMode.manual
           ? List<int?>.unmodifiable(_manualGroupSlotOrder ?? const [])
@@ -4217,7 +4218,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       ),
                     ),
                   const SizedBox(height: 12),
-                  if (_selectedStageType == 'groups' && !_isFollowUpGroupStage)
+                  if ((_selectedStageType == 'groups' &&
+                          !_isFollowUpGroupStage) ||
+                      _selectedStageType == 'swiss')
                     ExpertSetupSection(
                       title: 'Gruppenoptionen',
                       summary: 'Verteilung und Wiederholungen',
@@ -4292,9 +4295,11 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                         Text(switch (_groupAllocationMode) {
                           GroupPlayerAllocationMode.strengthLevels =>
                             'Nach Spielstärke sortieren und nacheinander Gruppenblöcke bilden. '
-                                'Die stärksten Wertungen starten in der ersten Gruppe.',
+                                'Die stärksten Wertungen starten in der ersten Gruppe. '
+                                '${_groupMatchmakingRatings.isEmpty ? 'Ohne verfügbare Spielstärkewerte wird alphabetisch sortiert.' : ''}',
                           GroupPlayerAllocationMode.balanced =>
-                            'Nach Spielstärke sortieren und abwechselnd auf die Gruppen verteilen.',
+                            'Nach Spielstärke sortieren und abwechselnd auf die Gruppen verteilen. '
+                                '${_groupMatchmakingRatings.isEmpty ? 'Ohne verfügbare Spielstärkewerte wird alphabetisch als Ersatz sortiert.' : ''}',
                           GroupPlayerAllocationMode.random =>
                             'Zufällige Verteilung der Teilnehmer auf die Gruppen.',
                           GroupPlayerAllocationMode.manual =>

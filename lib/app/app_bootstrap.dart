@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'performance_diagnostics.dart';
+import 'application_error_log.dart';
 import '../features/notifications/data/linux_notification_service.dart';
 import 'package:flutter/widgets.dart';
 import '../features/accounts/data/supabase_account_config.dart';
@@ -14,6 +15,7 @@ class AppBootstrap {
 
   static Future<String?> initialize({List<String> args = const []}) async {
     WidgetsFlutterBinding.ensureInitialized();
+    ApplicationErrorLog.install();
     PerformanceDiagnostics.start();
     if (_instance != null) return null;
     await DesktopUpdateLauncher.forward(args);
@@ -23,7 +25,12 @@ class AppBootstrap {
       _instance = await AppInstanceLock.acquire(
         File('${store.parent.path}/app.lock'),
       );
-    } catch (_) {
+    } catch (error, stack) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Application startup failed',
+        error,
+        stack,
+      );
       return 'Die App ist bereits geöffnet oder der Datenordner ist nicht zugänglich. '
           'Schließe weitere Instanzen und starte die App erneut.';
     }
@@ -32,6 +39,11 @@ class AppBootstrap {
       backupService = await BackupService.create();
       await backupService.recoverInterruptedRestore();
     } catch (error) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Backup recovery failed',
+        error,
+        StackTrace.current,
+      );
       final transactionPath = backupService?.restoreTransactionDirectory.path;
       return formatRestoreRecoveryFailure(
         error,
@@ -41,7 +53,12 @@ class AppBootstrap {
     if (Platform.isLinux) LinuxNotificationService.startAccountGuard();
     try {
       await DesktopUpdateLauncher.acknowledge(args);
-    } catch (_) {
+    } catch (error, stack) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Desktop update activation failed',
+        error,
+        stack,
+      );
       return 'Desktop-Update konnte nicht aktiviert werden. Starte die ursprüngliche App mit --desktop-update-original.';
     }
     return null;
@@ -70,12 +87,11 @@ class AppBootstrap {
     List<String> args = const [],
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
+    ApplicationErrorLog.install();
     PerformanceDiagnostics.start();
     await SupabaseAccountBootstrap.initialize();
   }
 
-  static Future<void> initializeSecondScreen({
-    List<String> args = const [],
-  }) =>
+  static Future<void> initializeSecondScreen({List<String> args = const []}) =>
       initializeSecondaryDisplay(args: args);
 }

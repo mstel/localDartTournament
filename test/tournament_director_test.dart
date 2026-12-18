@@ -412,7 +412,7 @@ void main() {
 
     expect(find.byTooltip('Spielplan anpassen'), findsNothing);
     final dragHandle = find.byTooltip(
-      'Ziehen, um die Reihenfolge zu ändern; Rechtsklick für Aktionen',
+      'Ziehen, um die Reihenfolge zu ändern; anklicken für weitere Aktionen',
     );
     expect(dragHandle, findsWidgets);
     await tester.ensureVisible(dragHandle.first);
@@ -1450,7 +1450,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final chooseMatch = find.text('Partie wählen').first;
+    final chooseMatch = find.text('Andere Partie wählen').first;
     await tester.ensureVisible(chooseMatch);
     await tester.tap(chooseMatch);
     await tester.pumpAndSettle();

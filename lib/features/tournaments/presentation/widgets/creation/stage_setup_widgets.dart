@@ -256,6 +256,8 @@ class GroupTieBreakerSetup extends StatelessWidget {
     this.swiss = false,
     this.allowSelectionChanges = true,
     this.availableTieBreakers,
+    this.defaultActiveTieBreakers,
+    this.onDefaultActiveChanged,
   });
 
   final List<String> tieBreakers;
@@ -265,6 +267,9 @@ class GroupTieBreakerSetup extends StatelessWidget {
   final bool swiss;
   final bool allowSelectionChanges;
   final List<String>? availableTieBreakers;
+  final Set<String>? defaultActiveTieBreakers;
+  final Future<void> Function(String tieBreaker, bool active)?
+  onDefaultActiveChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -366,6 +371,19 @@ class GroupTieBreakerSetup extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (defaultActiveTieBreakers != null &&
+                        onDefaultActiveChanged != null)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Standardmäßig aktiv?'),
+                        value: defaultActiveTieBreakers!.contains(
+                          visible[index],
+                        ),
+                        onChanged: (value) => onDefaultActiveChanged!(
+                          visible[index],
+                          value ?? false,
+                        ),
+                      ),
                   ],
                 ),
               ),

@@ -99,7 +99,7 @@ class _ManualUpdateCardState extends State<ManualUpdateCard> {
           SelectableText(ManualUpdateCard.releasesUri.toString()),
           if (_message != null) ...[
             const SizedBox(height: 8),
-            Text(_message!, semanticsLabel: _message),
+            SelectableText(_message!, semanticsLabel: _message),
           ],
         ],
       ),

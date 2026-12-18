@@ -37,7 +37,7 @@ class DefaultsTransferService {
            layoutDefaultsStorage ?? const SecondScreenLayoutDefaultsStorage(),
        tournamentStorage = tournamentStorage ?? TournamentStorage();
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
   static const maximumBytes = 1024 * 1024;
 
   final GeneralDefaultsStorage generalStorage;
@@ -56,7 +56,12 @@ class DefaultsTransferService {
     final director = await directorStorage.load();
     final planning = await planningStorage.load();
     final planningSearchDefaults = await planningStorage.loadSearchDefaults();
-    final tieBreakers = await tieBreakerPreferences.load();
+    final tieBreakers = {
+      'groupOrder': await tieBreakerPreferences.load(),
+      'groupActive': await tieBreakerPreferences.loadActive(),
+      'swissOrder': await tieBreakerPreferences.load(swiss: true),
+      'swissActive': await tieBreakerPreferences.loadActive(swiss: true),
+    };
     final kratzer = await kratzerStorage.load();
     final storedLayouts = await layoutDefaultsStorage.load();
     final layouts = <String, List<SecondScreenWidgetPlacement>>{
@@ -127,7 +132,7 @@ class DefaultsTransferService {
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! Map ||
         decoded['format'] != 'dart-tournament-defaults' ||
-        decoded['schemaVersion'] != schemaVersion ||
+        ![1, schemaVersion].contains(decoded['schemaVersion']) ||
         decoded['defaults'] is! Map) {
       throw const FormatException(
         'Die Datei ist kein unterstützter Export der Standardwerte.',
@@ -181,7 +186,13 @@ class DefaultsTransferService {
       planning,
       searchDefaults: planningSearchDefaults,
     );
-    await tieBreakerPreferences.save(tieBreakers);
+    await tieBreakerPreferences.save(tieBreakers.groupOrder);
+    await tieBreakerPreferences.saveActive(tieBreakers.groupActive);
+    await tieBreakerPreferences.save(tieBreakers.swissOrder, swiss: true);
+    await tieBreakerPreferences.saveActive(
+      tieBreakers.swissActive,
+      swiss: true,
+    );
     await kratzerStorage.save(kratzer);
     await layoutDefaultsStorage.save(layoutDefaults);
   }
@@ -260,20 +271,77 @@ class DefaultsTransferService {
     return TournamentPlanningParameters.fromValues(values);
   }
 
-  List<String> _parseTieBreakers(Object? value) {
-    if (value is! List ||
-        value.length != defaultGroupTieBreakers.length ||
-        value.any((item) => item is! String)) {
-      throw const FormatException('Ungültige Tie-Breaker-Reihenfolge.');
+  ({
+    List<String> groupOrder,
+    List<String> groupActive,
+    List<String> swissOrder,
+    List<String> swissActive,
+  })
+  _parseTieBreakers(Object? value) {
+    List<String> validate(Object? raw, List<String> available, String label) {
+      if (raw is! List || raw.any((item) => item is! String)) {
+        throw FormatException('Ungültige Tie-Breaker-$label.');
+      }
+      final result = raw.cast<String>();
+      if (result.toSet().length != result.length ||
+          !result.every(available.contains)) {
+        throw FormatException('Ungültige Tie-Breaker-$label.');
+      }
+      return result;
     }
-    final result = value.cast<String>();
-    if (result.toSet().length != defaultGroupTieBreakers.length ||
-        !result.every(defaultGroupTieBreakers.contains)) {
+
+    if (value is List) {
+      final groupOrder = validate(
+        value,
+        defaultGroupTieBreakers,
+        'Reihenfolge',
+      );
+      if (groupOrder.length != defaultGroupTieBreakers.length) {
+        throw const FormatException('Tie-Breaker müssen vollständig sein.');
+      }
+      return (
+        groupOrder: groupOrder,
+        groupActive: groupOrder,
+        swissOrder: List<String>.from(defaultSwissTieBreakers),
+        swissActive: List<String>.from(defaultSwissTieBreakers),
+      );
+    }
+    if (value is! Map) {
+      throw const FormatException('Ungültige Tie-Breaker-Einstellungen.');
+    }
+    final json = Map<String, dynamic>.from(value);
+    final groupOrder = validate(
+      json['groupOrder'],
+      defaultGroupTieBreakers,
+      'Reihenfolge',
+    );
+    final groupActive = validate(
+      json['groupActive'],
+      defaultGroupTieBreakers,
+      'Aktivierung',
+    );
+    final swissOrder = validate(
+      json['swissOrder'],
+      defaultSwissTieBreakers,
+      'Reihenfolge',
+    );
+    final swissActive = validate(
+      json['swissActive'],
+      defaultSwissTieBreakers,
+      'Aktivierung',
+    );
+    if (groupOrder.length != defaultGroupTieBreakers.length ||
+        swissOrder.length != defaultSwissTieBreakers.length) {
       throw const FormatException(
         'Die Tie-Breaker müssen vollständig und ohne Duplikate sein.',
       );
     }
-    return result;
+    return (
+      groupOrder: groupOrder,
+      groupActive: groupActive,
+      swissOrder: swissOrder,
+      swissActive: swissActive,
+    );
   }
 
   void _validateDirector(Map<String, dynamic> json) {

@@ -231,12 +231,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(
-      find.textContaining('Board-Aktivzeit (Summe): 28 min'),
+      find.textContaining(
+        'Gemessene Partiezeit von Aktivierung bis Ergebniseingabe (Summe): 28 min',
+      ),
       findsOneWidget,
     );
     expect(
       find.textContaining(
-        'Mittlerer Board-Leerstand bis zur nächsten Partie: 5 min',
+        'Mittlerer Abstand von Ergebniseingabe bis zur nächsten Aktivierung (enthält Lauf- und Eingabezeiten, kein physischer Board-Leerstand): 5 min',
       ),
       findsOneWidget,
     );
@@ -247,11 +249,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining(
-        'Board-Leerstand: ca. 5 min statt 3,5 min je Wechsel einstellen',
-      ),
+      find.textContaining('Genauigkeit der Leg-Zeitannahmen: 66,7 %'),
       findsOneWidget,
     );
+    expect(find.textContaining('Board-Leerstand: ca.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets(

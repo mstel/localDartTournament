@@ -11,6 +11,8 @@ import '../../../shared/persistence/storage_access.dart';
 import '../data/backup_service.dart';
 import '../data/supabase_backup_repository.dart';
 import '../../website/application/website_read_model_service.dart';
+import '../../settings/data/defaults_transfer_service.dart';
+import '../../../app/application_error_log.dart';
 
 /// Keeps one private complete workspace per authenticated Supabase account.
 /// Cloud synchronization is user-triggered; local edits stay on this device
@@ -379,6 +381,7 @@ class SupabaseWorkspaceSyncService {
         }
         status.value = 'Lade neueren Datenstand aus Supabase …';
         final backups = await BackupService.create();
+        await _captureCloudUserSettings(backups);
         final localSnapshot = await StorageAccess.run(backups.exportStoreFiles);
         if (localRevision != _localChangeRevision) {
           status.value =
@@ -390,6 +393,7 @@ class SupabaseWorkspaceSyncService {
           currentFiles: localSnapshot,
         );
         await backups.restore(remote, restartApp: false);
+        await _applyCloudUserSettings(backups);
         await _publishWebsiteReadModel();
         final downloadedUpdatedAt =
             await _repository.backupUpdatedAt() ?? remoteUpdatedAt;
@@ -407,6 +411,11 @@ class SupabaseWorkspaceSyncService {
         status.value = 'Mit Supabase synchronisiert';
       }
     } catch (error) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Cloud workspace synchronization failed',
+        error,
+        StackTrace.current,
+      );
       status.value = 'Synchronisierung wartet auf Verbindung: $error';
     } finally {
       _busy = false;
@@ -448,6 +457,7 @@ class SupabaseWorkspaceSyncService {
         continue;
       }
       backups = await BackupService.create();
+      await _captureCloudUserSettings(backups);
       snapshot = await StorageAccess.run(() async {
         final files = await backups.exportStoreFiles();
         return (files: files, revision: _localChangeRevision);
@@ -552,6 +562,7 @@ class SupabaseWorkspaceSyncService {
       final backups = await BackupService.create();
       final remote = preview ?? await _repository.download(backups);
       await backups.restore(remote, restartApp: false);
+      await _applyCloudUserSettings(backups);
       if (!await _repository.hasIncrementalWorkspace()) {
         await _writeState({'dirty': true});
         await _push();
@@ -568,6 +579,29 @@ class SupabaseWorkspaceSyncService {
     } finally {
       _busy = false;
     }
+  }
+
+  Future<void> _captureCloudUserSettings(BackupService backups) async {
+    final exported = await DefaultsTransferService().exportBytes();
+    final document = Map<String, dynamic>.from(
+      jsonDecode(utf8.decode(exported)) as Map,
+    )..remove('exportedAt');
+    final bytes = utf8.encode(
+      const JsonEncoder.withIndent('  ').convert(document),
+    );
+    final file = backups.files['user_settings.json']!;
+    if (await file.exists()) {
+      final current = await file.readAsBytes();
+      if (listEquals(current, bytes)) return;
+    }
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes, flush: true);
+  }
+
+  Future<void> _applyCloudUserSettings(BackupService backups) async {
+    final file = backups.files['user_settings.json']!;
+    if (!await file.exists()) return;
+    await DefaultsTransferService().importBytes(await file.readAsBytes());
   }
 
   /// Prevents a manual sync from restoring cloud data after this device resets.

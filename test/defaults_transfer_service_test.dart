@@ -118,6 +118,14 @@ void main() {
       );
       await planning.save(planningValues, searchDefaults: searchDefaults);
       await tieBreakers.save(defaultGroupTieBreakers.reversed.toList());
+      final activeGroupRules = defaultGroupTieBreakers.take(2).toList();
+      final activeSwissRules = defaultSwissTieBreakers.take(3).toList();
+      await tieBreakers.saveActive(activeGroupRules);
+      await tieBreakers.save(
+        defaultSwissTieBreakers.reversed.toList(),
+        swiss: true,
+      );
+      await tieBreakers.saveActive(activeSwissRules, swiss: true);
       final exported = await service.exportBytes();
       final json = jsonDecode(utf8.decode(exported)) as Map<String, dynamic>;
       expect(json['format'], 'dart-tournament-defaults');
@@ -159,6 +167,9 @@ void main() {
       );
       await planning.save(const TournamentPlanningParameters());
       await tieBreakers.save(defaultGroupTieBreakers);
+      await tieBreakers.saveActive(defaultGroupTieBreakers);
+      await tieBreakers.save(defaultSwissTieBreakers, swiss: true);
+      await tieBreakers.saveActive(defaultSwissTieBreakers, swiss: true);
       await const KratzerDefaultsStorage().save(const KratzerDefaults());
 
       await service.importBytes(exported);
@@ -198,6 +209,18 @@ void main() {
       expect(
         await tieBreakers.load(),
         defaultGroupTieBreakers.reversed.toList(),
+      );
+      expect(
+        (await tieBreakers.loadActive()).toSet(),
+        activeGroupRules.toSet(),
+      );
+      expect(
+        await tieBreakers.load(swiss: true),
+        defaultSwissTieBreakers.reversed.toList(),
+      );
+      expect(
+        (await tieBreakers.loadActive(swiss: true)).toSet(),
+        activeSwissRules.toSet(),
       );
       final restoredKratzer = await const KratzerDefaultsStorage().load();
       expect(restoredKratzer.pairingMode, kratzerDefaults.pairingMode);

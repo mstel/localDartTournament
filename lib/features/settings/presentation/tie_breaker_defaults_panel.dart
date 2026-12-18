@@ -18,6 +18,8 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
   final _preferences = GroupTieBreakerPreferences();
   List<String> _groupTieBreakers = List<String>.from(defaultGroupTieBreakers);
   List<String> _swissTieBreakers = List<String>.from(defaultSwissTieBreakers);
+  Set<String> _activeGroup = defaultGroupTieBreakers.toSet();
+  Set<String> _activeSwiss = defaultSwissTieBreakers.toSet();
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -37,11 +39,15 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
       final saved = await Future.wait([
         _preferences.load(),
         _preferences.load(swiss: true),
+        _preferences.loadActive(),
+        _preferences.loadActive(swiss: true),
       ]);
       if (!mounted) return;
       setState(() {
         _groupTieBreakers = List<String>.from(saved[0]);
         _swissTieBreakers = List<String>.from(saved[1]);
+        _activeGroup = saved[2].toSet();
+        _activeSwiss = saved[3].toSet();
       });
     } catch (error) {
       if (!mounted) return;
@@ -51,6 +57,44 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
       );
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setDefaultActive(
+    String id,
+    bool active, {
+    bool swiss = false,
+  }) async {
+    final previous = Set<String>.from(swiss ? _activeSwiss : _activeGroup);
+    final updated = Set<String>.from(previous);
+    if (active) {
+      updated.add(id);
+    } else {
+      updated.remove(id);
+    }
+    setState(() {
+      if (swiss) {
+        _activeSwiss = updated;
+      } else {
+        _activeGroup = updated;
+      }
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await _preferences.saveActive(updated.toList(), swiss: swiss);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (swiss) {
+          _activeSwiss = previous;
+        } else {
+          _activeGroup = previous;
+        }
+        _error = 'Standardaktivierung konnte nicht gespeichert werden: $error';
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -102,7 +146,7 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
         if (_loading) const LinearProgressIndicator(),
         if (_error case final error?) ...[
           const SizedBox(height: 12),
-          Text(
+          SelectableText(
             error,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
@@ -116,6 +160,8 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
         GroupTieBreakerSetup(
           tieBreakers: _groupTieBreakers,
           allowSelectionChanges: false,
+          defaultActiveTieBreakers: _activeGroup,
+          onDefaultActiveChanged: (id, active) => _setDefaultActive(id, active),
           onMoveTieBreaker: _move,
         ),
         const SizedBox(height: 16),
@@ -127,6 +173,9 @@ class _TieBreakerDefaultsPanelState extends State<TieBreakerDefaultsPanel> {
           tieBreakers: _swissTieBreakers,
           swiss: true,
           allowSelectionChanges: false,
+          defaultActiveTieBreakers: _activeSwiss,
+          onDefaultActiveChanged: (id, active) =>
+              _setDefaultActive(id, active, swiss: true),
           onMoveTieBreaker: (index, direction) =>
               _move(index, direction, swiss: true),
         ),

@@ -134,6 +134,7 @@ class BackupService {
     'tournaments.json.v22.bak',
     'app_database.sqlite',
     'planning_settings.json',
+    'user_settings.json',
   ];
   static const categoryNames = [
     'tournaments.json',
@@ -155,6 +156,9 @@ class BackupService {
         'tournaments.json.v22.bak': File('${tournaments.path}.v22.bak'),
         'app_database.sqlite': await LocalAppDatabase().databaseFile(),
         'planning_settings.json': await PlanningSettingsStorage().storageFile(),
+        'user_settings.json': File(
+          '${tournaments.parent.path}${Platform.pathSeparator}user_settings.json',
+        ),
       },
       backupDirectory: Directory(path.join(tournaments.parent.path, 'backups')),
     );
@@ -164,7 +168,7 @@ class BackupService {
       StorageAccess.run(() async {
         final snapshot = await _snapshot(
           consistentDatabase: true,
-          categories: categories,
+          categories: categories ?? categoryNames.toSet(),
         );
         final bytes = _encode(snapshot);
         await inspect(bytes);
@@ -177,7 +181,8 @@ class BackupService {
           for (final entry in files.entries) entry.key: entry.value.path,
         };
         final backupPath = backupDirectory.path;
-        final selectedCategories = categories?.toList();
+        final selectedCategories = (categories ?? categoryNames.toSet())
+            .toList();
         return Isolate.run(
           () => _exportBackupInWorker({
             'files': filePaths,

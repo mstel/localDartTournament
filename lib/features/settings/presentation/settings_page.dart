@@ -533,7 +533,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!),
+              SelectableText(_error!),
               TextButton(onPressed: _load, child: const Text('Erneut laden')),
             ],
           ),
@@ -558,7 +558,9 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
             'Die Minutenwerte gelten je Leg. Die Zeitvorschau berücksichtigt '
             'durchschnittliche Legs pro Match, gleichzeitig belegbare Boards '
             'und abhängige KO-/Swiss-Runden. Leerstand wird je Boardwechsel '
-            'zwischen zwei belegten Zeitblöcken addiert.',
+            'zwischen zwei belegten Zeitblöcken addiert (Standard: 5 Minuten). '
+            'Gemessene Abstände zwischen Aktivierungen dienen nur der Anzeige; '
+            'Zeitempfehlungen passen ausschließlich die Leg-Dauern an.',
           ),
           const SizedBox(height: 16),
           SportSettingsSection(

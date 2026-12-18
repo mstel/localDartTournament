@@ -50,7 +50,7 @@ void main() {
       expect(defaults.minutes501DoubleOut, 5);
       expect(defaults.minutes301SingleOut, 2);
       expect(defaults.minutes501SingleOut, 4);
-      expect(defaults.boardIdleMinutes, 4);
+      expect(defaults.boardIdleMinutes, 5);
       final searchDefaults = await storage.loadSearchDefaults();
       expect(searchDefaults.enabledModes, {
         'groups:round_robin',

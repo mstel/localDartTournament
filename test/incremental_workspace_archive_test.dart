@@ -146,4 +146,37 @@ void main() {
       'tournament:new',
     });
   });
+
+  test('reads version one cloud manifests without a user-settings store', () {
+    final stores = <String, Uint8List?>{
+      for (final name in BackupService.names) name: null,
+      'tournaments.json': Uint8List.fromList(
+        utf8.encode(jsonEncode({'schemaVersion': 42, 'tournaments': []})),
+      ),
+      'app_database.sqlite': Uint8List.fromList([1, 2, 3]),
+    };
+    final archive = IncrementalWorkspaceArchive.fromStoreFiles(stores);
+    final manifest = archive.toManifest({
+      for (final entry in archive.objects.entries)
+        entry.key: 'account/objects/${sha256.convert(entry.value)}.bin',
+    });
+    final objects = Map<String, dynamic>.from(manifest['objects'] as Map)
+      ..remove('store:user_settings.json');
+    final legacy = <String, dynamic>{
+      ...manifest,
+      'version': 1,
+      'objects': objects,
+      'absentStores': (manifest['absentStores'] as List)
+          .where((name) => name != 'user_settings.json')
+          .toList(),
+    };
+
+    final restored = IncrementalWorkspaceArchive.fromManifest(legacy);
+    for (final entry in archive.objects.entries) {
+      if (entry.key != 'store:user_settings.json') {
+        restored.objects[entry.key] = entry.value;
+      }
+    }
+    expect(restored.toStoreFiles()['user_settings.json'], isNull);
+  });
 }

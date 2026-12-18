@@ -9,6 +9,8 @@ class GroupTieBreakerPreferences {
       'tournaments.v1.group_tie_breakers.config_version';
   static const swissConfigVersionKey =
       'tournaments.v1.swiss_tie_breakers.config_version';
+  static const activeKey = 'tournaments.v1.group_tie_breakers.active';
+  static const swissActiveKey = 'tournaments.v1.swiss_tie_breakers.active';
   static const previousDefault = [
     'points',
     'headToHead',
@@ -56,6 +58,33 @@ class GroupTieBreakerPreferences {
     }
 
     return List<String>.from(defaultGroupTieBreakers);
+  }
+
+  Future<List<String>> loadActive({bool swiss = false}) async {
+    final preferences = await SharedPreferences.getInstance();
+    final available = await load(swiss: swiss);
+    final stored = preferences.getStringList(
+      swiss ? swissActiveKey : activeKey,
+    );
+    if (stored == null) return available;
+    return available.where(stored.contains).toList();
+  }
+
+  Future<void> saveActive(List<String> active, {bool swiss = false}) async {
+    final ordered = await load(swiss: swiss);
+    if (active.toSet().length != active.length ||
+        active.any((item) => !ordered.contains(item))) {
+      throw ArgumentError.value(active, 'active');
+    }
+    final preferences = await SharedPreferences.getInstance();
+    if (!await preferences.setStringList(
+      swiss ? swissActiveKey : activeKey,
+      active,
+    )) {
+      throw StateError(
+        'Aktive Standard-Tie-Breaker konnten nicht gespeichert werden.',
+      );
+    }
   }
 
   Future<void> save(List<String> tieBreakers, {bool swiss = false}) async {

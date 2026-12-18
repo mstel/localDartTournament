@@ -44,7 +44,7 @@ enum PlanningParameter {
   boardIdleMinutes(
     'Pausen / Boardwechsel',
     'Leerstand Minuten/Board',
-    4,
+    5,
     0,
     120,
     allowsFractionalMinutes: true,

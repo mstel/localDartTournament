@@ -11,6 +11,7 @@ import '../data/android_update_service.dart';
 import '../domain/android_release.dart';
 import '../data/update_channel_preferences.dart';
 import 'manual_update_card.dart';
+import '../../../app/application_error_log.dart';
 
 class AndroidUpdatesPanel extends StatefulWidget {
   const AndroidUpdatesPanel({
@@ -107,6 +108,11 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
     try {
       await action();
     } catch (error) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Update operation failed',
+        error,
+        StackTrace.current,
+      );
       if (mounted) setState(() => _status = 'Update fehlgeschlagen: $error');
     } finally {
       if (mounted) {
@@ -149,6 +155,11 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
             : 'Speichern abgebrochen. Es wurde kein Backup exportiert.',
       );
     } catch (error) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Backup export failed from updates',
+        error,
+        StackTrace.current,
+      );
       if (mounted) {
         setState(
           () =>
@@ -215,7 +226,7 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
               'Beta-Versionen können noch Fehler enthalten. Auch nach dem Ausschalten werden nur höhere Build-Nummern installiert; ein Downgrade erfolgt nicht.',
             ),
           if (_installed != null) Text('Installiert: $_installed'),
-          Text(_status),
+          SelectableText(_status),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy || _loadingPreferences ? null : _check,
@@ -248,7 +259,7 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
                     ),
                     if (_backupStatus != null) ...[
                       const SizedBox(height: 8),
-                      Text(_backupStatus!),
+                      SelectableText(_backupStatus!),
                     ],
                   ],
                 ),

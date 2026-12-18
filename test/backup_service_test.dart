@@ -107,6 +107,10 @@ void main() {
       created.files['planning_settings.json']!.path,
       endsWith('planning_settings.json'),
     );
+    expect(
+      created.files['user_settings.json']!.path,
+      endsWith('user_settings.json'),
+    );
     expect(created.backupDirectory.path, endsWith('backups'));
   });
 

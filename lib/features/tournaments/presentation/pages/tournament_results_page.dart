@@ -487,6 +487,18 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
   Map<String, Object?> _exportSummary(_TournamentResultSummary summary) {
     final timing = TournamentTiming.durationSummary(tournament);
     final expectedRange = _expectedDurationRange();
+    final activity = TournamentTiming.activitySummary(tournament);
+    final planningSnapshot = tournament.planningParameterSnapshot;
+    final timeEstimateAccuracy = activity == null || planningSnapshot == null
+        ? null
+        : _timeEstimateAccuracyPercent(
+            activity,
+            TournamentFormatPlanner(
+              parameters: TournamentPlanningParameters.fromJson(
+                planningSnapshot,
+              ),
+            ),
+          );
     return {
       'participantCount': summary.playerCount,
       'matchCount': summary.matchCount,
@@ -497,6 +509,7 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
       'actualDurationSeconds': timing?.totalDuration.inSeconds,
       'expectedMinimumMinutes': expectedRange?.minimumMinutes,
       'expectedMaximumMinutes': expectedRange?.maximumMinutes,
+      'timeEstimateAccuracyPercent': timeEstimateAccuracy,
       'podium': [
         for (final stats in summary.ranking.take(3))
           {
@@ -609,6 +622,9 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
     final parameters = TournamentPlanningParameters.fromJson(saved);
     final planner = TournamentFormatPlanner(parameters: parameters);
     final activity = TournamentTiming.activitySummary(tournament);
+    final accuracy = activity == null
+        ? null
+        : _timeEstimateAccuracyPercent(activity, planner);
     final formats = <String, TournamentGameFormat>{};
     if (tournament.stages.isEmpty) {
       formats['501-double-out'] = const TournamentGameFormat(
@@ -635,6 +651,15 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
             context,
           ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
         ),
+        if (accuracy != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Genauigkeit der Leg-Zeitannahmen: ${accuracy.toStringAsFixed(1).replaceAll('.', ',')} % '
+            '(${activity!.formatObservations.fold<int>(0, (sum, item) => sum + item.matches)} Begegnungen, '
+            '${activity.formatObservations.fold<int>(0, (sum, item) => sum + item.legs)} Legs)',
+            key: const ValueKey('tournament-time-estimate-accuracy'),
+          ),
+        ],
         const SizedBox(height: 4),
         for (final format in formats.values)
           Text(
@@ -652,13 +677,14 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           Text(
-            'Board-Aktivzeit (Summe): '
+            'Gemessene Partiezeit von Aktivierung bis Ergebniseingabe (Summe): '
             '${_formatActivityDuration(activity.activeBoardTime)} '
             'in ${activity.measuredMatches} zeitgemessenen Begegnungen',
           ),
           if (activity.averageBoardIdle != null)
             Text(
-              'Mittlerer Board-Leerstand bis zur nächsten Partie: '
+              'Mittlerer Abstand von Ergebniseingabe bis zur nächsten Aktivierung '
+              '(enthält Lauf- und Eingabezeiten, kein physischer Board-Leerstand): '
               '${formatPlanningMinutes(activity.averageBoardIdle!.inSeconds / 60)} min '
               '(${activity.boardTransitions} Boardwechsel)',
             ),
@@ -697,21 +723,6 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
       );
     }
 
-    final averageIdle = activity.averageBoardIdle;
-    if (averageIdle != null && activity.boardTransitions >= 3) {
-      final measuredIdleMinutes = averageIdle.inSeconds / 60;
-      final suggestedIdle = (measuredIdleMinutes * 10).round() / 10;
-      if ((suggestedIdle - parameters.boardIdleMinutes).abs() >= 0.1) {
-        recommendations.add(
-          Text(
-            'Board-Leerstand: ca. ${formatPlanningMinutes(suggestedIdle)} min '
-            'statt ${formatPlanningMinutes(parameters.boardIdleMinutes)} '
-            'min je Wechsel einstellen.',
-          ),
-        );
-      }
-    }
-
     if (recommendations.isNotEmpty) return recommendations;
     if (activity.formatObservations.isEmpty && activity.boardTransitions < 3) {
       return const [
@@ -725,6 +736,29 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
         'Die gemessenen Werte liegen nahe an den eingestellten Zeitannahmen.',
       ),
     ];
+  }
+
+  double? _timeEstimateAccuracyPercent(
+    TournamentActivitySummary activity,
+    TournamentFormatPlanner planner,
+  ) {
+    var actualSeconds = 0.0;
+    var expectedSeconds = 0.0;
+    for (final observation in activity.formatObservations) {
+      if (observation.legs <= 0) continue;
+      actualSeconds += observation.activeBoardTime.inSeconds;
+      expectedSeconds +=
+          planner.estimatedMinutesPerLeg(observation.format) *
+          observation.legs *
+          60;
+    }
+    if (actualSeconds <= 0 || expectedSeconds <= 0) return null;
+    return (100 *
+            (actualSeconds < expectedSeconds
+                ? actualSeconds / expectedSeconds
+                : expectedSeconds / actualSeconds))
+        .clamp(0, 100)
+        .toDouble();
   }
 
   String _formatActivityDuration(Duration duration) {

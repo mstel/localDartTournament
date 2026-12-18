@@ -1008,6 +1008,17 @@ class _TournamentDirectorDashboardState
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (isRunning)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    'aktiv',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: appAccentColor(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               if (isPriority)
                 Tooltip(
                   message: 'Priorisierte Partie',
@@ -1019,41 +1030,19 @@ class _TournamentDirectorDashboardState
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Tooltip(
-                  message: match.participantLabel,
-                  child: Text(
-                    match.participantShortLabel,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: _palette.text,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
               if (quickStartBoard != null)
                 Tooltip(
                   message:
                       'Partie auf ${widget.tournament.boardDisplayName(quickStartBoard)} starten',
-                  child: IconButton.filledTonal(
-                    tooltip:
-                        'Partie auf ${widget.tournament.boardDisplayName(quickStartBoard)} starten',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     onPressed: () => _act(
                       () => startOnBoard!(quickStartBoard, match: match),
                     ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    style: filledIconButtonStyle(context),
+                    child: const Text('Starten'),
                   ),
                 ),
               if (showDragHandle && !isRunning)
@@ -1077,36 +1066,80 @@ class _TournamentDirectorDashboardState
                     child: SizedBox(
                       width: 48,
                       height: 48,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onSecondaryTapDown: (details) {
-                          if (widget.tournament.directorPlayOrderMode ==
-                                  'dynamic' ||
-                              widget.onDeferScheduleMatch == null ||
-                              widget.onPromoteScheduleMatch == null ||
-                              widget.onChooseSchedulePosition == null) {
-                            return;
-                          }
-                          unawaited(
-                            _showScheduleMatchMenu(
-                              context,
-                              details.globalPosition,
-                              match,
+                      child: Builder(
+                        builder: (handleContext) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onSecondaryTapDown: (details) {
+                            if (widget.tournament.directorPlayOrderMode ==
+                                    'dynamic' ||
+                                widget.onDeferScheduleMatch == null ||
+                                widget.onPromoteScheduleMatch == null ||
+                                widget.onChooseSchedulePosition == null) {
+                              return;
+                            }
+                            unawaited(
+                              _showScheduleMatchMenu(
+                                handleContext,
+                                details.globalPosition,
+                                match,
+                              ),
+                            );
+                          },
+                          onTap: () {
+                            if (widget.tournament.directorPlayOrderMode ==
+                                    'dynamic' ||
+                                widget.onDeferScheduleMatch == null ||
+                                widget.onPromoteScheduleMatch == null ||
+                                widget.onChooseSchedulePosition == null) {
+                              return;
+                            }
+                            final renderObject = handleContext
+                                .findRenderObject();
+                            if (renderObject is RenderBox) {
+                              unawaited(
+                                _showScheduleMatchMenu(
+                                  handleContext,
+                                  renderObject.localToGlobal(
+                                    renderObject.size.bottomRight(Offset.zero),
+                                  ),
+                                  match,
+                                ),
+                              );
+                            }
+                          },
+                          child: Tooltip(
+                            message:
+                                'Ziehen, um die Reihenfolge zu ändern; anklicken für weitere Aktionen',
+                            child: Icon(
+                              Icons.more_horiz,
+                              size: 20,
+                              color: _palette.mutedText,
                             ),
-                          );
-                        },
-                        child: Tooltip(
-                          message:
-                              'Ziehen, um die Reihenfolge zu ändern; Rechtsklick für Aktionen',
-                          child: Icon(
-                            Icons.drag_indicator,
-                            color: _palette.mutedText,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Tooltip(
+                  message: match.participantLabel,
+                  child: Text(
+                    match.participantLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: _palette.text,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ],
           ),
         ],
@@ -1352,7 +1385,7 @@ class _TournamentDirectorDashboardState
                                   Padding(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: LayoutBuilder(
-                                      builder: (context, _) {
+                                      builder: (context, constraints) {
                                         final resultButton =
                                             OutlinedButton.icon(
                                               style: OutlinedButton.styleFrom(
@@ -1431,13 +1464,31 @@ class _TournamentDirectorDashboardState
                                         // Buttons umbrechen bei schmalen Boards
                                         // und langen deutschen Beschriftungen
                                         // statt Text zu verkleinern.
-                                        return Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
+                                        return Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
                                           children: [
-                                            resultButton,
-                                            ?resetButton,
-                                            ?moveButton,
+                                            SizedBox(
+                                              width: constraints.maxWidth,
+                                              child: resultButton,
+                                            ),
+                                            if (resetButton != null ||
+                                                moveButton != null) ...[
+                                              const SizedBox(height: 8),
+                                              Row(
+                                                children: [
+                                                  if (resetButton != null)
+                                                    Expanded(
+                                                      child: resetButton,
+                                                    ),
+                                                  if (resetButton != null &&
+                                                      moveButton != null)
+                                                    const SizedBox(width: 8),
+                                                  if (moveButton != null)
+                                                    Expanded(child: moveButton),
+                                                ],
+                                              ),
+                                            ],
                                           ],
                                         );
                                       },
@@ -1460,19 +1511,23 @@ class _TournamentDirectorDashboardState
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    '${assignment.isPlayabilityFallback
-                                        ? 'Spielbare Alternative (außer Reihenfolge): '
-                                        : identical(assignment.entry.match, suggestion?.entry.match)
-                                        ? 'Nächste Partie: '
-                                        : identical(assignment.entry.match, alternative?.entry.match)
-                                        ? 'Alternative Partie: '
-                                        : 'Weitere Partie: '}${assignment.entry.match.participantShortLabel}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
+                                  Tooltip(
+                                    message:
+                                        assignment.entry.match.participantLabel,
+                                    child: Text(
+                                      '${assignment.isPlayabilityFallback
+                                          ? 'Spielbare Alternative (außer Reihenfolge): '
+                                          : identical(assignment.entry.match, suggestion?.entry.match)
+                                          ? 'Nächste Partie: '
+                                          : identical(assignment.entry.match, alternative?.entry.match)
+                                          ? 'Alternative Partie: '
+                                          : 'Weitere Partie: '}${assignment.entry.match.participantShortLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
                                   ),
                                   if (_prioritySettings.enabled &&
                                       effectiveDynamicOrder &&
@@ -1541,32 +1596,44 @@ class _TournamentDirectorDashboardState
                         if (running == null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
+                            child: Row(
                               children: [
                                 if (!blocked &&
-                                    suggestion != null &&
                                     widget.onStartOnBoard != null &&
                                     (widget.canOperate ||
-                                        widget.isSimulationMode))
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _chooseMatchForBoard(board, state),
-                                    icon: const Icon(Icons.swap_horiz_rounded),
-                                    label: const Text('Partie wählen'),
-                                  ),
-                                if (!mergedBoards.contains(board))
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _act(() => widget.onBlock(board)),
-                                    icon: Icon(
-                                      blocked
-                                          ? Icons.lock_open_rounded
-                                          : Icons.lock_rounded,
+                                        widget.isSimulationMode)) ...[
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                      ),
+                                      onPressed: () =>
+                                          _chooseMatchForBoard(board, state),
+                                      icon: const Icon(
+                                        Icons.swap_horiz_rounded,
+                                      ),
+                                      label: const Text('Andere Partie wählen'),
                                     ),
-                                    label: Text(
-                                      blocked ? 'Freigeben' : 'Sperren',
+                                  ),
+                                  if (!mergedBoards.contains(board))
+                                    const SizedBox(width: 8),
+                                ],
+                                if (!mergedBoards.contains(board))
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                      ),
+                                      onPressed: () =>
+                                          _act(() => widget.onBlock(board)),
+                                      icon: Icon(
+                                        blocked
+                                            ? Icons.lock_open_rounded
+                                            : Icons.lock_rounded,
+                                      ),
+                                      label: Text(
+                                        blocked ? 'Freigeben' : 'Sperren',
+                                      ),
                                     ),
                                   ),
                               ],

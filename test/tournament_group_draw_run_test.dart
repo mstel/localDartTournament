@@ -15,6 +15,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'Swiss stages with unassigned multiple groups show pending allocation',
+    () {
+      const stage = TournamentStage(
+        name: 'Swiss-Gruppen',
+        type: 'swiss',
+        groupCount: 2,
+        groupSizes: [4, 4],
+        groupAssignmentMode: 'manual',
+      );
+
+      expect(stage.hasPendingManualGroupAssignment, isTrue);
+      expect(
+        stage.copyWith(groupDrawOnStart: true).hasPendingManualGroupAssignment,
+        isFalse,
+      );
+      expect(
+        stage
+            .copyWith(groupSlotOrder: [1, 2, 3, 4, 5, 6, 7, 8])
+            .hasPendingManualGroupAssignment,
+        isFalse,
+      );
+    },
+  );
   testWidgets(
     'director captures a best performance for the sole running match without duplicating it',
     (tester) async {

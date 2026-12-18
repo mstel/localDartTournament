@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.2.3+189`
+**Zielstand:** Release `v5.2.4+190`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.2.3+189,
+> Diese Referenz beschreibt den Stand für v5.2.4+190,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -130,7 +130,10 @@ Der Gruppen-Zuweisungsmodus kennt `manual`, `strengthLevels`, `balanced` und
 `random`. Eine gespeicherte Spielerliste kann zunächst nur eine vorläufige
 alphabetische Gruppenzuordnung darstellen. „Manuell noch nicht zugewiesen“
 ist für die Oberfläche nur relevant, wenn mehr als eine Gruppe existiert;
-Swiss wird von diesem Gruppen-Zuweisungshinweis ausgenommen.
+das gilt für Round-Robin- und Swiss-Gruppen gleichermaßen. Die Auswahl
+„Nach Spielstärke gruppieren“ und „Spielstärke gleichmäßig verteilen“ greift
+auf verfügbare lokale Ranglistenwerte zu. Sind keine vorhanden, dient eine
+alphabetische Sortierung als dokumentierter Ersatz.
 
 Die Gruppenbezeichnung wird aus der laufenden Gruppennummer als A, B, …, Z,
 AA usw. gebildet. Bei manueller Gruppenslot-Reihenfolge müssen Teilnehmer
@@ -270,7 +273,9 @@ Erstpaarung berücksichtigt, um Wiederholungen möglichst zu vermeiden.
 ## 4. Gruppenwertung und Tie-Breaker
 
 Die Reihenfolge der Tie-Breaker ist pro Phase gespeichert; es wird von links
-nach rechts das erste unterscheidende Kriterium angewendet. Neue Defaults aus
+nach rechts das erste unterscheidende Kriterium angewendet. Für neue Gruppen-
+und Swiss-Phasen werden Reihenfolge und Standardaktivierung je Kriterium
+separat in den Nutzereinstellungen verwaltet. Neue Defaults aus
 dem aktuellen Domain-Modell:
 
 | Spielart | Standardreihenfolge |
@@ -583,6 +588,20 @@ dem Vereinsrechner ist nötig, um den realen Zeitgewinn für dessen Datenbestand
 zu quantifizieren. Der PNG-Export selbst bleibt synchron gezeichnet und sollte
 bei auffälligen Spans separat optimiert werden.
 
+Cloud-Abgleiche führen zusätzlich den content-addressierten Store
+`user_settings.json` für Standardwerte, Darstellung, Tie-Breaker-Aktivierungen
+und Zweitmonitor-Layouts. Er wird nur hochgeladen, wenn sich sein Inhalt
+ändert. Papierkorb und Fehlerlogs sind keine Bestandteile dieses Stores.
+
+Die Zeitplanung verwendet standardmäßig fünf Minuten Leerstand je
+Boardwechsel. Messwerte zwischen der Partieaktivierung und Ergebniseingabe
+werden als Diagnose angezeigt, aber nicht mehr als Empfehlung zur Änderung des
+Leerstands verwendet. Zeitoptimierungsempfehlungen betreffen ausschließlich
+Minuten pro Leg. Die Genauigkeit dieser Leg-Zeitannahmen wird anhand der
+gemessenen Partiezeit im Verhältnis zu den tatsächlich gespielten Legs und
+den gespeicherten Minuten pro Leg ausgewiesen; dadurch werden kurze Matches
+mit weniger Legs nicht fälschlich als Zeitplanfehler bewertet.
+
 ### Simulationsmodus im laufenden Turnier
 
 Die laufende Phase kann mit einem Seed simuliert werden; Aktivierung wählt
@@ -645,7 +664,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.3+189`.
+- `pubspec.yaml` Release-Version: `5.2.4+190`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

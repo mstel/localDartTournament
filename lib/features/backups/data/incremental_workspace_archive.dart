@@ -17,7 +17,12 @@ class IncrementalWorkspaceArchive {
   });
 
   static const appName = 'dart-tournament-incremental-backup';
-  static const version = 1;
+  static const version = 2;
+  static const _legacyStoreNames = <String>{
+    'tournaments.json.v22.bak',
+    'app_database.sqlite',
+    'planning_settings.json',
+  };
   static const tournamentsRootKey = 'tournaments-root';
   static const tournamentPrefix = 'tournament:';
   static const storePrefix = 'store:';
@@ -85,7 +90,7 @@ class IncrementalWorkspaceArchive {
   factory IncrementalWorkspaceArchive.fromManifest(Object? value) {
     if (value is! Map<String, dynamic> ||
         value['app'] != appName ||
-        value['version'] != version ||
+        ![1, version].contains(value['version']) ||
         value['createdAt'] is! String ||
         DateTime.tryParse(value['createdAt'] as String) == null ||
         value['objects'] is! Map ||
@@ -93,6 +98,12 @@ class IncrementalWorkspaceArchive {
         value['absentStores'] is! List) {
       throw const FormatException('Ungültiges Delta-Backup-Manifest.');
     }
+    final manifestVersion = value['version'] as int;
+    final manifestStoreNames = manifestVersion == 1
+        ? _legacyStoreNames
+        : BackupService.names
+              .where((name) => name != 'tournaments.json')
+              .toSet();
     final order = (value['tournamentOrder'] as List).cast<String>();
     if (order.toSet().length != order.length) {
       throw const FormatException('Turnier-Reihenfolge ist ungültig.');
@@ -128,7 +139,7 @@ class IncrementalWorkspaceArchive {
           }
           if (!key.startsWith(storePrefix)) return true;
           final name = key.substring(storePrefix.length);
-          return !BackupService.names.contains(name) ||
+          return !manifestStoreNames.contains(name) ||
               name == 'tournaments.json' ||
               absentStores.contains(name);
         })) {
@@ -136,9 +147,7 @@ class IncrementalWorkspaceArchive {
         'Manifest enthält keinen vollständigen Stand.',
       );
     }
-    for (final name in BackupService.names.where(
-      (name) => name != 'tournaments.json',
-    )) {
+    for (final name in manifestStoreNames) {
       if (!absentStores.contains(name) &&
           !objects.containsKey('$storePrefix$name')) {
         throw FormatException('Manifest enthält die Datei $name nicht.');
@@ -147,7 +156,10 @@ class IncrementalWorkspaceArchive {
     return IncrementalWorkspaceArchive._(
       objects: objects,
       tournamentOrder: order,
-      absentStores: absentStores,
+      absentStores: {
+        ...absentStores,
+        if (manifestVersion == 1) 'user_settings.json',
+      },
     );
   }
 
