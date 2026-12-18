@@ -1,3 +1,12 @@
+# 5.2.6+192
+
+- Der Live-Viewer wird als statische HTML-Seite auf GitHub Pages gehostet und
+  lädt die Turnierdaten direkt aus dem öffentlichen Supabase-Bucket. Die
+  Supabase-Standarddomains schreiben HTML-Antworten zu `text/plain` um und
+  verhindern damit die Ausführung der Viewer-Seite.
+- Eine Anleitung zur einmaligen Aktivierung und Veröffentlichung über GitHub
+  Pages sowie zur Einbettung in die Vereins-Homepage ist ergänzt.
+
 # 5.2.5+191
 
 - Spielstärke-Gruppierung ist nur mit verfügbaren Elo-Wertungen auswählbar;
@@ -6,9 +15,9 @@
 - Phasenaktionen verwenden jetzt die gemeinsame gefüllte Aktionsgestaltung.
 - Der Windows-Updatehelfer beendet nur die alte App-PID. Er beendet nicht mehr
   den gesamten Prozessbaum, zu dem auch der Helfer selbst gehört.
-- Der Live-Viewer wird mit einem rohen HTML-Upload publiziert. Eine öffentliche
-  Supabase-Edge-Function liefert ihn mit korrektem HTML-MIME-Typ und einer
-  passenden CSP aus; Homepage-Einbettung ist dokumentiert.
+- Der Live-Viewer-Upload wird als roher HTML-Body gespeichert. Der Versuch,
+  HTML über Supabase Edge Functions bereitzustellen, wurde von Supabase auf
+  `text/plain` umgeschrieben; v5.2.6 stellt deshalb auf GitHub Pages um.
 
 # 5.2.4+190
 

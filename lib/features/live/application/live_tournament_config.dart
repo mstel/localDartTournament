@@ -11,8 +11,7 @@ class LiveTournamentConfig {
   static const payloadObject = '$channel/latest.json';
 
   static const projectUrl = 'https://rbcsrqisbuutnnxpmcvp.supabase.co';
-  static const viewerUrl =
-      '$projectUrl/functions/v1/live-tournament-viewer?channel=$channel';
+  static const viewerUrl = 'https://mstel.github.io/localDartTournament/live/';
   static const viewerStorageUrl =
       '$projectUrl/storage/v1/object/public/$bucket/$viewerObject';
   static const payloadUrl =

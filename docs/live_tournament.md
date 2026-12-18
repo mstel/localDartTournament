@@ -14,8 +14,8 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 - Die URL enthält einen festen Kanal, nicht die Turnier-ID. Der QR-Code bleibt
   daher über mehrere Turniere hinweg gültig.
 - Stabile Zuschauer-URL:
-  `https://rbcsrqisbuutnnxpmcvp.supabase.co/functions/v1/live-tournament-viewer?channel=verein-live`
-- Druckbarer QR-Code: `docs/live_tournament_qr.png` (828 × 828 px, hohe
+  `https://mstel.github.io/localDartTournament/live/`
+- Druckbarer QR-Code: `docs/live_tournament_qr.png` (588 × 588 px, hohe
   Fehlerkorrektur). Erzeugbar mit `dart run tool/generate_live_qr.dart`.
 
 ## Namensregel
@@ -58,14 +58,11 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 
 - Die Daten werden als kleines versioniertes JSON-Dokument in einen
   zweckgebundenen Supabase-Storage-Bucket geschrieben.
-- Die App lädt den Viewer als rohes HTTP-Dokument mit
-  `Content-Type: text/html; charset=utf-8` hoch. Multipart-Uploads wurden von
-  Supabase Storage in diesem Projekt mit veralteten `text/plain`-Metadaten
-  ausgeliefert.
-- Eine öffentliche Supabase-Edge-Function liefert den Viewer als HTML mit einer
-  passenden Content-Security-Policy aus. Supabase Storage selbst ergänzt eine
-  Sandbox-Policy und ist deshalb nicht der geeignete Endpunkt für eine Seite,
-  deren JavaScript die Live-Daten nachladen muss.
+- Die App veröffentlicht die Turnierdaten als JSON in Supabase Storage.
+- Die HTML-Ansicht wird über GitHub Pages bereitgestellt. Supabase Edge
+  Functions schreiben HTML auf der Standarddomain zu `text/plain` um; Storage
+  ergänzt außerdem eine Sandbox-CSP. Deshalb werden HTML und JavaScript auf
+  einem regulären statischen Website-Host ausgeliefert.
 - Die Ansicht lädt das öffentliche JSON-Dokument alle 30 Sekunden neu. Bei
   5–10 Zuschauern ist der Verbrauch vernachlässigbar.
 - Es wird keine zweite Turnierlogik eingebaut: Tabellen, Brackets,
@@ -79,37 +76,23 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
    Supabase-Projekt `rbcsrqisbuutnnxpmcvp` ausführen. Sie erzeugt den
    öffentlichen, nur lesbaren Bucket `live-tournament`. Der private Bucket
    `dart-app-backups` bleibt unverändert.
-2. Die Edge-Function `supabase/functions/live-tournament-viewer/index.ts` in
-   das Projekt deployen. Einmalig mit der Supabase CLI:
-
-   ```powershell
-   supabase login
-   supabase link --project-ref rbcsrqisbuutnnxpmcvp
-   supabase functions deploy live-tournament-viewer
-   ```
-
-   `supabase/config.toml` konfiguriert diese öffentliche Lesefunktion ohne
-   JWT-Pflicht. Sie darf nur den öffentlichen Viewer aus dem Live-Bucket
-   ausliefern; die Turnierdaten bleiben durch die bestehenden Storage-Policies
-   beschränkt.
-3. Die App lädt `assets/live/live_viewer.html` nach **Jetzt veröffentlichen**
-   unter `verein-live/index.html` hoch. Die Edge-Function liefert diese Datei
-   unter der stabilen Zuschauer-URL als ausführbares HTML aus.
-4. Solange der Schalter aktiv ist, schreibt die App `verein-live/latest.json`
+2. Repository Settings → Pages → Build and deployment → Source
+   **GitHub Actions** auswählen. Danach unter Actions den Workflow
+   **Deploy live tournament viewer** einmal über **Run workflow** starten.
+   Diese Einstellung ist erforderlich, weil Supabase HTML auf den
+   Standarddomains als `text/plain` ausliefert. Die App-Berechtigung erlaubt
+   keinen Zugriff auf die Repository-Admin-Einstellung.
+3. Solange der Schalter aktiv ist, schreibt die App `verein-live/latest.json`
    alle 30 Sekunden neu. Beim Deaktivieren wird das JSON entfernt; die leere
    Viewer-Seite bleibt unter der festen URL erreichbar.
 
-Die bisherige direkte Storage-URL für `index.html` kann im Dashboard weiterhin
-den HTML-Quelltext anzeigen: der Storage-Endpunkt antwortet mit
-`Content-Type: text/plain` und einer Sandbox-CSP. Das ist der Grund, warum die
-Seite nicht ausgeführt wird. Nach dem Function-Deploy muss die App einmal
-**Jetzt veröffentlichen** ausführen. Die richtige URL lässt sich so prüfen:
+Nach einem Release lässt sich die Seite hier prüfen:
 
 ```powershell
-curl.exe -I "https://rbcsrqisbuutnnxpmcvp.supabase.co/functions/v1/live-tournament-viewer?channel=verein-live"
+curl.exe -I "https://mstel.github.io/localDartTournament/live/"
 ```
 
-Erwartet wird `Content-Type: text/html; charset=utf-8`.
+Erwartet wird `Content-Type: text/html`.
 
 ### Einbindung in eine Vereins-Homepage
 
@@ -117,7 +100,7 @@ Die Zuschaueransicht lässt sich direkt einbetten:
 
 ```html
 <iframe
-  src="https://rbcsrqisbuutnnxpmcvp.supabase.co/functions/v1/live-tournament-viewer?channel=verein-live"
+  src="https://mstel.github.io/localDartTournament/live/"
   title="Turnier live"
   loading="lazy"
   style="width:100%; min-height:80vh; border:0"
@@ -125,7 +108,7 @@ Die Zuschaueransicht lässt sich direkt einbetten:
 ```
 
 Falls die Homepage eine eigene Content-Security-Policy verwendet, muss sie die
-Supabase-Domain als `frame-src` erlauben.
+GitHub-Pages-Domain als `frame-src` erlauben.
 
 Die QR-URL ist bereits dauerhaft gültig. Bevor Migration und erster Upload
 erfolgt sind, zeigt sie noch keine Turnierdaten an.
