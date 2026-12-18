@@ -8,6 +8,7 @@ import '../../domain/tournament_models.dart';
 import '../../data/app_database.dart';
 import '../../data/tournament_storage.dart';
 import '../../../../shared/utils/png_image_export.dart';
+import '../../application/result_entry_performance_trace.dart';
 
 class TournamentExportDialog {
   static Future<void> show(
@@ -92,8 +93,11 @@ class TournamentExportDialog {
           ),
           FilledButton.icon(
             onPressed: () async {
-              final bytes = await const TournamentCompletionImageGenerator()
-                  .generatePortraitPng(data: imageData);
+              final bytes = await ResultEntryPerformanceTrace.measureAsync(
+                'completion_image_generation',
+                () => const TournamentCompletionImageGenerator()
+                    .generatePortraitPng(data: imageData),
+              );
               if (!context.mounted) return;
               await exportPngImage(
                 context,

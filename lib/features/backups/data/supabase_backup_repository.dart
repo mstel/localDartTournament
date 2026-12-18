@@ -121,22 +121,32 @@ class SupabaseBackupRepository {
       previous,
       objectPathPrefix: _incrementalObjectPrefix,
     );
+    final pendingUploads = <Future<void>>[];
     for (final entry in archive.objects.entries) {
       final digest = sha256.convert(entry.value).toString();
       final objectPath = '$_incrementalObjectPrefix/$digest.bin';
       paths[entry.key] = objectPath;
       if (!changedObjectKeys.contains(entry.key)) continue;
-      await _client.storage
-          .from(bucket)
-          .uploadBinary(
-            objectPath,
-            entry.value,
-            fileOptions: const FileOptions(
-              upsert: true,
-              contentType: _bucketAllowedContentType,
-            ),
-          );
+      pendingUploads.add(() async {
+        await _client.storage
+            .from(bucket)
+            .uploadBinary(
+              objectPath,
+              entry.value,
+              fileOptions: const FileOptions(
+                upsert: true,
+                contentType: _bucketAllowedContentType,
+              ),
+            );
+      }());
+      // Bound concurrent requests to avoid overwhelming slower club PCs or
+      // the storage service. The manifest remains the final commit operation.
+      if (pendingUploads.length == 4) {
+        await Future.wait(pendingUploads);
+        pendingUploads.clear();
+      }
     }
+    if (pendingUploads.isNotEmpty) await Future.wait(pendingUploads);
     final manifestBytes = Uint8List.fromList(
       utf8.encode(jsonEncode(archive.toManifest(paths))),
     );

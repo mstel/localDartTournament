@@ -1,3 +1,18 @@
+# 5.2.2+188
+
+- **Match-Grenze**: Der produktive Builder weist Gruppenphasen über 500 Matches
+  vor der Match-Erzeugung ab; technische Referenz und Regressionstest sind
+  angeglichen.
+- **Kratzer-Handicaps**: Einzelne Teilnehmende können ihr Handicap gezielt neu
+  auslosen, ohne die Zuordnungen anderer zu verändern.
+- **Mehrphasen-Korrektur**: Persistierte Gruppen-, Stechen- und KO-Folgezustände
+  werden nach einer Quellphasen-Korrektur zurückgesetzt.
+- **Cloud-Backup**: Geänderte Objekte werden mit höchstens vier parallelen
+  Uploads übertragen; das Manifest wird nach erfolgreichem Upload aktualisiert.
+- **Laufzeit**: Die Matchliste eines Speichervorgangs wird bei der
+  Zeitberechnung wiederverwendet. Profil-Builds erfassen zusätzliche
+  Performance-Spans für Ergebnis-Checkpoints und Abschlussgrafiken.
+
 # 5.2.1+187
 
 - **Legacy-Teilnehmer**: Fehlende IDs werden je Turnier-Rostereintrag stabil

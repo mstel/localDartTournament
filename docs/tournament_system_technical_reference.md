@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.2.0+186` (Arbeitsstand, noch nicht festgeschrieben)
+**Zielstand:** Release `v5.2.2+188`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Arbeitsstand für v5.2.0+186,
+> Diese Referenz beschreibt den Stand für v5.2.2+188,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -106,8 +106,17 @@ Die unterstützten Best-of-Leg-Werte im Modell sind ungerade Zahlen von 1 bis
 101. Draw-fähige Formate sind auf ein Set mit gerader Leg-Distanz begrenzt;
 reguläre Best-of-Leg-Werte sind ungerade Zahlen bis 101. Die zentrale
 `MatchResultPolicy` verlangt vor dem Speichern einen Sieger für KO-Matches und
-Stechen und validiert sowohl Legs als auch Sets. Externe Import- und
-Altbestands-Ladepfade bleiben zusätzlich zu prüfen.
+Stechen und validiert sowohl Legs als auch Sets. Ergebnisdialog, persistentes
+Ergebnis-Repository, Simulation und native Challonge-Importe verwenden die
+zentralen Ergebnis-/Outcome-Regeln. Beim Laden alter Turniere normalisiert
+`CreatedTournament.fromJson` ungültige gespeicherte Ergebnisse zu
+„nicht gespielt“. Backup-Wiederherstellung schreibt geprüfte Dateien zurück;
+Turniere werden anschließend über denselben Storage-/Model-Ladepfad geladen
+und normalisiert. Importierte Challonge-Archive besitzen teils kein
+zuverlässiges ursprüngliches Matchformat: Dort werden Sieger und Ergebnisart
+geprüft, Leg-/Set-Scores aber bewusst nicht gegen ein lokales Standardformat
+umgedeutet. Für diese historischen Werte lässt sich die ursprüngliche
+Formatvalidierung daher nicht nachträglich garantieren.
 
 Format ist phasenbezogen, nicht global: Gruppen-/Swiss-Phase, KO-Phase und
 Tie-Break-Stechen können eigene Formate haben. Ein Playoff, das automatisch
@@ -549,13 +558,30 @@ Ergebnisreihenfolge der repräsentativen Simulation ist keine Prognose des
 tatsächlichen Siegers.
 
 **Wichtige Leistungsgrenze:** `TournamentEngine.maximumMatchesPerPhase` ist
-500. `ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit` gibt
-`null` zurück, wenn eine automatische Zeitschätzung diese Grenze überschreitet.
-Diese Schranke ist eine Grenze des automatischen Schätzers, keine allgemeine
-Laufzeit-Schranke für die Match-Erzeugung oder ein Beweis, dass sehr große
-Round-Robin-Konfigurationen nicht gebaut werden können. Eine übergroße
-Round-Robin-Phase kann ohne `groupMaxGamesPerPlayer` weiterhin quadratisch
-wachsen. Das ist ein wichtiger Unterschied für Performance-Audits.
+500. Der produktive Gruppenphasen-Builder zählt die geplanten Matches aller
+Gruppen zuerst und ruft `ensurePhaseCapacity` auf, bevor er Gruppen oder
+Matches erzeugt. Die Round-Robin-Engine prüft ihre eigene Matchzahl ebenfalls
+vor der Erzeugung. Damit wird auch eine unbegrenzte Round-Robin-Gruppe mit mehr
+als 500 Begegnungen kontrolliert abgewiesen; der produktive Builder-Test deckt
+diesen Überschreitungsfall ab. `ConfigurationDurationEstimator` bricht eine
+automatische Schätzung oberhalb der Grenze zusätzlich kontrolliert ab.
+Die Grenze gilt für diese regulären Gruppenphasen- und Engine-Einstiegspunkte,
+nicht als universelle Schranke für jeden denkbaren Import, historischen Baum
+oder zukünftigen benutzerdefinierten Generator. Die Matchzahl eines
+Round-Robin-Plans wird weiterhin quadratisch berechnet; die Überschreitung
+wird jedoch durch die Zählung vor der Materialisierung abgefangen.
+
+**Gezielte Laufzeitoptimierungen:** Während eines Ergebnis-Speichervorgangs
+wird die Matchliste einmal berechnet und für Startzeit-/Abschlussberechnung
+wiederverwendet. Der inkrementelle Cloud-Backup-Upload überträgt geänderte
+Objekte in begrenzten Batches mit höchstens vier parallelen Requests; das
+Manifest wird erst nach allen erfolgreichen Objekt-Uploads aktualisiert.
+Profil-Builds stellen in Flutter DevTools zusätzlich Spans für den
+Ergebnis-Checkpoint und die Turnierabschlussgrafik bereit. Das reduziert
+unnötige Wiederholungsarbeit bzw. serielle Netzwerkwartezeit; eine Messung auf
+dem Vereinsrechner ist nötig, um den realen Zeitgewinn für dessen Datenbestand
+zu quantifizieren. Der PNG-Export selbst bleibt synchron gezeichnet und sollte
+bei auffälligen Spans separat optimiert werden.
 
 ### Simulationsmodus im laufenden Turnier
 
@@ -619,7 +645,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.1+187`.
+- `pubspec.yaml` Release-Version: `5.2.2+188`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

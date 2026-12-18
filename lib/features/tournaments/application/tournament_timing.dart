@@ -31,9 +31,9 @@ class TournamentTiming {
     }
     effectiveParameters ??= const TournamentPlanningParameters();
     if (tournament.startedAt == null) {
-      startFromFirstResult(tournament, effectiveParameters);
+      startFromFirstResult(tournament, effectiveParameters, games: games);
     }
-    capture(tournament, effectiveParameters);
+    capture(tournament, effectiveParameters, games: games);
   }
 
   static List<GroupMatch> matches(CreatedTournament tournament) =>
@@ -131,11 +131,12 @@ class TournamentTiming {
 
   static bool startFromFirstResult(
     CreatedTournament tournament,
-    TournamentPlanningParameters parameters,
-  ) {
+    TournamentPlanningParameters parameters, {
+    List<GroupMatch>? games,
+  }) {
     if (tournament.startedAt != null) return false;
     final firstResult =
-        matches(tournament)
+        (games ?? matches(tournament))
             .where((match) => match.hasResult && match.finishedAt != null)
             .toList()
           ..sort((a, b) => a.finishedAt!.compareTo(b.finishedAt!));
@@ -165,11 +166,13 @@ class TournamentTiming {
   /// Called by the application before saving. A saved baseline never moves.
   static void capture(
     CreatedTournament tournament,
-    TournamentPlanningParameters parameters,
-  ) {
-    final games = matches(tournament);
-    final starts = games.map((m) => m.startedAt).whereType<DateTime>().toList()
-      ..sort();
+    TournamentPlanningParameters parameters, {
+    List<GroupMatch>? games,
+  }) {
+    final scheduledGames = games ?? matches(tournament);
+    final starts =
+        scheduledGames.map((m) => m.startedAt).whereType<DateTime>().toList()
+          ..sort();
     if (tournament.startedAt == null && starts.isNotEmpty) {
       tournament.startedAt = starts.first;
     }
@@ -193,7 +196,9 @@ class TournamentTiming {
               (slots > 0 ? slots - 1 : 0) * parameters.boardIdleMinutes;
           tournament.plannedMinutes = (slots * matchMinutes + boardWait).ceil();
           tournament.plannedMinimumMinutes = tournament.plannedMinutes;
-          tournament.plannedMatches = games.where((m) => m.hasPlayers).length;
+          tournament.plannedMatches = scheduledGames
+              .where((m) => m.hasPlayers)
+              .length;
           tournament.plannedMatchEndSeconds = [
             for (final entry in schedule.planned)
               (((entry.block + 1) * matchMinutes +
@@ -220,8 +225,8 @@ class TournamentTiming {
         tournament.leagueMatch?.complete ??
         (tournament.stages.isNotEmpty &&
             tournament.runStages.length == tournament.stages.length &&
-            games.isNotEmpty &&
-            games.every((m) => m.isResolved));
+            scheduledGames.isNotEmpty &&
+            scheduledGames.every((m) => m.isResolved));
     if (tournament.reopenedForCorrections) {
       tournament.finishedAt = null;
       return;
@@ -230,8 +235,9 @@ class TournamentTiming {
       tournament.finishedAt = null;
       return;
     }
-    final ends = games.map((m) => m.finishedAt).whereType<DateTime>().toList()
-      ..sort();
+    final ends =
+        scheduledGames.map((m) => m.finishedAt).whereType<DateTime>().toList()
+          ..sort();
     tournament.finishedAt ??= ends.isEmpty ? DateTime.now() : ends.last;
   }
 

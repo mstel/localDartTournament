@@ -496,6 +496,34 @@ void main() {
         expect(updated.livesRemainingFor(player), initialKratzerLives[player]);
       }
 
+      final beforeSingleReroll = Map<int, String>.from(
+        (tournament.runStages.single as KnockoutTournamentRunStage)
+            .kratzerHandicapAssignments,
+      );
+      final individualAssignment = find.byKey(
+        const ValueKey('kratzer-handicap-assignment-0'),
+      );
+      await tester.ensureVisible(individualAssignment);
+      await tester.tap(individualAssignment);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zufälliges Handicap').last);
+      await tester.pumpAndSettle();
+      final afterSingleReroll =
+          tournament.runStages.single as KnockoutTournamentRunStage;
+      for (final entry in beforeSingleReroll.entries) {
+        if (entry.key == 0) continue;
+        expect(
+          afterSingleReroll.kratzerHandicapAssignments[entry.key],
+          entry.value,
+        );
+      }
+      expect(
+        tournament.activityLog.any(
+          (entry) => entry.message.startsWith('Handicap für '),
+        ),
+        isTrue,
+      );
+
       expect(
         find.byKey(const ValueKey('kratzer-bonus-life-180')),
         findsNothing,

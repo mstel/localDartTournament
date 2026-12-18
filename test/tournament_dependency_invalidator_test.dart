@@ -279,6 +279,104 @@ void main() {
     },
   );
 
+  test(
+    'persisted group tie, decider and KO descendants reset after correction',
+    () {
+      final home = TournamentPlayer.create(name: 'Home', isGenerated: false);
+      final away = TournamentPlayer.create(name: 'Away', isGenerated: false);
+      final groupResult = GroupMatch(
+        homePlayer: home,
+        awayPlayer: away,
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 1,
+      );
+      final decider = GroupMatch(
+        homePlayer: home,
+        awayPlayer: away,
+        round: 2,
+        homeLegs: 2,
+        awayLegs: 0,
+        isDecider: true,
+      );
+      final groupStage = GroupTournamentRunStage(
+        name: 'Gruppenphase',
+        groupPlayType: 'round_robin',
+        groups: [
+          TournamentGroup(
+            name: 'A',
+            playType: 'round_robin',
+            players: [home, away],
+            matches: [groupResult, decider],
+          ),
+        ],
+        qualificationPlan: null,
+        tieBreakers: const ['points'],
+        allowTieBreakDeciders: true,
+      );
+      final knockoutResult = GroupMatch(
+        homePlayer: home,
+        awayPlayer: away,
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+      );
+      final tournament = CreatedTournament(
+        name: 'Mehrphasen-Korrektur',
+        players: [home, away],
+        stages: const [
+          TournamentStage(name: 'Gruppenphase', type: 'groups'),
+          TournamentStage(name: 'KO', type: 'single_knockout'),
+        ],
+        runStages: [
+          groupStage,
+          KnockoutTournamentRunStage(
+            name: 'KO',
+            rounds: [
+              <GroupMatch>[knockoutResult],
+            ],
+          ),
+        ],
+        completedStageIndexes: {0, 1},
+        finishedAt: DateTime.utc(2026, 12, 1),
+        qualificationDecisionLog: [
+          QualificationDecisionRecord(
+            id: 'tie-1',
+            createdAt: DateTime.utc(2026, 12, 1),
+            stageIndex: 1,
+            stageName: 'KO',
+            action: 'decider',
+            reason: 'Gleichstand nach Gruppenphase',
+            tieBreakers: const ['points'],
+            participants: const [],
+          ),
+        ],
+      );
+
+      final restored = CreatedTournament.fromJson(tournament.toJson());
+      final restoredGroup = restored.runStages.first as GroupTournamentRunStage;
+      restoredGroup.groups.single.matches.first
+        ..homeLegs = 0
+        ..awayLegs = 2;
+      expect(
+        const TournamentDependencyInvalidator().invalidateAfterCorrection(
+          restored,
+          0,
+        ),
+        isTrue,
+      );
+      final reopened = CreatedTournament.fromJson(restored.toJson());
+      expect(reopened.runStages, hasLength(1));
+      expect(reopened.qualificationDecisionLog, isEmpty);
+      expect(reopened.completedStageIndexes, isEmpty);
+      expect(reopened.finishedAt, isNull);
+      expect(reopened.reopenedForCorrections, isTrue);
+      final keptGroup = reopened.runStages.single as GroupTournamentRunStage;
+      expect(keptGroup.groups.single.matches.first.homeLegs, 0);
+      expect(keptGroup.groups.single.matches.first.awayLegs, 2);
+    },
+  );
+
   test('failed result transaction restores match and derived state', () {
     final home = TournamentPlayer.create(name: 'A', isGenerated: false);
     final away = TournamentPlayer.create(name: 'B', isGenerated: false);

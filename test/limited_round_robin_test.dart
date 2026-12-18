@@ -167,13 +167,45 @@ void main() {
         [5],
       );
       expect(await File('${file.path}.v21.bak').exists(), isTrue);
-      expect(jsonDecode(await file.readAsString())['schemaVersion'], TournamentStorage.schemaVersion);
+      expect(
+        jsonDecode(await file.readAsString())['schemaVersion'],
+        TournamentStorage.schemaVersion,
+      );
       expect(
         TournamentStage.fromJson({
           'name': 'Alt',
           'type': 'groups',
         }).maxGamesForGroup(0),
         isNull,
+      );
+    },
+  );
+  test(
+    'production group builder rejects over 500 matches before generation',
+    () {
+      final stage = TournamentStage(
+        name: 'Zu groß',
+        type: 'groups',
+        groupCount: 1,
+        groupSizes: const [33],
+        groupPlayType: 'round_robin',
+      );
+      final tournament = CreatedTournament(
+        id: 'over-cap',
+        name: 'Zu groß',
+        players: [
+          for (var index = 1; index <= 33; index++)
+            TournamentPlayer.generated(index),
+        ],
+        stages: [stage],
+        runStages: const [],
+        createdAt: DateTime(2026),
+      );
+      expect(
+        () => ProductionTournamentRuntime(
+          tournament,
+        ).build(stage, tournament.players),
+        throwsArgumentError,
       );
     },
   );

@@ -5,6 +5,8 @@ String _bestPerformanceActivityKey(Map<String, dynamic> performance) =>
 
 enum _TieResolutionChoice { random, decider, manual }
 
+const _randomKratzerHandicapSelection = '__random_kratzer_handicap__';
+
 class TournamentRunPage extends StatelessWidget {
   const TournamentRunPage({
     super.key,
@@ -5477,6 +5479,29 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
   }
 
+  Future<void> _assignRandomKratzerHandicapToPlayer(
+    KnockoutTournamentRunStage stage,
+    int playerIndex,
+    String participantName,
+  ) async {
+    if (!stage.kratzerHandicapsEnabled || stage.kratzerHandicaps.isEmpty) {
+      return;
+    }
+    final previous = stage.kratzerHandicapAssignments[playerIndex];
+    final candidates = stage.kratzerHandicaps.length > 1
+        ? stage.kratzerHandicaps.where((item) => item != previous).toList()
+        : stage.kratzerHandicaps;
+    final assignments = Map<int, String>.from(stage.kratzerHandicapAssignments)
+      ..[playerIndex] = candidates[Random().nextInt(candidates.length)];
+    await _saveKratzerHandicapSettings(
+      runStage: stage,
+      enabled: true,
+      handicaps: stage.kratzerHandicaps,
+      assignments: assignments,
+      activityMessage: 'Handicap für $participantName neu ausgelost',
+    );
+  }
+
   Future<void> _saveBestPerformancesOnly(
     GroupMatch match,
     List<BestPerformance> performances,
@@ -5791,7 +5816,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       if (confirmed != true || !mounted) return;
     }
 
-    final checkpoint = TournamentRuntimeCheckpoint.capture(widget.tournament);
+    final checkpoint = ResultEntryPerformanceTrace.measureSync(
+      'runtime_checkpoint',
+      () => TournamentRuntimeCheckpoint.capture(widget.tournament),
+    );
     ResultEntryPerformanceTrace.trackNextFrame('first_frame_after_result');
     ResultEntryPerformanceTrace.measureSync('apply_result_and_advance', () {
       setState(() {
@@ -12052,6 +12080,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   value: '',
                                                   child: Text('Kein Handicap'),
                                                 ),
+                                                const DropdownMenuItem(
+                                                  value:
+                                                      _randomKratzerHandicapSelection,
+                                                  child: Text(
+                                                    'Zufälliges Handicap',
+                                                  ),
+                                                ),
                                                 for (final handicap
                                                     in activeStage
                                                         .kratzerHandicaps)
@@ -12064,6 +12099,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                                   _savingKratzerHandicapSettings
                                                   ? null
                                                   : (handicap) {
+                                                      if (handicap ==
+                                                          _randomKratzerHandicapSelection) {
+                                                        _assignRandomKratzerHandicapToPlayer(
+                                                          activeStage,
+                                                          playerIndex,
+                                                          kratzerParticipants[playerIndex]
+                                                              .name,
+                                                        );
+                                                        return;
+                                                      }
                                                       final assignments =
                                                           Map<int, String>.from(
                                                             activeStage
