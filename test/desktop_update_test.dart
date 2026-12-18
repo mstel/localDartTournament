@@ -508,7 +508,9 @@ void main() {
     expect(windows, contains('CloseMainWindow()'));
     expect(windows, contains(r'Stop-Process -Id $process.Id -Force'));
     expect(windows, contains(r'taskkill.exe'));
-    expect(windows, contains(r'/PID $process.Id /T /F'));
+    expect(windows, contains(r'/PID $process.Id /F'));
+    expect(windows, isNot(contains(r'/PID $process.Id /T /F')));
+    expect(windows, contains('ohne Prozessbaum'));
     expect(windows, contains(r'Verbleibend: $details'));
     expect(windows, contains('nicht reagierende App-Instanzen'));
     expect(windows, contains('Update wurde erfolgreich aktiviert.'));

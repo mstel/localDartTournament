@@ -52,7 +52,9 @@ void main() {
     await reveal(allocation);
     expect(
       tester
-          .widget<DropdownButtonFormField<GroupPlayerAllocationMode>>(allocation)
+          .widget<DropdownButtonFormField<GroupPlayerAllocationMode>>(
+            allocation,
+          )
           .initialValue,
       GroupPlayerAllocationMode.manual,
     );
@@ -61,8 +63,28 @@ void main() {
 
     expect(find.text('Nach Spielstärke gruppieren'), findsWidgets);
     expect(find.text('Spielstärke gleichmäßig verteilen'), findsWidgets);
+    expect(find.text('Alphabetisch sortieren'), findsWidgets);
     expect(find.text('Zufällige Verteilung'), findsWidgets);
     expect(find.text('Gruppen manuell festlegen'), findsWidgets);
+    final options = tester.widgetList<DropdownMenuItem>(
+      find.byWidgetPredicate((widget) => widget is DropdownMenuItem),
+    );
+    expect(
+      options
+          .singleWhere(
+            (item) => item.value == GroupPlayerAllocationMode.strengthLevels,
+          )
+          .enabled,
+      isFalse,
+    );
+    expect(
+      options
+          .singleWhere(
+            (item) => item.value == GroupPlayerAllocationMode.balanced,
+          )
+          .enabled,
+      isFalse,
+    );
     expect(tester.takeException(), isNull);
   });
 }

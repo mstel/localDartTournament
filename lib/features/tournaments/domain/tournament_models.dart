@@ -995,7 +995,7 @@ class TournamentStage {
   final List<int?> groupSlotOrder;
   final bool groupDrawCompleted;
 
-  /// 'manual', 'strengthLevels', 'balanced' oder 'random' bei Erstellung.
+  /// 'manual', 'strengthLevels', 'balanced', 'alphabetical' oder 'random'.
   /// Alte Turniere ohne Feld behalten 'strengthLevels'.
   final String groupAssignmentMode;
   final int? knockoutParticipantCount;

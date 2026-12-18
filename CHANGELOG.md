@@ -1,3 +1,15 @@
+# 5.2.5+191
+
+- Spielstärke-Gruppierung ist nur mit verfügbaren Elo-Wertungen auswählbar;
+  alphabetische Sortierung ist eine eigene Option. Nicht bewertete Teilnehmer
+  werden bei teilweise vorhandenen Wertungen mit 1000 Elo berücksichtigt.
+- Phasenaktionen verwenden jetzt die gemeinsame gefüllte Aktionsgestaltung.
+- Der Windows-Updatehelfer beendet nur die alte App-PID. Er beendet nicht mehr
+  den gesamten Prozessbaum, zu dem auch der Helfer selbst gehört.
+- Der Live-Viewer wird mit einem rohen HTML-Upload publiziert. Eine öffentliche
+  Supabase-Edge-Function liefert ihn mit korrektem HTML-MIME-Typ und einer
+  passenden CSP aus; Homepage-Einbettung ist dokumentiert.
+
 # 5.2.4+190
 
 - Swiss-Phasen mit mehreren Gruppen unterstützen Gruppenzuweisung und denselben

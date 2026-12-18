@@ -65,6 +65,35 @@ void main() {
     ]);
   });
 
+  test('alphabetical allocation sorts by name without Elo ratings', () {
+    final allocated = engine.allocate(
+      players: [players[3], players[1], players[2]],
+      groupSizes: const [2, 1],
+      mode: GroupPlayerAllocationMode.alphabetical,
+    );
+
+    expect(allocated.map((player) => player.name), [
+      'Teilnehmer 1',
+      'Teilnehmer 2',
+      'Teilnehmer 3',
+    ]);
+  });
+
+  test('missing Elo ratings use the 1000 starting rating when some exist', () {
+    final allocated = engine.allocate(
+      players: players.take(3).toList(),
+      groupSizes: const [3],
+      mode: GroupPlayerAllocationMode.strengthLevels,
+      ratings: const {'player-1': 1250},
+    );
+
+    expect(allocated.map((player) => player.profileId), [
+      'player-1',
+      'player-0',
+      'player-2',
+    ]);
+  });
+
   test('random allocation preserves entrants and enforces group sizes', () {
     final allocated = engine.allocate(
       players: players,

@@ -38,6 +38,7 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
   final _playerReplacements = <TournamentPlayer, TournamentPlayer>{};
   late Map<String, int> _ratings = widget.ratings;
   bool _isAllocating = false;
+  bool _isLoadingRatings = false;
 
   @override
   void initState() {
@@ -45,6 +46,24 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
     _groups = [
       for (final group in widget.stage.groups) [...group.players],
     ];
+    if (_ratings.isEmpty && widget.loadRatings != null) {
+      _isLoadingRatings = true;
+      Future<void>.microtask(_loadRatingsForAvailability);
+    }
+  }
+
+  Future<void> _loadRatingsForAvailability() async {
+    try {
+      final ratings = await widget.loadRatings!();
+      if (!mounted) return;
+      setState(() => _ratings = ratings);
+    } catch (error) {
+      if (mounted) {
+        _showError('ELO-Wertungen konnten nicht geladen werden: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingRatings = false);
+    }
   }
 
   void _swap(_GroupPlayerPosition first, _GroupPlayerPosition second) {
@@ -83,11 +102,13 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
       _selected = null;
     });
     try {
-      if (mode != GroupPlayerAllocationMode.random &&
-          _ratings.isEmpty &&
-          widget.loadRatings != null) {
-        _ratings = await widget.loadRatings!();
-        if (!mounted) return;
+      if ((mode == GroupPlayerAllocationMode.strengthLevels ||
+              mode == GroupPlayerAllocationMode.balanced) &&
+          _ratings.isEmpty) {
+        _showError(
+          'Für eine Einteilung nach Spielstärke sind ELO-Wertungen nötig.',
+        );
+        return;
       }
 
       final players = _groups.expand((group) => group).toList();
@@ -424,8 +445,12 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Stärkestufen nutzen lokale ELO-Wertungen; Teilnehmer ohne '
-                'Wertung werden gleich gewichtet.',
+                _ratings.isEmpty
+                    ? _isLoadingRatings
+                          ? 'ELO-Wertungen werden geladen. Ohne verfügbare Wertungen sind die Spielstärkeoptionen deaktiviert.'
+                          : 'Ohne verfügbare ELO-Wertungen kannst du alphabetisch, zufällig oder manuell zuteilen.'
+                    : 'Stärkestufen nutzen lokale ELO-Wertungen; Teilnehmer ohne '
+                          'Wertung starten mit 1000 Elo.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
@@ -439,14 +464,20 @@ class _GroupPositionsDialogState extends State<GroupPositionsDialog> {
                           labelText: 'Gruppenverteilung',
                           border: OutlineInputBorder(),
                         ),
-                        items: const [
+                        items: [
                           DropdownMenuItem(
                             value: GroupPlayerAllocationMode.strengthLevels,
+                            enabled: !_isLoadingRatings && _ratings.isNotEmpty,
                             child: Text('Nach Spielstärke gruppieren'),
                           ),
                           DropdownMenuItem(
                             value: GroupPlayerAllocationMode.balanced,
+                            enabled: !_isLoadingRatings && _ratings.isNotEmpty,
                             child: Text('Spielstärke gleichmäßig verteilen'),
+                          ),
+                          const DropdownMenuItem(
+                            value: GroupPlayerAllocationMode.alphabetical,
+                            child: Text('Alphabetisch sortieren'),
                           ),
                           DropdownMenuItem(
                             value: GroupPlayerAllocationMode.random,

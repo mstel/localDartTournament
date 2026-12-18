@@ -235,81 +235,104 @@ class TournamentStageActionsMenu extends StatelessWidget {
   final bool canReopenPreviousStage;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<_TournamentStageAction>(
-    key: const ValueKey('tournament-stage-actions-menu'),
-    tooltip: 'Phasenaktionen',
-    onSelected: (action) {
-      switch (action) {
-        case _TournamentStageAction.undoLastMatch:
-          onUndoLastMatch?.call();
-        case _TournamentStageAction.resetStage:
-          onResetStage?.call();
-        case _TournamentStageAction.finishStageEarly:
-          onFinishStageEarly?.call();
-        case _TournamentStageAction.completeStage:
-          onCompleteStage?.call();
-        case _TournamentStageAction.previewNextStage:
-          onPreviewNextStage?.call();
-        case _TournamentStageAction.reopenPreviousStage:
-          onReopenPreviousStage?.call();
-      }
-    },
-    itemBuilder: (context) => [
-      _item(
-        _TournamentStageAction.undoLastMatch,
-        'Letzte Partie rückgängig',
-        Icons.undo,
-        onUndoLastMatch != null && canUndoLastMatch,
-      ),
-      _item(
-        _TournamentStageAction.resetStage,
-        'Phase zurücksetzen',
-        Icons.refresh,
-        onResetStage != null && canResetStage,
-      ),
-      _item(
-        _TournamentStageAction.finishStageEarly,
-        'Phase vorzeitig beenden',
-        Icons.block_outlined,
-        onFinishStageEarly != null && canFinishStageEarly,
-      ),
-      _item(
-        _TournamentStageAction.completeStage,
-        'Phase abschließen',
-        Icons.arrow_forward,
-        onCompleteStage != null && canCompleteStage,
-      ),
-      _item(
-        _TournamentStageAction.previewNextStage,
-        'Vorschau nächste Phase',
-        Icons.account_tree_outlined,
-        onPreviewNextStage != null,
-      ),
-      if (onReopenPreviousStage != null)
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final filledStyle = FilledButtonTheme.of(context).style;
+    final background =
+        filledStyle?.backgroundColor?.resolve(const {}) ??
+        colorScheme.secondaryContainer;
+    final foreground =
+        filledStyle?.foregroundColor?.resolve(const {}) ??
+        colorScheme.onSecondaryContainer;
+
+    return PopupMenuButton<_TournamentStageAction>(
+      key: const ValueKey('tournament-stage-actions-menu'),
+      tooltip: 'Phasenaktionen',
+      onSelected: (action) {
+        switch (action) {
+          case _TournamentStageAction.undoLastMatch:
+            onUndoLastMatch?.call();
+          case _TournamentStageAction.resetStage:
+            onResetStage?.call();
+          case _TournamentStageAction.finishStageEarly:
+            onFinishStageEarly?.call();
+          case _TournamentStageAction.completeStage:
+            onCompleteStage?.call();
+          case _TournamentStageAction.previewNextStage:
+            onPreviewNextStage?.call();
+          case _TournamentStageAction.reopenPreviousStage:
+            onReopenPreviousStage?.call();
+        }
+      },
+      itemBuilder: (context) => [
         _item(
-          _TournamentStageAction.reopenPreviousStage,
-          'Vorherige Phase wieder öffnen',
-          Icons.history,
-          canReopenPreviousStage,
+          _TournamentStageAction.undoLastMatch,
+          'Letzte Partie rückgängig',
+          Icons.undo,
+          onUndoLastMatch != null && canUndoLastMatch,
         ),
-    ],
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-        borderRadius: BorderRadius.circular(8),
+        _item(
+          _TournamentStageAction.resetStage,
+          'Phase zurücksetzen',
+          Icons.refresh,
+          onResetStage != null && canResetStage,
+        ),
+        _item(
+          _TournamentStageAction.finishStageEarly,
+          'Phase vorzeitig beenden',
+          Icons.block_outlined,
+          onFinishStageEarly != null && canFinishStageEarly,
+        ),
+        _item(
+          _TournamentStageAction.completeStage,
+          'Phase abschließen',
+          Icons.arrow_forward,
+          onCompleteStage != null && canCompleteStage,
+        ),
+        _item(
+          _TournamentStageAction.previewNextStage,
+          'Vorschau nächste Phase',
+          Icons.account_tree_outlined,
+          onPreviewNextStage != null,
+        ),
+        if (onReopenPreviousStage != null)
+          _item(
+            _TournamentStageAction.reopenPreviousStage,
+            'Vorherige Phase wieder öffnen',
+            Icons.history,
+            canReopenPreviousStage,
+          ),
+      ],
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.tune, color: foreground, size: 18),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Phasenaktionen',
+                softWrap: true,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.expand_more, color: foreground, size: 20),
+          ],
+        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.more_horiz),
-          const SizedBox(width: 8),
-          Flexible(child: Text('Phasenaktionen', softWrap: true)),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 
   PopupMenuItem<_TournamentStageAction> _item(
     _TournamentStageAction action,

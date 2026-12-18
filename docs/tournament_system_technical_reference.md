@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.2.4+190`
+**Zielstand:** Release `v5.2.5+191`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.2.4+190,
+> Diese Referenz beschreibt den Stand für v5.2.5+191,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -126,14 +126,16 @@ aus einer Gruppenphase entsteht, übernimmt das Format der Quellphase.
 
 Konfigurierbar bzw. im Modell gespeichert sind Gruppenzahl/-größen,
 Gruppen-Slot-Reihenfolge, Zuweisungsmodus und ein optionales Los beim Start.
-Der Gruppen-Zuweisungsmodus kennt `manual`, `strengthLevels`, `balanced` und
-`random`. Eine gespeicherte Spielerliste kann zunächst nur eine vorläufige
-alphabetische Gruppenzuordnung darstellen. „Manuell noch nicht zugewiesen“
-ist für die Oberfläche nur relevant, wenn mehr als eine Gruppe existiert;
-das gilt für Round-Robin- und Swiss-Gruppen gleichermaßen. Die Auswahl
-„Nach Spielstärke gruppieren“ und „Spielstärke gleichmäßig verteilen“ greift
-auf verfügbare lokale Ranglistenwerte zu. Sind keine vorhanden, dient eine
-alphabetische Sortierung als dokumentierter Ersatz.
+Der Gruppen-Zuweisungsmodus kennt `manual`, `strengthLevels`, `balanced`,
+`alphabetical` und `random`. Eine gespeicherte Spielerliste kann zunächst nur
+eine vorläufige alphabetische Gruppenzuordnung darstellen. „Manuell noch nicht
+zugewiesen“ ist für die Oberfläche relevant, wenn mehr als eine Gruppe
+existiert; das gilt für Round-Robin- und Swiss-Gruppen gleichermaßen. Die
+Spielstärke-Optionen sind nur auswählbar, wenn das Turnier eine Elo-Rangliste
+nutzt und mindestens ein Teilnehmer eine Wertung hat. Teilnehmer ohne Wertung
+in einer teilweise bewerteten Rangliste werden mit 1000 Elo eingeordnet. Ohne
+verfügbare Wertungen steht „Alphabetisch sortieren“ als eigenständige
+Zuweisungsoption bereit.
 
 Die Gruppenbezeichnung wird aus der laufenden Gruppennummer als A, B, …, Z,
 AA usw. gebildet. Bei manueller Gruppenslot-Reihenfolge müssen Teilnehmer
@@ -646,8 +648,12 @@ den Layout-Widgets zu unterscheiden: ein Layout bestimmt dauerhafte Inhalte,
 eine Anfrage/Animation ist ein zeitweiliges Ereignis.
 
 Zusätzlich existiert eine optionale, schlanke Live-Webansicht über Supabase.
-Sie ist nicht derselbe Bildschirm wie der lokale Zweitmonitor und exportiert
-bewusst nur ausgewählte Turnierdaten. Siehe [live_tournament.md](live_tournament.md).
+Der Viewer wird über die Edge-Function `live-tournament-viewer` als `text/html`
+ausgeliefert; der Storage-Objektpfad ist nur die Quelle der HTML-Datei und
+unterliegt der Storage-Sandbox-CSP. Die Funktion lädt nur den statischen Viewer;
+öffentliche Turnierdaten kommen weiterhin aus dem dedizierten Bucket. Die
+Ansicht ist nicht derselbe Bildschirm wie der lokale Zweitmonitor. Siehe
+[live_tournament.md](live_tournament.md).
 
 ## 11. Speicherung, Migration und Rückverfolgbarkeit
 
@@ -664,7 +670,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.4+190`.
+- `pubspec.yaml` Release-Version: `5.2.5+191`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

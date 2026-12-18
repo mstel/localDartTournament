@@ -12,8 +12,9 @@ class LiveTournamentConfig {
 
   static const projectUrl = 'https://rbcsrqisbuutnnxpmcvp.supabase.co';
   static const viewerUrl =
-      '$projectUrl/storage/v1/object/public/$bucket/$viewerObject'
-      '?channel=$channel';
+      '$projectUrl/functions/v1/live-tournament-viewer?channel=$channel';
+  static const viewerStorageUrl =
+      '$projectUrl/storage/v1/object/public/$bucket/$viewerObject';
   static const payloadUrl =
       '$projectUrl/storage/v1/object/public/$bucket/$payloadObject';
 }

@@ -309,8 +309,12 @@
 
     async function refresh() {
       try {
-        const url = new URL('latest.json', location.href);
-        url.search = `t=${Date.now()}`;
+        const channel = new URLSearchParams(location.search).get('channel') || 'verein-live';
+        const url = new URL(
+          `/storage/v1/object/public/live-tournament/${encodeURIComponent(channel)}/latest.json`,
+          location.origin,
+        );
+        url.searchParams.set('t', Date.now());
         const response = await fetch(url, { cache: 'no-store' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         render(await response.json());

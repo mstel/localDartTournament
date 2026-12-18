@@ -242,7 +242,10 @@ try {
       Write-UpdateLog "Beende App-Instanz PID \$(\$process.Id), Pfad: \$(\$process.Path)"
       \$taskkill = Join-Path \$env:SystemRoot 'System32\\taskkill.exe'
       try {
-        \$taskkillOutput = & \$taskkill /PID \$process.Id /T /F 2>&1
+        # The helper is a child of the original app. Do not use taskkill /T:
+        # it would terminate this updater together with the app process tree.
+        Write-UpdateLog "Führe taskkill nur für PID \$(\$process.Id) aus (ohne Prozessbaum)."
+        \$taskkillOutput = & \$taskkill /PID \$process.Id /F 2>&1
         \$taskkillExitCode = \$LASTEXITCODE
         if (\$taskkillOutput) {
           Write-UpdateLog "taskkill PID \$(\$process.Id): \$(\$taskkillOutput -join ' ')"

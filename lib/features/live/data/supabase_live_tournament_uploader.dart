@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../accounts/data/supabase_account_config.dart';
@@ -10,10 +11,14 @@ import 'live_tournament_uploader.dart';
 /// Writes only the dedicated live bucket. The private backup bucket is never
 /// touched here.
 class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
-  SupabaseLiveTournamentUploader({SupabaseClient? client})
-    : _injectedClient = client;
+  SupabaseLiveTournamentUploader({
+    SupabaseClient? client,
+    http.Client? viewerHttpClient,
+  }) : _injectedClient = client,
+       _viewerHttpClient = viewerHttpClient;
 
   final SupabaseClient? _injectedClient;
+  final http.Client? _viewerHttpClient;
   SupabaseClient? get _client => SupabaseAccountBootstrap.isInitialized
       ? (_injectedClient ?? Supabase.instance.client)
       : _injectedClient;
@@ -52,8 +57,13 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
   @override
   Future<void> uploadViewer(String path, String html) async {
     final client = _requiredClient;
-    final storage = client.storage.from(LiveTournamentConfig.bucket);
+    final bucket = LiveTournamentConfig.bucket;
     final normalizedPath = path.startsWith('/') ? path.substring(1) : path;
+    final encodedPath = normalizedPath
+        .split('/')
+        .map(Uri.encodeComponent)
+        .join('/');
+    final uri = Uri.parse('${client.storage.url}/object/$bucket/$encodedPath');
 
     // Cache-busting stamp ensures ETag/content changes so stale CDN/object
     // metadata is less likely to be reused.
@@ -65,30 +75,46 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
           )
         : '$html\n<!-- live-published-at:$stamp -->';
     final bytes = Uint8List.fromList(utf8.encode(bodyHtml));
-    const options = FileOptions(
-      upsert: true,
-      contentType: 'text/html; charset=utf-8',
-      cacheControl: '60',
+    final headers = <String, String>{...client.storage.headers};
+    final session = client.auth.currentSession;
+    final hasAuthorization = headers.keys.any(
+      (key) => key.toLowerCase() == 'authorization',
     );
+    if (!hasAuthorization && session?.accessToken != null) {
+      headers['Authorization'] = 'Bearer ${session!.accessToken}';
+    }
+    if (!headers.keys.any((key) => key.toLowerCase() == 'apikey')) {
+      final anonKey = SupabaseAccountConfig.anonKey;
+      if (anonKey.isNotEmpty) headers['apikey'] = anonKey;
+    }
+    if (!headers.keys.any((key) => key.toLowerCase() == 'authorization')) {
+      throw StateError(
+        'Live-Viewer-Upload fehlgeschlagen: Anmeldung/Authorization fehlt.',
+      );
+    }
 
-    // Remove first to avoid stale metadata on backends that ignore metadata
-    // updates during upsert.
-    try {
-      await storage.remove([normalizedPath]);
-    } catch (_) {}
+    // Supabase Storage stored multipart viewer uploads as text/plain in this
+    // project. A raw body with Content-Type on the request stores HTML MIME
+    // metadata correctly, including when replacing the existing object.
+    headers['Content-Type'] = 'text/html; charset=utf-8';
+    headers['x-upsert'] = 'true';
+    headers['cache-control'] = '60';
+    final response = _viewerHttpClient == null
+        ? await http.post(uri, headers: headers, body: bytes)
+        : await _viewerHttpClient.post(uri, headers: headers, body: bytes);
 
-    try {
-      await storage.uploadBinary(normalizedPath, bytes, fileOptions: options);
-    } catch (_) {
-      // Fallback for backends/permissions where replace via update is needed.
-      await storage.updateBinary(normalizedPath, bytes, fileOptions: options);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(
+        'Live-Viewer-Upload fehlgeschlagen (${response.statusCode}): '
+        '${response.body}',
+      );
     }
   }
 
   @override
   Future<void> deleteJson(String path) async {
-    await _requiredClient.storage
-        .from(LiveTournamentConfig.bucket)
-        .remove([path]);
+    await _requiredClient.storage.from(LiveTournamentConfig.bucket).remove([
+      path,
+    ]);
   }
 }

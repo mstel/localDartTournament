@@ -2,7 +2,13 @@ import 'dart:math';
 
 import '../tournament_models.dart';
 
-enum GroupPlayerAllocationMode { strengthLevels, balanced, random, manual }
+enum GroupPlayerAllocationMode {
+  strengthLevels,
+  balanced,
+  alphabetical,
+  random,
+  manual,
+}
 
 class GroupPlayerAllocationEngine {
   const GroupPlayerAllocationEngine();
@@ -32,6 +38,15 @@ class GroupPlayerAllocationEngine {
           return ratingComparison != 0
               ? ratingComparison
               : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+      case GroupPlayerAllocationMode.alphabetical:
+        ordered.sort((a, b) {
+          final nameComparison = a.name.toLowerCase().compareTo(
+            b.name.toLowerCase(),
+          );
+          return nameComparison != 0
+              ? nameComparison
+              : a.tournamentIdentity.compareTo(b.tournamentIdentity);
         });
       case GroupPlayerAllocationMode.random:
         ordered.shuffle(random ?? Random());

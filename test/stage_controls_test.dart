@@ -66,9 +66,21 @@ void main() {
       ),
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('tournament-stage-actions-menu')),
+    final menu = find.byKey(const ValueKey('tournament-stage-actions-menu'));
+    expect(
+      find.descendant(of: menu, matching: find.byIcon(Icons.tune)),
+      findsOneWidget,
     );
+    expect(
+      find.descendant(of: menu, matching: find.byIcon(Icons.expand_more)),
+      findsOneWidget,
+    );
+    final buttonSurface = tester.widget<Container>(
+      find.descendant(of: menu, matching: find.byType(Container)).first,
+    );
+    expect((buttonSurface.decoration! as BoxDecoration).color, isNotNull);
+
+    await tester.tap(menu);
     await tester.pumpAndSettle();
 
     expect(find.text('Letzte Partie rückgängig'), findsOneWidget);

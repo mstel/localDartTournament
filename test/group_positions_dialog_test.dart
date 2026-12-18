@@ -1,5 +1,6 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_player_allocation_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/group_positions_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -55,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('loads ELO ratings only when strength allocation is requested', (
+  testWidgets('loads ELO ratings before enabling strength allocation', (
     tester,
   ) async {
     var ratingLoads = 0;
@@ -70,7 +71,7 @@ void main() {
                   stage: fixture(),
                   loadRatings: () async {
                     ratingLoads++;
-                    return const {'spieler 1': 1200};
+                    return const {'teilnehmer 1': 1200};
                   },
                 ),
               ),
@@ -83,7 +84,7 @@ void main() {
 
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(ratingLoads, 0);
+    expect(ratingLoads, 1);
 
     await tester.tap(
       find.byWidgetPredicate((widget) => widget is DropdownButtonFormField),
@@ -99,6 +100,60 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(ratingLoads, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disables strength allocation when no ranking ratings exist', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => GroupPositionsDialog(
+                  stage: fixture(),
+                  loadRatings: () async => const {},
+                ),
+              ),
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate((widget) => widget is DropdownButtonFormField),
+    );
+    await tester.pumpAndSettle();
+    final pickerOptions = tester.widgetList<DropdownMenuItem>(
+      find.byWidgetPredicate((widget) => widget is DropdownMenuItem),
+    );
+    expect(
+      pickerOptions.where(
+        (item) =>
+            item.value == GroupPlayerAllocationMode.strengthLevels ||
+            item.value == GroupPlayerAllocationMode.balanced,
+      ),
+      everyElement(
+        isA<DropdownMenuItem>().having(
+          (item) => item.enabled,
+          'enabled',
+          isFalse,
+        ),
+      ),
+    );
+    expect(
+      pickerOptions.any(
+        (item) => item.value == GroupPlayerAllocationMode.alphabetical,
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 

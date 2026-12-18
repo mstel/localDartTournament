@@ -3,3 +3,6 @@ verify_jwt = true
 
 [functions.website-read-model]
 verify_jwt = true
+
+[functions.live-tournament-viewer]
+verify_jwt = false
