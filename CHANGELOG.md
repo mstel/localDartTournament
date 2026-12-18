@@ -1,3 +1,10 @@
+# 5.2.3+189
+
+- **Windows-Updater**: Der Update-Helfer beendet verbliebene Prozesse des alten
+  App-Bundles zusätzlich mit `taskkill /T /F`, prüft danach erneut und
+  protokolliert PIDs sowie konkrete Fehler, statt den fehlgeschlagenen
+  Prozess-Abbruch zu verschlucken.
+
 # 5.2.2+188
 
 - **Match-Grenze**: Der produktive Builder weist Gruppenphasen über 500 Matches

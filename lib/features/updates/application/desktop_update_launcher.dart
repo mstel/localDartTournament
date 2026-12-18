@@ -239,7 +239,26 @@ try {
   if (\$remainingProcesses.Count -gt 0) {
     Write-UpdateLog 'Beende nicht reagierende App-Instanzen nach dem Update-Backup.'
     foreach (\$process in \$remainingProcesses) {
-      Stop-Process -Id \$process.Id -Force -ErrorAction SilentlyContinue
+      Write-UpdateLog "Beende App-Instanz PID \$(\$process.Id), Pfad: \$(\$process.Path)"
+      \$taskkill = Join-Path \$env:SystemRoot 'System32\\taskkill.exe'
+      try {
+        \$taskkillOutput = & \$taskkill /PID \$process.Id /T /F 2>&1
+        \$taskkillExitCode = \$LASTEXITCODE
+        if (\$taskkillOutput) {
+          Write-UpdateLog "taskkill PID \$(\$process.Id): \$(\$taskkillOutput -join ' ')"
+        }
+        if (\$taskkillExitCode -ne 0) {
+          Write-UpdateLog "taskkill PID \$(\$process.Id) endete mit Code \$taskkillExitCode; versuche Stop-Process."
+          Stop-Process -Id \$process.Id -Force -ErrorAction Stop
+        }
+      } catch {
+        Write-UpdateLog "Beenden von PID \$(\$process.Id) fehlgeschlagen: \$(\$_.Exception.Message)"
+        try {
+          Stop-Process -Id \$process.Id -Force -ErrorAction Stop
+        } catch {
+          Write-UpdateLog "Stop-Process für PID \$(\$process.Id) fehlgeschlagen: \$(\$_.Exception.Message)"
+        }
+      }
     }
     \$exitDeadline = [DateTime]::UtcNow.AddSeconds(10)
     while ([DateTime]::UtcNow -lt \$exitDeadline) {
@@ -247,7 +266,9 @@ try {
       Start-Sleep -Milliseconds 250
     }
     if (@(Get-OriginalAppProcesses).Count -gt 0) {
-      throw 'Laufende Instanzen der ursprünglichen App konnten nicht beendet werden; Update nicht gestartet.'
+      \$unclosed = @(Get-OriginalAppProcesses)
+      \$details = (\$unclosed | ForEach-Object { "PID \$(\$_.Id): \$(\$_.Path)" }) -join '; '
+      throw "Laufende Instanzen der ursprünglichen App konnten nicht beendet werden; Update nicht gestartet. Verbleibend: \$details"
     }
   }
   \$storageDeadline = [DateTime]::UtcNow.AddSeconds(30)
