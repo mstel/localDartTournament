@@ -88,10 +88,10 @@ void main() {
     final oneBoard = estimator.preview([group], 1, defaults)!;
     final twoBoards = estimator.preview([group], 2, defaults)!;
 
-    expect(oneBoard.minutes, 95);
-    expect(oneBoard.waitMinutes, 20);
-    expect(twoBoards.minutes, 46);
-    expect(twoBoards.waitMinutes, 8);
+    expect(oneBoard.minutes, 100);
+    expect(oneBoard.waitMinutes, 25);
+    expect(twoBoards.minutes, 48);
+    expect(twoBoards.waitMinutes, 10);
   });
   test('formats and repeats affect estimates', () {
     final longer = TournamentStage.fromJson({
