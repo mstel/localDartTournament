@@ -1,3 +1,15 @@
+# 5.2.7+193
+
+- Der manuelle Cloud-Abgleich zeigt jetzt ausdrücklich, ob Standardwerte,
+  Darstellung und Design samt Vereinslogo, Ranglisten-Sortierung,
+  Prioritätshinweise und Zweitmonitor-Layouts fehlen, unverändert sind oder
+  abweichen.
+- Diese lokalen Einstellungen werden als eigener inkrementeller Cloud-Bestand
+  synchronisiert. Geänderte Einstellungen werden vor einem Überschreiben
+  geschützt; Änderungen während der Vorschau oder des Abgleichs brechen den
+  Vorgang mit einem klaren Hinweis ab.
+- Cloud-Einstellungsdaten erhalten einen stabilen Hash ohne Exportzeitstempel.
+
 # 5.2.6+192
 
 - Der Live-Viewer wird als statische HTML-Seite auf GitHub Pages gehostet und

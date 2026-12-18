@@ -81,4 +81,31 @@ class AppThemeController {
     }
     themeStyleNotifier.value = style;
   }
+
+  Future<Map<String, Object?>> exportUserSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final themeMode = switch (prefs.getString(_prefKey)) {
+      'dark' => ThemeMode.dark,
+      'light' => ThemeMode.light,
+      _ => ThemeMode.system,
+    };
+    final style = prefs.getString(_stylePrefKey) == 'christmas'
+        ? AppThemeStyle.christmas
+        : AppThemeStyle.club;
+    return {
+      'themeMode': themeMode.name,
+      'style': style.name,
+      'brandLogoBase64': prefs.getString(_logoPrefKey),
+    };
+  }
+
+  Future<void> importUserSettings({
+    required ThemeMode themeMode,
+    required AppThemeStyle style,
+    required Uint8List? brandLogo,
+  }) async {
+    await setThemeMode(themeMode);
+    await setThemeStyle(style);
+    await setBrandLogo(brandLogo);
+  }
 }

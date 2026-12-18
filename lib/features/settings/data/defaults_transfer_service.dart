@@ -1,7 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+
+import '../../../app/theme_controller.dart';
+import '../../rankings/application/ranking_order.dart';
 import '../../tournaments/application/group_tie_breaker_preferences.dart';
 import '../../tournaments/application/player_insight_preferences.dart';
+import '../../tournaments/application/tournament_flow_priority_preferences.dart';
+import '../../tournaments/domain/tournament_flow_priority_settings.dart';
 import '../../tournaments/domain/player_insight.dart';
 import '../../tournaments/domain/tournament_models.dart';
 import '../../tournaments/domain/second_screen_widget_placement.dart';
@@ -37,8 +44,8 @@ class DefaultsTransferService {
            layoutDefaultsStorage ?? const SecondScreenLayoutDefaultsStorage(),
        tournamentStorage = tournamentStorage ?? TournamentStorage();
 
-  static const schemaVersion = 2;
-  static const maximumBytes = 1024 * 1024;
+  static const schemaVersion = 3;
+  static const maximumBytes = 2 * 1024 * 1024;
 
   final GeneralDefaultsStorage generalStorage;
   final PlanningSettingsStorage planningStorage;
@@ -51,6 +58,9 @@ class DefaultsTransferService {
 
   Future<List<int>> exportBytes() async {
     final general = await generalStorage.load();
+    final appearance = await AppThemeController.instance.exportUserSettings();
+    final rankingSortMode = await loadRankingSortMode();
+    final flowPriority = await TournamentFlowPriorityPreferences().load();
     final presentation = await AppPresentationPreferences.load();
     final insights = await insightStorage.load();
     final director = await directorStorage.load();
@@ -83,6 +93,14 @@ class DefaultsTransferService {
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'defaults': {
         'general': general.toJson(),
+        'appearance': appearance,
+        'rankingSortMode': rankingSortMode.name,
+        'flowPriority': {
+          'playerMatchDeficitThreshold':
+              flowPriority.playerMatchDeficitThreshold,
+          'groupMatchDeficitThreshold': flowPriority.groupMatchDeficitThreshold,
+          'usePercentageForGroups': flowPriority.usePercentageForGroups,
+        },
         'presentation': {
           'dynamicDashboardEnabled': presentation.dynamicDashboardEnabled,
           'dashboardIntervalSeconds': presentation.dashboardIntervalSeconds,
@@ -132,13 +150,22 @@ class DefaultsTransferService {
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! Map ||
         decoded['format'] != 'dart-tournament-defaults' ||
-        ![1, schemaVersion].contains(decoded['schemaVersion']) ||
+        ![1, 2, schemaVersion].contains(decoded['schemaVersion']) ||
         decoded['defaults'] is! Map) {
       throw const FormatException(
         'Die Datei ist kein unterstützter Export der Standardwerte.',
       );
     }
     final defaults = Map<String, dynamic>.from(decoded['defaults'] as Map);
+    final appearance = defaults.containsKey('appearance')
+        ? _parseAppearance(defaults['appearance'])
+        : null;
+    final rankingSortMode = defaults.containsKey('rankingSortMode')
+        ? _parseRankingSortMode(defaults['rankingSortMode'])
+        : null;
+    final flowPriority = defaults.containsKey('flowPriority')
+        ? _parseFlowPriority(defaults['flowPriority'])
+        : null;
     final general = GeneralDefaults.fromJson(
       _object(defaults['general'], 'Allgemein'),
     );
@@ -168,6 +195,17 @@ class DefaultsTransferService {
         : const SecondScreenLayoutDefaults();
 
     await generalStorage.save(general);
+    if (appearance != null) {
+      await AppThemeController.instance.importUserSettings(
+        themeMode: appearance.themeMode,
+        style: appearance.style,
+        brandLogo: appearance.brandLogo,
+      );
+    }
+    if (rankingSortMode != null) await saveRankingSortMode(rankingSortMode);
+    if (flowPriority != null) {
+      await TournamentFlowPriorityPreferences().save(flowPriority);
+    }
     await AppPresentationPreferences.load().then(
       (current) => current.save(
         dynamicDashboardEnabled: presentation.dynamicDashboardEnabled,
@@ -213,6 +251,87 @@ class DefaultsTransferService {
       pdfShowNotes: _boolean(json, 'pdfShowNotes'),
       pdfShowBestPerformances: _boolean(json, 'pdfShowBestPerformances'),
     );
+  }
+
+  ({ThemeMode themeMode, AppThemeStyle style, Uint8List? brandLogo})
+  _parseAppearance(Object? value) {
+    final json = _object(value, 'Darstellung und Design');
+    final mode = ThemeMode.values.where(
+      (item) => item.name == json['themeMode'],
+    );
+    final style = AppThemeStyle.values.where(
+      (item) => item.name == json['style'],
+    );
+    final rawLogo = json['brandLogoBase64'];
+    if (mode.isEmpty ||
+        style.isEmpty ||
+        (rawLogo != null && rawLogo is! String)) {
+      throw const FormatException('Ungültige Darstellungseinstellungen.');
+    }
+    Uint8List? logo;
+    if (rawLogo is String) {
+      try {
+        logo = Uint8List.fromList(base64Decode(rawLogo));
+      } on FormatException {
+        throw const FormatException(
+          'Das gespeicherte Vereinslogo ist ungültig.',
+        );
+      }
+      if (logo.lengthInBytes > 512 * 1024) {
+        throw const FormatException('Das Vereinslogo ist größer als 512 KB.');
+      }
+    }
+    return (themeMode: mode.first, style: style.first, brandLogo: logo);
+  }
+
+  RankingSortMode _parseRankingSortMode(Object? value) {
+    if (value is! String) {
+      throw const FormatException('Ungültige Ranglisten-Sortierung.');
+    }
+    return RankingSortMode.values.firstWhere(
+      (mode) => mode.name == value,
+      orElse: () =>
+          throw const FormatException('Unbekannte Ranglisten-Sortierung.'),
+    );
+  }
+
+  TournamentFlowPrioritySettings _parseFlowPriority(Object? value) {
+    final json = _object(value, 'Prioritätshinweise');
+    final playerThreshold = json['playerMatchDeficitThreshold'];
+    final groupThreshold = json['groupMatchDeficitThreshold'];
+    final percentage = json['usePercentageForGroups'];
+    if (playerThreshold is! int ||
+        groupThreshold is! int ||
+        percentage is! bool) {
+      throw const FormatException('Ungültige Prioritätshinweise.');
+    }
+    final settings = TournamentFlowPrioritySettings(
+      playerMatchDeficitThreshold: playerThreshold,
+      groupMatchDeficitThreshold: groupThreshold,
+      usePercentageForGroups: percentage,
+    );
+    if (!settings.isValid) {
+      throw const FormatException('Ungültige Prioritätsschwellen.');
+    }
+    return settings;
+  }
+
+  /// Omits the volatile export timestamp for stable cloud content hashes.
+  Future<List<int>> exportCloudBytes() async {
+    final exported = await exportBytes();
+    final document = Map<String, dynamic>.from(
+      jsonDecode(utf8.decode(exported)) as Map,
+    )..remove('exportedAt');
+    return utf8.encode(jsonEncode(_canonicalize(document)));
+  }
+
+  Object? _canonicalize(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return {for (final key in keys) key: _canonicalize(value[key])};
+    }
+    if (value is List) return value.map(_canonicalize).toList();
+    return value;
   }
 
   PlayerInsightPreferences _parseInsights(Object? value) {

@@ -125,12 +125,26 @@ void main() {
         );
 
     expect(
-      hash({'generatedAt': '2026-01-01', 'players': [1, 2]}),
-      hash({'generatedAt': '2026-02-01', 'players': [1, 2]}),
+      hash({
+        'generatedAt': '2026-01-01',
+        'players': [1, 2],
+      }),
+      hash({
+        'generatedAt': '2026-02-01',
+        'players': [1, 2],
+      }),
     );
     expect(
-      hash({'generatedAt': '2026-01-01', 'players': [1, 2]}),
-      isNot(hash({'generatedAt': '2026-01-01', 'players': [1, 2, 3]})),
+      hash({
+        'generatedAt': '2026-01-01',
+        'players': [1, 2],
+      }),
+      isNot(
+        hash({
+          'generatedAt': '2026-01-01',
+          'players': [1, 2, 3],
+        }),
+      ),
     );
   });
 }

@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dart_tournament_manager/app/theme_controller.dart';
+import 'package:dart_tournament_manager/features/rankings/application/ranking_order.dart';
 import 'package:dart_tournament_manager/features/settings/data/app_presentation_preferences.dart';
 import 'package:dart_tournament_manager/features/settings/data/defaults_transfer_service.dart';
 import 'package:dart_tournament_manager/features/settings/data/director_mode_defaults.dart';
@@ -11,11 +14,14 @@ import 'package:dart_tournament_manager/features/settings/data/planning_settings
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/group_tie_breaker_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/player_insight_preferences.dart';
+import 'package:dart_tournament_manager/features/tournaments/application/tournament_flow_priority_preferences.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/tournament_flow_priority_settings.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/player_insight.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/second_screen_widget_placement.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -95,6 +101,19 @@ void main() {
       );
 
       await general.save(const GeneralDefaults(defaultBoardCount: 6));
+      await AppThemeController.instance.setThemeMode(ThemeMode.dark);
+      await AppThemeController.instance.setThemeStyle(AppThemeStyle.christmas);
+      await AppThemeController.instance.setBrandLogo(
+        Uint8List.fromList([1, 2, 3, 4]),
+      );
+      await saveRankingSortMode(RankingSortMode.custom);
+      await TournamentFlowPriorityPreferences().save(
+        const TournamentFlowPrioritySettings(
+          playerMatchDeficitThreshold: 4,
+          groupMatchDeficitThreshold: 7,
+          usePercentageForGroups: true,
+        ),
+      );
       await AppPresentationPreferences.load().then(
         (settings) => settings.save(
           dynamicDashboardEnabled: false,
@@ -127,9 +146,25 @@ void main() {
       );
       await tieBreakers.saveActive(activeSwissRules, swiss: true);
       final exported = await service.exportBytes();
+      final cloudExport = await service.exportCloudBytes();
+      final repeatedCloudExport = await service.exportCloudBytes();
+      expect(repeatedCloudExport, cloudExport);
       final json = jsonDecode(utf8.decode(exported)) as Map<String, dynamic>;
       expect(json['format'], 'dart-tournament-defaults');
       expect(json['schemaVersion'], DefaultsTransferService.schemaVersion);
+      expect(
+        (json['defaults'] as Map)['appearance'],
+        containsPair('themeMode', 'dark'),
+      );
+      expect(
+        (json['defaults'] as Map)['appearance'],
+        containsPair('style', 'christmas'),
+      );
+      expect((json['defaults'] as Map)['rankingSortMode'], 'custom');
+      expect(
+        (json['defaults'] as Map)['flowPriority'],
+        containsPair('groupMatchDeficitThreshold', 7),
+      );
       expect(
         (json['defaults'] as Map)['planning'],
         containsPair('minutes501DoubleOut', 3.5),
@@ -149,6 +184,13 @@ void main() {
       );
 
       await general.save(const GeneralDefaults());
+      await AppThemeController.instance.setThemeMode(ThemeMode.system);
+      await AppThemeController.instance.setThemeStyle(AppThemeStyle.club);
+      await AppThemeController.instance.setBrandLogo(null);
+      await saveRankingSortMode(RankingSortMode.alphabetical);
+      await TournamentFlowPriorityPreferences().save(
+        const TournamentFlowPrioritySettings(),
+      );
       await AppPresentationPreferences.load().then(
         (settings) => settings.save(
           dynamicDashboardEnabled: true,
@@ -175,6 +217,21 @@ void main() {
       await service.importBytes(exported);
 
       expect((await general.load()).defaultBoardCount, 6);
+      expect(AppThemeController.instance.themeMode, ThemeMode.dark);
+      expect(
+        AppThemeController.instance.themeStyleNotifier.value,
+        AppThemeStyle.christmas,
+      );
+      expect(AppThemeController.instance.logoBytesNotifier.value, [1, 2, 3, 4]);
+      expect(await loadRankingSortMode(), RankingSortMode.custom);
+      expect(
+        await TournamentFlowPriorityPreferences().load(),
+        const TournamentFlowPrioritySettings(
+          playerMatchDeficitThreshold: 4,
+          groupMatchDeficitThreshold: 7,
+          usePercentageForGroups: true,
+        ),
+      );
       final presentation = await AppPresentationPreferences.load();
       expect(presentation.dynamicDashboardEnabled, isFalse);
       expect(presentation.dashboardIntervalSeconds, 13);

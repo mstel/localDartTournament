@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -286,7 +287,10 @@ class SupabaseWorkspaceSyncService {
     await _writeState(state);
   }
 
-  Future<void> synchronize() async {
+  Future<void> synchronize({
+    String? reviewedLocalUserSettingsHash,
+    String? reviewedCloudUserSettingsHash,
+  }) async {
     if (_localOnlyPreview) {
       status.value =
           'Lokaler Testmodus · automatische Cloud-Synchronisierung ist deaktiviert';
@@ -317,6 +321,22 @@ class SupabaseWorkspaceSyncService {
       await _pendingLocalChangeWrite;
       final localRevision = _localChangeRevision;
       final state = await _readState();
+      final currentSettingsHash = sha256
+          .convert(await DefaultsTransferService().exportCloudBytes())
+          .toString();
+      if (reviewedLocalUserSettingsHash != null &&
+          currentSettingsHash != reviewedLocalUserSettingsHash) {
+        state['dirty'] = true;
+        await _writeState(state);
+        status.value =
+            'Lokale Einstellungen wurden nach der Vorschau geändert · bitte Abgleich erneut starten';
+        return;
+      }
+      final lastSyncedSettingsHash = state['lastSyncedUserSettingsHash'];
+      final localSettingsChanged = lastSyncedSettingsHash is String
+          ? currentSettingsHash != lastSyncedSettingsHash
+          : currentSettingsHash != reviewedCloudUserSettingsHash;
+      if (localSettingsChanged) state['dirty'] = true;
       if (state['syncPaused'] == true) {
         status.value =
             'Synchronisierung pausiert · neuer lokaler Datenstand bleibt auf diesem Gerät';
@@ -392,6 +412,15 @@ class SupabaseWorkspaceSyncService {
           backups,
           currentFiles: localSnapshot,
         );
+        final latestSettingsHash = sha256
+            .convert(await DefaultsTransferService().exportCloudBytes())
+            .toString();
+        if (latestSettingsHash != currentSettingsHash) {
+          await _setDirty(true);
+          status.value =
+              'Lokale Einstellungen wurden während des Abgleichs geändert · Cloud-Stand nicht geladen';
+          return;
+        }
         await backups.restore(remote, restartApp: false);
         await _applyCloudUserSettings(backups);
         await _publishWebsiteReadModel();
@@ -400,6 +429,8 @@ class SupabaseWorkspaceSyncService {
         await _writeState({
           'dirty': false,
           'lastSyncedAt': downloadedUpdatedAt.toUtc().toIso8601String(),
+          'lastSyncedUserSettingsHash':
+              remote.storeHashes['user_settings.json'],
         });
         status.value = 'Aktueller Datenstand aus Supabase geladen';
       } else {
@@ -475,12 +506,22 @@ class SupabaseWorkspaceSyncService {
       version2Resources: website.resources,
     );
     await _pendingLocalChangeWrite;
+    final uploadedSettings = snapshot.files['user_settings.json'];
+    final uploadedSettingsHash = uploadedSettings == null
+        ? null
+        : sha256.convert(uploadedSettings).toString();
+    final latestSettingsHash = sha256
+        .convert(await DefaultsTransferService().exportCloudBytes())
+        .toString();
+    final settingsChangedDuringUpload =
+        uploadedSettingsHash != latestSettingsHash;
     if (snapshot.revision != _localChangeRevision) {
       final latestState = await _readState();
       await _writeState({
         ...latestState,
         'dirty': true,
         'lastSyncedAt': timestamp.toUtc().toIso8601String(),
+        'lastSyncedUserSettingsHash': uploadedSettingsHash,
       });
       status.value =
           'Cloud-Datenstand hochgeladen · neuere lokale Änderungen warten noch auf den nächsten Abgleich';
@@ -489,7 +530,14 @@ class SupabaseWorkspaceSyncService {
     await _writeState({
       'dirty': false,
       'lastSyncedAt': timestamp.toUtc().toIso8601String(),
+      'lastSyncedUserSettingsHash': uploadedSettingsHash,
     });
+    if (settingsChangedDuringUpload) {
+      await _setDirty(true);
+      status.value =
+          'Cloud-Datenstand gesichert · neuere lokale Einstellungen warten noch auf den nächsten Abgleich';
+      return;
+    }
     if (snapshot.revision != _localChangeRevision) {
       await _pendingLocalChangeWrite;
       await _setDirty(true);
@@ -574,6 +622,7 @@ class SupabaseWorkspaceSyncService {
         'lastSyncedAt': (downloadedUpdatedAt ?? remote.createdAt)
             .toUtc()
             .toIso8601String(),
+        'lastSyncedUserSettingsHash': remote.storeHashes['user_settings.json'],
       });
       status.value = 'Cloud-Datenstand geladen';
     } finally {
@@ -582,13 +631,7 @@ class SupabaseWorkspaceSyncService {
   }
 
   Future<void> _captureCloudUserSettings(BackupService backups) async {
-    final exported = await DefaultsTransferService().exportBytes();
-    final document = Map<String, dynamic>.from(
-      jsonDecode(utf8.decode(exported)) as Map,
-    )..remove('exportedAt');
-    final bytes = utf8.encode(
-      const JsonEncoder.withIndent('  ').convert(document),
-    );
+    final bytes = await DefaultsTransferService().exportCloudBytes();
     final file = backups.files['user_settings.json']!;
     if (await file.exists()) {
       final current = await file.readAsBytes();

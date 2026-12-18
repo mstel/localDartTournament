@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.2.6+192`
+**Zielstand:** Release `v5.2.7+193`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.2.6+192,
+> Diese Referenz beschreibt den Stand für v5.2.7+193,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -591,9 +591,17 @@ zu quantifizieren. Der PNG-Export selbst bleibt synchron gezeichnet und sollte
 bei auffälligen Spans separat optimiert werden.
 
 Cloud-Abgleiche führen zusätzlich den content-addressierten Store
-`user_settings.json` für Standardwerte, Darstellung, Tie-Breaker-Aktivierungen
-und Zweitmonitor-Layouts. Er wird nur hochgeladen, wenn sich sein Inhalt
-ändert. Papierkorb und Fehlerlogs sind keine Bestandteile dieses Stores.
+`user_settings.json` für Standardwerte, Theme-Modus, Design und Vereinslogo,
+Ranglisten-Sortierung, Prioritätshinweise, PDF-/Dashboard-Darstellung,
+Tie-Breaker-Aktivierungen und Zweitmonitor-Layouts. Der manuelle Abgleich zeigt
+vorher sichtbar an, ob lokale Einstellungen in der Cloud fehlen, unverändert
+sind oder abweichen. Nur geänderte Inhalte werden hochgeladen; ein
+Exportzeitstempel zählt nicht als Änderung. Lokale Einstellungen werden bei
+abweichenden Ständen geschützt und müssen bei gleichzeitig veränderten
+Datenständen ausdrücklich aufgelöst werden. Änderungen, die nach der Vorschau
+oder während des Downloads erfolgen, brechen den Abgleich ab und verlangen
+eine neue Vorschau. Papierkorb und Fehlerlogs sind keine Bestandteile dieses
+Stores.
 
 Die Zeitplanung verwendet standardmäßig fünf Minuten Leerstand je
 Boardwechsel. Messwerte zwischen der Partieaktivierung und Ergebniseingabe
@@ -670,7 +678,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.6+192`.
+- `pubspec.yaml` Release-Version: `5.2.7+193`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

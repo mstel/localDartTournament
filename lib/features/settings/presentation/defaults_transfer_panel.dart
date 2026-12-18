@@ -222,14 +222,14 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
           SportMenuAction(
             label: 'Einstellungen exportieren',
             description:
-                'Standardwerte, Kratzer-Einstellungen und Zweitmonitor-Layouts mit Phasen-Standardansichten als JSON speichern.',
+                'Standardwerte, Design und Logo, Ranglisten-Sortierung, Hinweisregeln, Kratzer-Einstellungen und Zweitmonitor-Layouts als JSON speichern.',
             icon: Icons.download_outlined,
             onTap: _busy ? null : _export,
           ),
           SportMenuAction(
             label: 'Einstellungen wiederherstellen',
             description:
-                'Standardwerte und gespeicherte Zweitmonitor-Layouts aus einer JSON-Datei übernehmen.',
+                'Standardwerte, Design, Ranglisten-Sortierung, Hinweisregeln und gespeicherte Zweitmonitor-Layouts aus einer JSON-Datei übernehmen.',
             icon: Icons.upload_file_outlined,
             onTap: _busy ? null : _import,
           ),

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,7 +10,9 @@ import '../application/supabase_workspace_sync_service.dart';
 import '../../accounts/data/supabase_account_config.dart';
 import '../../accounts/data/supabase_auth_diagnostics.dart';
 import '../data/backup_service.dart';
+import '../data/backup_user_settings_comparison.dart';
 import '../data/supabase_backup_repository.dart';
+import '../../settings/data/defaults_transfer_service.dart';
 
 typedef OperatorSignInResult = ({
   String email,
@@ -153,7 +156,16 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> _synchronize() => _run(() async {
     final backups = await BackupService.create();
-    final local = await backups.inspect(await backups.exportBytes());
+    final settingsFile = backups.files['user_settings.json']!;
+    final settingsBytes = await DefaultsTransferService().exportCloudBytes();
+    if (!await settingsFile.exists() ||
+        !listEquals(await settingsFile.readAsBytes(), settingsBytes)) {
+      await settingsFile.parent.create(recursive: true);
+      await settingsFile.writeAsBytes(settingsBytes, flush: true);
+    }
+    final local = await backups.inspect(
+      await backups.exportBytes(categories: BackupService.names.toSet()),
+    );
     final repository = SupabaseBackupRepository();
     final cloudUpdatedAt = await repository.backupUpdatedAt();
     final cloud = cloudUpdatedAt == null
@@ -176,6 +188,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 '${_versionRelation(local, cloud, localUpdatedAt, cloudUpdatedAt)}',
               ),
               const SizedBox(height: 12),
+              Text(_userSettingsSummary(local, cloud)),
+              const SizedBox(height: 8),
               _inventoryLine(
                 'Spielerkatalog',
                 local.inventory.players,
@@ -252,8 +266,36 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await SupabaseWorkspaceSyncService.instance.synchronize();
+    await SupabaseWorkspaceSyncService.instance.synchronize(
+      reviewedLocalUserSettingsHash: local.storeHashes['user_settings.json'],
+      reviewedCloudUserSettingsHash: cloud?.storeHashes['user_settings.json'],
+    );
   });
+
+  String _userSettingsSummary(BackupPreview local, BackupPreview? cloud) {
+    final comparison = _compareUserSettings(local, cloud);
+    const prefix = 'Lokale Einstellungen (Standardwerte, Design, Layouts): ';
+    return prefix +
+        switch (comparison.change) {
+          BackupUserSettingsChange.cloudMissing =>
+            'werden in die Cloud aufgenommen.',
+          BackupUserSettingsChange.localMissing =>
+            'Cloud-Stand neuer · werden von dort übernommen.',
+          BackupUserSettingsChange.unchanged =>
+            'unverändert · kein zusätzlicher Upload.',
+          BackupUserSettingsChange.different =>
+            'abweichend · die lokale Fassung wird geschützt; gleichzeitige Änderungen erfordern eine Auswahl.',
+        };
+  }
+
+  BackupUserSettingsComparison _compareUserSettings(
+    BackupPreview local,
+    BackupPreview? cloud,
+  ) => BackupUserSettingsComparison.compare(
+    localHash: local.storeHashes['user_settings.json'],
+    cloudHash: cloud?.storeHashes['user_settings.json'],
+    cloudAvailable: cloud != null,
+  );
 
   Future<DateTime?> _localWorkspaceUpdatedAt(BackupService backups) async {
     DateTime? latest;
@@ -467,7 +509,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                       Text(
                         user == null
                             ? 'Mit demselben Supabase-Konto kannst du deinen Datenstand zwischen Laptop und Handy übertragen. Jedes Konto hat einen eigenen Cloud-Speicher. Der Abgleich erfolgt nur manuell.'
-                            : 'Angemeldet als ${user.email ?? 'Betreiber'}. Teilnehmer, Turniere, Bestleistungen und Ranglisten bleiben lokal, bis du den Cloud-Abgleich manuell startest.',
+                            : 'Angemeldet als ${user.email ?? 'Betreiber'}. Teilnehmer, Turniere, Bestleistungen, Ranglisten und lokale Einstellungen bleiben auf diesem Gerät, bis du den Cloud-Abgleich manuell startest.',
                       ),
                       const SizedBox(height: 8),
                       if (user == null)
