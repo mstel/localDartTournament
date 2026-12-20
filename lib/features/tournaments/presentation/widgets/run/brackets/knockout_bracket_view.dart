@@ -696,6 +696,7 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
   final labels = <GroupMatch, ({String? first, String? second})>{};
   final winnersRoundCount = _doubleWinnersRoundCount(rounds);
   final losersRoundCount = _doubleLosersRoundCount(rounds);
+  final settled = _settledDoubleEliminationMatches(rounds);
 
   for (var roundNumber = 2; roundNumber <= winnersRoundCount; roundNumber++) {
     final previous = _doubleWinnersRoundMatches(
@@ -712,8 +713,12 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
           ? previous[index * 2 + 1]
           : null;
       labels[current[index]] = (
-        first: _winnerSourceLabel(firstSource, matchNumbers),
-        second: _winnerSourceLabel(secondSource, matchNumbers),
+        first: _winnerSourceLabel(firstSource, matchNumbers, settled: settled),
+        second: _winnerSourceLabel(
+          secondSource,
+          matchNumbers,
+          settled: settled,
+        ),
       );
     }
   }
@@ -740,6 +745,7 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
         first: _loserSourceLabel(
           firstWinnersWithLoserSource[index],
           matchNumbers,
+          settled: settled,
         ),
         second: null,
       );
@@ -770,6 +776,7 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
               first: _loserSourceLabel(
                 firstWinnersWithLoserSource[index],
                 matchNumbers,
+                settled: settled,
               ),
               second: current.second,
             )
@@ -778,6 +785,7 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
               second: _loserSourceLabel(
                 firstWinnersWithLoserSource[index],
                 matchNumbers,
+                settled: settled,
               ),
             );
     }
@@ -809,10 +817,10 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
                 ? previousLosers[previousIndex + 1]
                 : null);
       labels[current[index]] = (
-        first: _winnerSourceLabel(firstSource, matchNumbers),
+        first: _winnerSourceLabel(firstSource, matchNumbers, settled: settled),
         second: previousLosers.length == current.length
-            ? _loserSourceLabel(secondSource, matchNumbers)
-            : _winnerSourceLabel(secondSource, matchNumbers),
+            ? _loserSourceLabel(secondSource, matchNumbers, settled: settled)
+            : _winnerSourceLabel(secondSource, matchNumbers, settled: settled),
       );
     }
   }
@@ -827,12 +835,24 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
     labels[grandFinal.first] = (
       first: winnersFinal.isEmpty
           ? null
-          : _winnerSourceLabel(winnersFinal.first, matchNumbers),
+          : _winnerSourceLabel(
+              winnersFinal.first,
+              matchNumbers,
+              settled: settled,
+            ),
       second: losersFinal.isEmpty
           ? (winnersRoundCount == 1 && winnersFinal.isNotEmpty
-                ? _loserSourceLabel(winnersFinal.first, matchNumbers)
+                ? _loserSourceLabel(
+                    winnersFinal.first,
+                    matchNumbers,
+                    settled: settled,
+                  )
                 : null)
-          : _winnerSourceLabel(losersFinal.first, matchNumbers),
+          : _winnerSourceLabel(
+              losersFinal.first,
+              matchNumbers,
+              settled: settled,
+            ),
     );
   }
 
@@ -965,15 +985,21 @@ Map<GroupMatch, ({GroupMatch? first, GroupMatch? second})> _doubleSourceMatches(
 
 String? _winnerSourceLabel(
   GroupMatch? match,
-  Map<GroupMatch, int> matchNumbers,
-) {
+  Map<GroupMatch, int> matchNumbers, {
+  Map<GroupMatch, bool>? settled,
+}) {
   if (match == null) {
     return null;
   }
+  // `winner` treats a partially filled match as a bye when `allowsBye` is set.
+  // Double-elimination brackets set it on every match, so only settled matches
+  // may name a winner here; everything else stays a source placeholder.
+  final winner = settled == null || settled[match] == true
+      ? match.winner
+      : null;
   if (match.label == _autoAdvanceLabel) {
-    return match.winner?.name ?? _autoAdvanceLabel;
+    return winner?.name ?? _autoAdvanceLabel;
   }
-  final winner = match.winner;
   if (winner != null) {
     return winner.name;
   }
@@ -983,12 +1009,13 @@ String? _winnerSourceLabel(
 
 String? _loserSourceLabel(
   GroupMatch? match,
-  Map<GroupMatch, int> matchNumbers,
-) {
+  Map<GroupMatch, int> matchNumbers, {
+  Map<GroupMatch, bool>? settled,
+}) {
   if (match == null || match.label == _autoAdvanceLabel) {
     return null;
   }
-  final loser = match.loser;
+  final loser = settled == null || settled[match] == true ? match.loser : null;
   if (loser != null) {
     return loser.name;
   }

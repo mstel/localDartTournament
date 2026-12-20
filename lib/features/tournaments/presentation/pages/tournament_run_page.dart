@@ -6396,13 +6396,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       if (stage is KnockoutTournamentRunStage && !stage.isKratzer) {
         if (stage.eliminationLossLimit == 2) {
           if (_preserveCompletedImportedDoubleElimination(stage)) continue;
-          _advanceDoubleEliminationRounds(
+          final settled = _advanceDoubleEliminationRounds(
             stage.rounds,
             finalEndsTournament: stage.finalEndsTournament,
           );
           PlacementEngine.advanceDoubleElimination(
             stage.rounds,
             stage.placementMatches,
+            settledSources: settled,
           );
         } else if (stage.eliminationLossLimit >= 3) {
           TripleKoEngine.advance(
@@ -7845,12 +7846,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
   }
 
-  void _advanceDoubleEliminationRounds(
+  Map<GroupMatch, bool> _advanceDoubleEliminationRounds(
     List<List<GroupMatch>> rounds, {
     bool finalEndsTournament = false,
   }) {
     _repairDoubleEliminationRoundsIfNeeded(rounds);
 
+    // A partially filled double-elimination match still carries `allowsBye`.
+    // Only settled matches may feed the next rounds; otherwise a player would
+    // appear in a later match before the match that decides that slot ended.
+    final settled = _settledDoubleEliminationMatches(rounds);
     final winnersRoundCount = _doubleWinnersRoundCount(rounds);
     final losersRoundCount = _doubleLosersRoundCount(rounds);
     if (winnersRoundCount == 1 && losersRoundCount == 0) {
@@ -7859,7 +7864,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         rounds,
         _doubleGrandFinalLabel,
       ).single;
-      _setMatchPlayers(finalMatch, opening.winner, opening.loser);
+      final openingSettled = settled[opening] == true;
+      _setMatchPlayers(
+        finalMatch,
+        openingSettled ? opening.winner : null,
+        openingSettled ? opening.loser : null,
+      );
       final resets = _matchesWithLabel(rounds, _doubleResetFinalLabel);
       if (!finalEndsTournament &&
           finalMatch.hasResult &&
@@ -7885,10 +7895,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           (r) => r.isNotEmpty && r.first.label == _doubleResetFinalLabel,
         );
       }
-      return;
+      return settled;
     }
     if (winnersRoundCount == 0 || losersRoundCount == 0) {
-      return;
+      return settled;
     }
 
     for (var roundNumber = 1; roundNumber <= winnersRoundCount; roundNumber++) {
@@ -7906,7 +7916,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           rounds,
           roundNumber + 1,
         );
-        _advancePairedWinners(currentWinnersRound, nextWinnersRound);
+        _advancePairedWinners(
+          currentWinnersRound,
+          nextWinnersRound,
+          settled: settled,
+        );
       }
 
       final targetLosersRoundNumber = roundNumber == 1
@@ -7922,9 +7936,14 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         _dropFirstWinnersLosersToInitialLosersRound(
           currentWinnersRound,
           targetLosersRound,
+          settled: settled,
         );
       } else {
-        _dropWinnersLosersToLosersRound(currentWinnersRound, targetLosersRound);
+        _dropWinnersLosersToLosersRound(
+          currentWinnersRound,
+          targetLosersRound,
+          settled: settled,
+        );
       }
     }
 
@@ -7943,19 +7962,24 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
       if (nextLosersRound.length == currentLosersRound.length) {
         for (var index = 0; index < currentLosersRound.length; index++) {
+          final source = currentLosersRound[index];
           _setMatchHomePlayer(
             nextLosersRound[index],
-            currentLosersRound[index].winner,
+            settled[source] == true ? source.winner : null,
           );
         }
       } else {
-        _advancePairedWinners(currentLosersRound, nextLosersRound);
+        _advancePairedWinners(
+          currentLosersRound,
+          nextLosersRound,
+          settled: settled,
+        );
       }
     }
 
     final grandFinal = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
     if (grandFinal.isEmpty) {
-      return;
+      return settled;
     }
 
     final winnersFinal = _matchesWithLabel(
@@ -7966,13 +7990,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       rounds,
       _doubleLosersLabel(losersRoundCount),
     );
+    final winnersFinalMatch = winnersFinal.isEmpty ? null : winnersFinal.first;
+    final losersFinalMatch = losersFinal.isEmpty ? null : losersFinal.first;
     _setMatchHomePlayer(
       grandFinal.first,
-      winnersFinal.isEmpty ? null : winnersFinal.first.winner,
+      winnersFinalMatch != null && settled[winnersFinalMatch] == true
+          ? winnersFinalMatch.winner
+          : null,
     );
     _setMatchAwayPlayer(
       grandFinal.first,
-      losersFinal.isEmpty ? null : losersFinal.first.winner,
+      losersFinalMatch != null && settled[losersFinalMatch] == true
+          ? losersFinalMatch.winner
+          : null,
     );
 
     if (!finalEndsTournament &&
@@ -7988,6 +8018,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         ),
       ]);
     }
+    return settled;
   }
 
   void _repairDoubleEliminationRoundsIfNeeded(List<List<GroupMatch>> rounds) {
@@ -8005,19 +8036,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   void _advancePairedWinners(
     List<GroupMatch> currentRound,
-    List<GroupMatch> nextRound,
-  ) {
+    List<GroupMatch> nextRound, {
+    required Map<GroupMatch, bool> settled,
+  }) {
+    if (nextRound.isEmpty) return;
     for (var matchIndex = 0; matchIndex < currentRound.length; matchIndex++) {
-      final winner = currentRound[matchIndex].winner;
-      if (winner == null || nextRound.isEmpty) {
-        continue;
-      }
-
       final targetIndex = matchIndex ~/ 2;
       if (targetIndex >= nextRound.length) {
         continue;
       }
-
+      final current = currentRound[matchIndex];
+      final winner = settled[current] == true ? current.winner : null;
       final targetMatch = nextRound[targetIndex];
       if (matchIndex.isEven) {
         _setMatchHomePlayer(targetMatch, winner);
@@ -8029,24 +8058,40 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   void _dropFirstWinnersLosersToInitialLosersRound(
     List<GroupMatch> winnersRound,
-    List<GroupMatch> losersRound,
-  ) {
-    final losers = <TournamentPlayer>[];
-    for (final match in winnersRound) {
-      final loser = match.loser;
-      if (loser == null || losers.any((entry) => entry.name == loser.name)) {
-        continue;
+    List<GroupMatch> losersRound, {
+    required Map<GroupMatch, bool> settled,
+  }) {
+    if (losersRound.isEmpty) return;
+    // Only matches with two seeded participants can produce a loser. A bye
+    // never does. The slot is fixed per source match so a later result cannot
+    // reshuffle losers that are already playing.
+    final sources = <int>[];
+    for (var index = 0; index < winnersRound.length; index++) {
+      final match = winnersRound[index];
+      if ((match.homePlayer != null && match.awayPlayer != null) ||
+          (_doubleMatchHasFinalOutcome(match) && match.loser != null)) {
+        sources.add(index);
       }
-      losers.add(loser);
     }
-
     final slots = List<TournamentPlayer?>.filled(losersRound.length * 2, null);
-    for (var index = 0; index < losers.length; index++) {
-      var slot = ((index * losersRound.length) ~/ losers.length) * 2;
-      while (slot < slots.length && slots[slot] != null) {
+    if (sources.isEmpty) {
+      for (var i = 0; i < losersRound.length; i++) {
+        _setMatchPlayers(losersRound[i], null, null);
+      }
+      return;
+    }
+    final usedSlots = <int>{};
+    for (var rank = 0; rank < sources.length; rank++) {
+      var slot = ((rank * losersRound.length) ~/ sources.length) * 2;
+      while (usedSlots.contains(slot) && slot < slots.length) {
         slot++;
       }
-      if (slot < slots.length) slots[slot] = losers[index];
+      if (slot >= slots.length) continue;
+      usedSlots.add(slot);
+      final source = winnersRound[sources[rank]];
+      if (settled[source] == true) {
+        slots[slot] = source.loser;
+      }
     }
     for (var i = 0; i < losersRound.length; i++) {
       _setMatchPlayers(losersRound[i], slots[i * 2], slots[i * 2 + 1]);
@@ -8055,14 +8100,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
 
   void _dropWinnersLosersToLosersRound(
     List<GroupMatch> winnersRound,
-    List<GroupMatch> losersRound,
-  ) {
+    List<GroupMatch> losersRound, {
+    required Map<GroupMatch, bool> settled,
+  }) {
     for (var matchIndex = 0; matchIndex < winnersRound.length; matchIndex++) {
-      final loser = winnersRound[matchIndex].loser;
-      if (loser == null || matchIndex >= losersRound.length) {
+      if (matchIndex >= losersRound.length) {
         continue;
       }
-      _setMatchAwayPlayer(losersRound[matchIndex], loser);
+      final source = winnersRound[matchIndex];
+      _setMatchAwayPlayer(
+        losersRound[matchIndex],
+        settled[source] == true ? source.loser : null,
+      );
     }
   }
 

@@ -31,8 +31,30 @@ class AppBootstrap {
         error,
         stack,
       );
+      await DesktopUpdateLauncher.reportActivationFailure(
+        args,
+        'Die App konnte den Datenordner nicht sperren: $error',
+      );
       return 'Die App ist bereits geöffnet oder der Datenordner ist nicht zugänglich. '
           'Schließe weitere Instanzen und starte die App erneut.';
+    }
+    // Acknowledge the update as soon as this process owns the data lock. The
+    // Windows helper waits for this marker before it releases the update; doing
+    // it after backup recovery could exceed its activation timeout and make a
+    // successful start look like a failed update.
+    try {
+      await DesktopUpdateLauncher.acknowledge(args);
+    } catch (error, stack) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Desktop update activation failed',
+        error,
+        stack,
+      );
+      await DesktopUpdateLauncher.reportActivationFailure(
+        args,
+        'Die Update-Aktivierung ist fehlgeschlagen: $error',
+      );
+      return 'Desktop-Update konnte nicht aktiviert werden. Starte die ursprüngliche App mit --desktop-update-original.';
     }
     BackupService? backupService;
     try {
@@ -45,22 +67,16 @@ class AppBootstrap {
         StackTrace.current,
       );
       final transactionPath = backupService?.restoreTransactionDirectory.path;
+      await DesktopUpdateLauncher.reportActivationFailure(
+        args,
+        'Die App konnte die Datensicherung nicht wiederherstellen: $error',
+      );
       return formatRestoreRecoveryFailure(
         error,
         transactionPath: transactionPath,
       );
     }
     if (Platform.isLinux) LinuxNotificationService.startAccountGuard();
-    try {
-      await DesktopUpdateLauncher.acknowledge(args);
-    } catch (error, stack) {
-      ApplicationErrorLog.unawaitedWrite(
-        'Desktop update activation failed',
-        error,
-        stack,
-      );
-      return 'Desktop-Update konnte nicht aktiviert werden. Starte die ursprüngliche App mit --desktop-update-original.';
-    }
     return null;
   }
 

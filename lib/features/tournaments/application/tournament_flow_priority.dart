@@ -117,6 +117,7 @@ class TournamentFlowPriority {
                 !leagueScope.rosterPlayers.containsKey(id)) {
               continue;
             }
+            namesByPlayer.putIfAbsent(id, () => individual.name);
             playedByPlayer.update(id, (count) => count + 1, ifAbsent: () => 1);
           }
         }

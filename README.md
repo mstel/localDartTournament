@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Version](https://img.shields.io/badge/version-5.2.6%2B192-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.3.0%2B195-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -8,6 +8,8 @@
 **Die professionelle Komplettlösung für Dartturniere, Vereinsbetrieb, Spielerstatistiken und Ranglisten.**
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
+
+> **Aktuell: 5.3.0+195** – Kratzer-Boards zeigen die Teilnehmernamen, Doppel-/Triple-KO besetzt Folgerunden erst nach feststehender Quellpartie, Hinweise nennen Namen statt IDs und der Windows-Updater wurde robuster. Details: [Release-Notes](docs/releases/v5.3.0+195.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -251,7 +253,9 @@ flutter test
 ## 📖 Dokumentation
 
 - Ausführliches Handbuch: [`docs/APP_DOKUMENTATION.md`](docs/APP_DOKUMENTATION.md)
+- Technische Turnierreferenz: [`docs/tournament_system_technical_reference.md`](docs/tournament_system_technical_reference.md)
 - Architektur-Notiz: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Speicher- und Update-Sicherheit: [`docs/update-readiness.md`](docs/update-readiness.md)
 - Website-API-Spezifikation: [`docs/website_supabase_api.md`](docs/website_supabase_api.md)
 - Prioritätshinweise im Turnierbetrieb: [`docs/tournament_priority_hints.md`](docs/tournament_priority_hints.md)
 - Release-Notes & Historie: [`docs/releases/`](docs/releases/) und [`CHANGELOG.md`](CHANGELOG.md)

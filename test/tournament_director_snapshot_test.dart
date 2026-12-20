@@ -176,6 +176,65 @@ void main() {
     expect(snapshot.suggestionsForBoard(1), hasLength(1));
   });
 
+  test(
+    'fewest-match hint names Kratzer participants instead of identities',
+    () {
+      final players = [
+        for (var index = 1; index <= 8; index++)
+          TournamentPlayer.generated(index).copyWith(name: 'Teilnehmer $index'),
+      ];
+      GroupMatch kratzer(List<TournamentPlayer> members) => GroupMatch(
+        isKratzer: true,
+        players: members,
+        scratchEligiblePlayers: members,
+        round: 1,
+      );
+      final played = kratzer(players.sublist(0, 4))
+        ..scratchedPlayer = players[0];
+      final alsoPlayed = kratzer(players.sublist(4, 8))
+        ..scratchedPlayer = players[4];
+      final next = kratzer(players.sublist(0, 4));
+      final tournament = CreatedTournament(
+        name: 'Kratzer-Hinweis',
+        players: players,
+        stages: const [],
+        boardCount: 1,
+        directorModeEnabled: true,
+        directorSchedulingStrategy: 'global',
+        directorPlayOrderMode: 'dynamic',
+        runStages: [
+          KnockoutTournamentRunStage(
+            name: 'Kratzer',
+            rounds: [
+              [played, alsoPlayed, next],
+            ],
+            isKratzer: true,
+            eliminationLossLimit: 2,
+            participants: players,
+          ),
+        ],
+      );
+      tournament.tournamentSettings = tournament.tournamentSettings.copyWith(
+        playerMatchDeficitThreshold: 1,
+        priorityHintsEnabled: true,
+      );
+
+      final snapshot = TournamentDirectorSnapshot(tournament, 0);
+      final entry = snapshot.entries.firstWhere(
+        (candidate) => identical(candidate.match, next),
+      );
+      final names = snapshot.fewestMatchesPlayerNames(entry);
+      expect(
+        names,
+        containsAll(players.sublist(4, 8).map((player) => player.name)),
+      );
+      final label = snapshot.fewestMatchesLabel(entry);
+      for (final player in players) {
+        expect(label, isNot(contains(player.tournamentIdentity)));
+      }
+    },
+  );
+
   test('there is no dynamic + group presentation any more', () {
     final tournament = _fixture()
       ..directorModeEnabled = true

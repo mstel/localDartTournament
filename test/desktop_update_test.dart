@@ -86,6 +86,30 @@ void main() {
       );
     },
   );
+  test(
+    'activation failure marker is written for activation starts only',
+    () async {
+      final marker = File(p.join(temp.path, 'activation-failed.txt'));
+      await DesktopUpdateLauncher.reportActivationFailure(
+        const [],
+        'ignored',
+        base: temp,
+      );
+      expect(await marker.exists(), isFalse);
+
+      await DesktopUpdateLauncher.reportActivationFailure(
+        const ['--desktop-update-activate=build-12-123'],
+        'Datenordner gesperrt',
+        base: temp,
+      );
+      if (Platform.isWindows || Platform.isLinux) {
+        expect(await marker.readAsString(), contains('Datenordner gesperrt'));
+      } else {
+        expect(await marker.exists(), isFalse);
+      }
+    },
+  );
+
   for (final platform in [
     UpdatePlatform.windows,
     UpdatePlatform.linux,
@@ -608,6 +632,49 @@ void main() {
       final diagnostic = await File(failureFile).readAsString();
       expect(diagnostic, contains('Update wurde nicht aktiviert'));
       expect(diagnostic, contains('Log: $logFile'));
+    },
+  );
+
+  test(
+    'Windows restart aborts early when the new app reports a startup failure',
+    () async {
+      if (!Platform.isWindows) return;
+
+      final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final where = p.join(systemRoot, 'System32', 'where.exe');
+      final activeFile = p.join(temp.path, 'active.json');
+      final startedFile = p.join(temp.path, 'restart.started');
+      final logFile = p.join(temp.path, 'restart.log');
+      final failureFile = p.join(temp.path, 'update-failure.txt');
+      final activationFailedFile = p.join(temp.path, 'activation-failed.txt');
+      await File(activationFailedFile).writeAsString('Datenordner gesperrt');
+      final fakeUpdate = File(p.join(temp.path, 'stays-open.cmd'));
+      await fakeUpdate.writeAsString(
+        '@echo off\r\n'
+        'ping -n 60 127.0.0.1 >nul\r\n',
+      );
+      final command = DesktopUpdateLauncher.windowsScript(
+        fakeUpdate.path,
+        'build-12-123',
+        2147483647,
+        activeFile: activeFile,
+        startedFile: startedFile,
+        logFile: logFile,
+        failureFile: failureFile,
+        originalExe: where,
+        storageLockFile: p.join(temp.path, 'app.lock'),
+        activationFailedFile: activationFailedFile,
+      );
+
+      final stopwatch = Stopwatch()..start();
+      final result = await runWindowsScript(command);
+      stopwatch.stop();
+
+      expect(result.exitCode, 0, reason: '${result.stderr}\n${result.stdout}');
+      final log = await File(logFile).readAsString();
+      expect(log, contains('Die neue App meldete einen Startfehler.'));
+      expect(log, contains('Ursprüngliche App wurde als Fallback gestartet'));
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 60)));
     },
   );
 

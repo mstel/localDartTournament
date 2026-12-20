@@ -56,6 +56,16 @@ Ein ausdrücklich gespeicherter Wert `finalEndsTournament: true` beendet das
 Turnier stattdessen nach dem ersten Finale. JSON-Daten ohne dieses historische
 Feld behalten beim Laden die bisherige `false`-Bedeutung.
 
+## KO-Fortschreibung
+
+- Ein Platz in einer Folgerunde wird erst aus einer Quellpartie besetzt, wenn
+  deren Ausgang feststeht: durch Ergebnis, Walkover, Aufgabe, Annullierung oder
+  ein echtes Freilos.
+- Eine nur teilweise besetzte Partie ist kein Freilos, auch wenn das Bracket
+  Freilose grundsätzlich zulässt. Bis zur Entscheidung zeigt die Oberfläche die
+  Quellbezeichnung statt eines Spielernamens.
+- Diese Regel gilt für Einfach-KO, Doppel-KO, Triple-KO und Platzierungsspiele.
+
 ## Tie-Breaker und Gleichstand
 
 - Die Tie-Breaker-Reihenfolge ist derzeit phasenbezogen und gilt für alle

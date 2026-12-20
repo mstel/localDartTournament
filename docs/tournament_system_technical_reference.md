@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.2.8+194`
+**Zielstand:** Release `v5.3.0+195`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.2.8+194,
+> Diese Referenz beschreibt den Stand für v5.3.0+195,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -238,6 +238,13 @@ Bracket; die zweite Niederlage scheidet aus. Gewinner werden entlang des
 Winners Bracket weitergeleitet, Verlierer fallen in definierte Losers-
 Bracket-Runden. Die Finals sind getrennt markiert.
 
+Ein Folgerunden-Slot wird erst besetzt, wenn die Quellpartie feststeht: Sie
+muss ein Ergebnis haben oder ein echtes Freilos sein. Ein nur teilweise
+besetztes Match gilt ausdrücklich nicht als Freilos, obwohl `allowsBye` im
+Doppel-KO an allen Matches gesetzt ist. Bis zur Entscheidung zeigt der Baum die
+Quellenbeschriftung („Gewinner Spiel N“); vorläufige Spielernamen werden nicht
+in spätere Runden geschrieben.
+
 Das Grand Final tritt Gewinner des Winners Bracket gegen Gewinner des Losers
 Bracket. Ist `finalEndsTournament == false` und der Losers-Bracket-Spieler
 gewinnt das Grand Final, wird ein Reset Final angesetzt, weil beide dann
@@ -251,7 +258,8 @@ Triple-KO verwendet eine obere Gewinnerlinie und darunter nach Verlustzahl
 gestaffelte Brackets. Die Engine kann eine Verlustgrenze von 2 bis 10
 verarbeiten; die UI-Phasenform „Triple-KO“ setzt die übliche Grenze 3.
 Verlierer werden anhand ihrer Verlustzahl in die nächste Auffanglinie
-weitergegeben. Der Finalpool wird nach Niederlagen sortiert; ausgeschieden
+weitergegeben. Wie im Doppel-KO werden Slots nur aus feststehenden Quellen
+besetzt; ein teilweise besetztes Match wird nicht als Freilos gewertet. Der Finalpool wird nach Niederlagen sortiert; ausgeschieden
 wird nach Erreichen der Verlustgrenze. `finalEndsTournament` kann die
 Turnierbeendigung im Finale vorziehen.
 
@@ -678,7 +686,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.2.8+194`.
+- `pubspec.yaml` Release-Version: `5.3.0+195`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
@@ -702,7 +710,9 @@ Es existieren gezielte Tests, unter anderem:
 - `test/swiss_engine_test.dart`: Swiss-Rundenbarriere, Freilose,
   Wiederholungsfreiheit, Ergebnisinvalidierung und Zeitberechnung.
 - `test/placement_engine_test.dart`, `test/double_ko_placement_test.dart`,
-  `test/knockout_round_names_test.dart`: Platzierungs-/KO-Strukturen.
+  `test/double_ko_advancement_test.dart`, `test/knockout_bracket_view_test.dart`,
+  `test/knockout_round_names_test.dart`: Platzierungs-/KO-Strukturen und das
+  Besetzen von Folgerunden ausschließlich aus feststehenden Quellpartien.
 - `test/kratzer_engine_test.dart`, `test/kratzer_mode_test.dart`,
   `test/kratzer_bonus_life_test.dart`: Leben, Paarung und Bonusleben.
 - `test/tournament_run_simulation_test.dart`,

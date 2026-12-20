@@ -174,6 +174,71 @@ void main() {
   });
 
   testWidgets(
+    'Kratzer board occupancy shows the participants instead of Offen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final players = [
+        for (var index = 1; index <= 4; index++)
+          TournamentPlayer.generated(index).copyWith(name: 'Teilnehmer $index'),
+      ];
+      final match = GroupMatch(
+        isKratzer: true,
+        players: players,
+        scratchEligiblePlayers: players,
+        round: 1,
+      );
+      final tournament = CreatedTournament(
+        name: 'Kratzer Board',
+        players: players,
+        boardCount: 1,
+        stages: const [TournamentStage(name: 'Kratzer', type: 'kratzer')],
+        runStages: [
+          KnockoutTournamentRunStage(
+            name: 'Kratzer',
+            rounds: [
+              [match],
+            ],
+            isKratzer: true,
+            eliminationLossLimit: 2,
+            participants: players,
+          ),
+        ],
+      );
+      expect(
+        const OrderOfPlayController().start(tournament, 0, match, 1),
+        isTrue,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TournamentSecondScreenView(
+              tournament: tournament,
+              isStandaloneWindow: true,
+              storage: _MemoryTournamentStorage([tournament]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Offen – Offen'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('second-screen-running-kratzer-players-1')),
+        findsOneWidget,
+      );
+      for (final player in players) {
+        expect(find.text(player.shortDisplayName), findsAtLeastNWidgets(1));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'pending manual group assignment hides hypothetical board matches',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 900);

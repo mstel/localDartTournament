@@ -74,9 +74,11 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromInitialRound(
   final winnersRoundCount = _log2PowerOfTwo(bracketSize);
   final rounds = <List<GroupMatch>>[firstWinnersRound];
   var losersRoundNumber = 1;
-  for (var winnersRoundNumber = 2;
-      winnersRoundNumber <= winnersRoundCount;
-      winnersRoundNumber++) {
+  for (
+    var winnersRoundNumber = 2;
+    winnersRoundNumber <= winnersRoundCount;
+    winnersRoundNumber++
+  ) {
     final winnersMatchCount = bracketSize >> winnersRoundNumber;
     final column = <GroupMatch>[
       for (var index = 0; index < winnersMatchCount; index++)
@@ -181,9 +183,11 @@ bool _doubleEliminationRoundsNeedRepair(List<List<GroupMatch>> rounds) {
 List<int> _doubleExpectedLosersMatchCounts(int bracketSize) {
   final winnersRoundCount = _log2PowerOfTwo(bracketSize);
   final counts = <int>[];
-  for (var winnersRoundNumber = 2;
-      winnersRoundNumber <= winnersRoundCount;
-      winnersRoundNumber++) {
+  for (
+    var winnersRoundNumber = 2;
+    winnersRoundNumber <= winnersRoundCount;
+    winnersRoundNumber++
+  ) {
     final winnersMatchCount = bracketSize >> winnersRoundNumber;
     if (winnersRoundNumber == 2) {
       counts.add(bracketSize >> 2);
@@ -221,6 +225,58 @@ int? _doubleRoundNumber(String? label, String prefix) {
     return null;
   }
   return int.tryParse(label.substring(prefix.length));
+}
+
+/// A match has a final outcome once no later result can change it.
+bool _doubleMatchHasFinalOutcome(GroupMatch match) =>
+    match.isAnnulled ||
+    match.matchOutcome == MatchOutcome.voided ||
+    match.hasResult;
+
+/// Matches whose participants are final.
+///
+/// Every double-elimination match carries `allowsBye`, so `winner` alone
+/// cannot distinguish a real bye from a match with one pending participant.
+/// A match is settled when it has a final outcome, or when all of its bracket
+/// sources are settled and it cannot receive another participant (a real bye
+/// or an empty slot).
+Map<GroupMatch, bool> _settledDoubleEliminationMatches(
+  List<List<GroupMatch>> rounds,
+) {
+  final sources = _doubleSourceMatches(rounds);
+  final settled = <GroupMatch, bool>{};
+  bool isSettled(GroupMatch match) {
+    final cached = settled[match];
+    if (cached != null) return cached;
+    // Guards against cycles in malformed legacy brackets.
+    settled[match] = false;
+    var value = _doubleMatchHasFinalOutcome(match);
+    if (!value) {
+      final source = sources[match];
+      if (source == null) {
+        // Only the opening round has fixed participants without sources. A
+        // later match without source metadata is treated as undecided rather
+        // than as a bye.
+        value =
+            rounds.isNotEmpty &&
+            rounds.first.contains(match) &&
+            !match.hasPlayers;
+      } else {
+        final first = source.first == null || isSettled(source.first!);
+        final second = source.second == null || isSettled(source.second!);
+        value = first && second && !match.hasPlayers;
+      }
+    }
+    settled[match] = value;
+    return value;
+  }
+
+  for (final round in rounds) {
+    for (final match in round) {
+      isSettled(match);
+    }
+  }
+  return settled;
 }
 
 int _doubleWinnersRoundCount(List<List<GroupMatch>> rounds) {

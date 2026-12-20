@@ -102,6 +102,31 @@ class DesktopUpdateLauncher {
     }
   }
 
+  /// Tells the waiting helper that this startup cannot activate the update,
+  /// so it can fall back to the original app instead of waiting for its whole
+  /// activation timeout.
+  static Future<void> reportActivationFailure(
+    List<String> args,
+    String message, {
+    Directory? base,
+  }) async {
+    final markers = args
+        .where((arg) => arg.startsWith('--desktop-update-activate='))
+        .toList();
+    if (markers.length != 1 || !(Platform.isWindows || Platform.isLinux)) {
+      return;
+    }
+    try {
+      final updateRoot = base ?? await root();
+      await updateRoot.create(recursive: true);
+      await File(
+        p.join(updateRoot.path, 'activation-failed.txt'),
+      ).writeAsString('$message\n', flush: true);
+    } catch (_) {
+      // The original startup error stays authoritative.
+    }
+  }
+
   static Future<void> acknowledge(List<String> args) async {
     final markers = args
         .where((arg) => arg.startsWith('--desktop-update-activate='))
@@ -161,10 +186,22 @@ class DesktopUpdateLauncher {
     required String failureFile,
     required String originalExe,
     String? storageLockFile,
+    String? activationFailedFile,
     int gracefulExitWaitMilliseconds = 15000,
     int closeRequestWaitMilliseconds = 5000,
   }) {
     String quote(String value) => "'${value.replaceAll("'", "''")}'";
+    final activationFailureCheck = activationFailedFile == null
+        ? ''
+        : '''
+    if (Test-Path -LiteralPath ${quote(activationFailedFile)}) {
+      Write-UpdateLog 'Die neue App meldete einen Startfehler.'
+      break
+    }''';
+    final clearActivationFailure = activationFailedFile == null
+        ? ''
+        : '''
+          try { Remove-Item -LiteralPath ${quote(activationFailedFile)} -Force -ErrorAction SilentlyContinue } catch {}''';
     final appLockPath = storageLockFile ?? '$originalExe.app.lock';
     return '''\$ErrorActionPreference = 'Stop'
 \$logFile = ${quote(logFile)}
@@ -185,6 +222,12 @@ function Get-OriginalAppProcesses {
       try {
         \$processPath = [System.IO.Path]::GetFullPath(\$process.Path)
       } catch {
+        # A process can exit between Get-Process and reading its path. That is
+        # not an update failure; only a still-running instance without a
+        # readable path blocks the handoff.
+        try {
+          if (\$process.HasExited) { continue }
+        } catch {}
         throw "Der Pfad einer laufenden App-Instanz konnte nicht geprüft werden (PID: \$(\$process.Id)): \$(\$_.Exception.Message)"
       }
       if ([string]::Equals(\$processPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
@@ -291,12 +334,12 @@ try {
       try {
         \$active = Get-Content -LiteralPath ${quote(activeFile)} -Raw | ConvertFrom-Json
         if (\$active.schemaVersion -eq 1 -and \$active.id -eq ${quote(id)}) {
-          try { Remove-Item -LiteralPath \$failureFile -Force -ErrorAction SilentlyContinue } catch {}
+          try { Remove-Item -LiteralPath \$failureFile -Force -ErrorAction SilentlyContinue } catch {}$clearActivationFailure
           Write-UpdateLog 'Update wurde erfolgreich aktiviert.'
           exit 0
         }
       } catch {}
-    }
+    }$activationFailureCheck
     if (\$updatedProcess.HasExited) {
       if (\$null -eq \$exitDeadline) {
         \$exitDeadline = [DateTime]::UtcNow.AddSeconds(15)
@@ -355,6 +398,12 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     final exe = await target(base, id);
     if (exe == null) throw const FileSystemException('Update-Dateien fehlen.');
     final failureFile = File(p.join(base.path, 'update-failure.txt'));
+    final activationFailedFile = File(
+      p.join(base.path, 'activation-failed.txt'),
+    );
+    if (await activationFailedFile.exists()) {
+      await activationFailedFile.delete();
+    }
     final logFile = File(p.join(base.path, id, 'restart.log'));
     final startedFile = File(p.join(base.path, id, 'restart.started'));
     if (await startedFile.exists()) await startedFile.delete();
@@ -381,6 +430,7 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
             failureFile: failureFile.path,
             originalExe: originalExe,
             storageLockFile: storageLockFile,
+            activationFailedFile: activationFailedFile.path,
           )
         : linuxScript(exe, id, pid, forwardedArgs: forwardedArgs);
     final scriptBytes = utf8.encode(scriptContents);

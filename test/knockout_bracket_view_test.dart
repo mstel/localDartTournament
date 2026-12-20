@@ -216,5 +216,83 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'double knockout does not name a winner before the source match ended',
+      (tester) async {
+        tester.view.physicalSize = const Size(1400, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final players = [
+          for (var index = 1; index <= 8; index++)
+            TournamentPlayer.generated(
+              index,
+            ).copyWith(name: 'Spieler $index'),
+        ];
+        final winnersRound1 = [
+          for (var index = 0; index < 4; index++)
+            GroupMatch(
+              homePlayer: players[index * 2],
+              awayPlayer: players[index * 2 + 1],
+              round: 1,
+              label: 'Winners Runde 1',
+              allowsBye: true,
+            ),
+        ];
+        final winnersRound2 = [
+          GroupMatch(
+            homePlayer: players[0],
+            round: 2,
+            label: 'Winners Runde 2',
+            allowsBye: true,
+          ),
+          GroupMatch(round: 2, label: 'Winners Runde 2', allowsBye: true),
+        ];
+        final stage = KnockoutTournamentRunStage(
+          name: 'Doppel-KO',
+          eliminationLossLimit: 2,
+          rounds: [
+            winnersRound1,
+            winnersRound2,
+            [GroupMatch(round: 3, label: 'Winners Runde 3', allowsBye: true)],
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: KnockoutBracketView(
+                stage: stage,
+                qualifyingRank: 1,
+                onEditResult: onEditResult,
+                canEditResults: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // The name belongs to the open match (cards 1 and 5) only. The next
+        // round must keep its source placeholder instead of presenting the
+        // player as already advanced.
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('knockout-match-card-5')),
+            matching: find.text('Spieler 1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('knockout-match-card-7')),
+            matching: find.text('Spieler 1'),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

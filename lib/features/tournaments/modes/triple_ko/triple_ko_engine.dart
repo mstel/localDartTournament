@@ -117,8 +117,10 @@ class TripleKoEngine {
           second: mapSource(e.value.second),
         ),
     };
+    bool hasFinalOutcome(GroupMatch m) =>
+        m.isAnnulled || m.matchOutcome == MatchOutcome.voided || m.hasResult;
     final ready = <GroupMatch, bool>{
-      for (final m in rounds.first) m: m.isResolved || !m.hasPlayers,
+      for (final m in rounds.first) m: hasFinalOutcome(m) || !m.hasPlayers,
     };
     bool known(TripleSource? s) => s == null || ready[s.match] == true;
     TournamentPlayer? player(TripleSource? s) => s == null
@@ -137,7 +139,10 @@ class TripleKoEngine {
             inputsReady ? player(e.second) : null,
           );
         }
-        ready[m] = inputsReady && (m.isResolved || !m.hasPlayers);
+        // `isResolved` also treats a partially filled match as a bye. Only a
+        // final outcome or a match that cannot receive another participant may
+        // feed the next round.
+        ready[m] = hasFinalOutcome(m) || (inputsReady && !m.hasPlayers);
       }
     }
     final champions = plan.champions.map((s) => mapSource(s)!).toList();

@@ -160,9 +160,13 @@ class PlacementEngine {
 
   static void advanceDoubleElimination(
     List<List<GroupMatch>> rounds,
-    List<GroupMatch> matches,
-  ) {
-    _advance(doubleEliminationSources(rounds, matches));
+    List<GroupMatch> matches, {
+    Map<GroupMatch, bool> settledSources = const {},
+  }) {
+    _advance(
+      doubleEliminationSources(rounds, matches),
+      settledSources: settledSources,
+    );
   }
 
   static void advanceTripleElimination(
@@ -173,10 +177,23 @@ class PlacementEngine {
     _advance(tripleEliminationSources(rounds, matches, lossLimit: lossLimit));
   }
 
-  static void _advance(Map<GroupMatch, PlacementInputs> sources) {
+  static void _advance(
+    Map<GroupMatch, PlacementInputs> sources, {
+    Map<GroupMatch, bool> settledSources = const {},
+  }) {
+    bool hasFinalOutcome(GroupMatch match) =>
+        match.isAnnulled ||
+        match.matchOutcome == MatchOutcome.voided ||
+        match.hasResult;
     final ready = <GroupMatch, bool>{};
     for (final e in sources.entries) {
-      bool known(PlacementSource s) => ready[s.match] ?? s.match.isResolved;
+      bool known(PlacementSource s) =>
+          ready[s.match] ??
+          settledSources[s.match] ??
+          (hasFinalOutcome(s.match) ||
+              (s.match.allowsBye &&
+                  !s.match.hasPlayers &&
+                  (s.match.homePlayer != null || s.match.awayPlayer != null)));
       TournamentPlayer? player(PlacementSource s) =>
           s.loser ? s.match.loser : s.match.winner;
       final inputsReady = known(e.value.home) && known(e.value.away);
@@ -192,7 +209,7 @@ class PlacementEngine {
       }
       m.homePlayer = home;
       m.awayPlayer = away;
-      ready[m] = inputsReady && (m.isResolved || !m.hasPlayers);
+      ready[m] = hasFinalOutcome(m) || (inputsReady && !m.hasPlayers);
     }
   }
 

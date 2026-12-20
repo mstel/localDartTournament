@@ -1,3 +1,22 @@
+# 5.3.0+195
+
+- **Kratzer-Boards:** Die Board-Belegung im Zweitmonitor zeigt bei Kratzer-
+  Partien die Namen aller Teilnehmenden statt „Offen – Offen“.
+- **Doppel-KO:** Folgerunden werden erst besetzt, wenn die Quellpartie
+  feststeht. Ein teilweise besetztes Spiel wird nicht mehr als Freilos
+  behandelt; der KO-Baum und die Zweitmonitor-Ansicht zeigen bis dahin die
+  Quellen-Platzhalter. Dasselbe gilt für Triple-KO und Platzierungsspiele.
+- **Hinweise:** „Wenigste Spiele“ und Prioritätshinweise nennen die
+  Teilnehmernamen statt interner IDs, auch bei Kratzer-Partien.
+- **Windows-Updater:** Prozessprüfung toleriert Instanzen, die während der
+  Abfrage beendet wurden. Die Update-Aktivierung wird direkt nach der
+  Datensperre bestätigt, damit langsame Startvorgänge nicht in die
+  Aktivierungsfrist laufen. Meldet die neue App einen Startfehler, wartet der
+  Helfer nicht mehr die volle Frist ab, sondern startet die ursprüngliche App
+  sofort wieder.
+- **Tests:** Neue Regressionstests für Kratzer-Boardbelegung, Doppel-KO-
+  Fortschreibung, KO-Baum-Vorschau und Namensanzeige.
+
 # 5.2.8+194
 
 - **Windows-Updater:** verbleibende App-Instanzen werden einzeln beendet und

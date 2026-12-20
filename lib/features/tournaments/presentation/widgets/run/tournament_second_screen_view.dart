@@ -6769,18 +6769,25 @@ class _TournamentSecondScreenViewState
       textScaler: textScaler,
       maxLines: 1,
     )..layout();
+    final kratzerPlayers = match.isKratzer
+        ? (match.players.isNotEmpty
+              ? match.players
+              : match.scratchEligiblePlayers)
+        : const <TournamentPlayer>[];
+    final isKratzer = kratzerPlayers.isNotEmpty;
     final homeName = match.homePlayer?.shortDisplayName ?? 'Offen';
     final awayName = match.awayPlayer?.shortDisplayName ?? 'Offen';
     final boardName = widget.tournament
         .boardDisplayName(match.boardNumber ?? 1)
         .toUpperCase();
+    final identityKey = isKratzer
+        ? '${match.boardNumber ?? 0}-'
+              '${kratzerPlayers.map((player) => player.tournamentIdentity).join('-')}'
+        : '${match.homePlayer?.tournamentIdentity}-'
+              '${match.awayPlayer?.tournamentIdentity}';
     return Container(
       width: width,
-      key: ValueKey(
-        'second-screen-running-match-${match.round}-'
-        '${match.homePlayer?.tournamentIdentity}-'
-        '${match.awayPlayer?.tournamentIdentity}',
-      ),
+      key: ValueKey('second-screen-running-match-${match.round}-$identityKey'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: colors.card,
@@ -6815,68 +6822,85 @@ class _TournamentSecondScreenViewState
             ],
           ),
           const SizedBox(height: 2),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final namesFitSideBySide =
-                  measure(homeName, nameStyle).width +
-                      measure(awayName, nameStyle).width +
-                      measure('–', separatorStyle).width +
-                      20 <=
-                  constraints.maxWidth;
-              if (!namesFitSideBySide) {
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _runningPlayerName(
-                      match.homePlayer,
-                      match.awayPlayer,
-                      playerInsights,
-                      textAlign: TextAlign.center,
-                      style: nameStyle,
-                    ),
-                    const SizedBox(height: 2),
-                    _runningPlayerName(
-                      match.awayPlayer,
-                      match.homePlayer,
-                      playerInsights,
-                      textAlign: TextAlign.center,
-                      style: nameStyle,
-                    ),
-                  ],
-                );
-              }
-              return Center(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: _runningPlayerName(
-                        match.homePlayer,
-                        match.awayPlayer,
-                        playerInsights,
-                        textAlign: TextAlign.end,
-                        style: nameStyle,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text('–', style: separatorStyle),
-                    ),
-                    Flexible(
-                      child: _runningPlayerName(
-                        match.awayPlayer,
-                        match.homePlayer,
-                        playerInsights,
-                        textAlign: TextAlign.start,
-                        style: nameStyle,
-                      ),
-                    ),
-                  ],
+          if (isKratzer)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                kratzerPlayers
+                    .map((player) => player.shortDisplayName)
+                    .join(' · '),
+                key: ValueKey(
+                  'second-screen-running-kratzer-players-${match.boardNumber ?? 1}',
                 ),
-              );
-            },
-          ),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: nameStyle,
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final namesFitSideBySide =
+                    measure(homeName, nameStyle).width +
+                        measure(awayName, nameStyle).width +
+                        measure('–', separatorStyle).width +
+                        20 <=
+                    constraints.maxWidth;
+                if (!namesFitSideBySide) {
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _runningPlayerName(
+                        match.homePlayer,
+                        match.awayPlayer,
+                        playerInsights,
+                        textAlign: TextAlign.center,
+                        style: nameStyle,
+                      ),
+                      const SizedBox(height: 2),
+                      _runningPlayerName(
+                        match.awayPlayer,
+                        match.homePlayer,
+                        playerInsights,
+                        textAlign: TextAlign.center,
+                        style: nameStyle,
+                      ),
+                    ],
+                  );
+                }
+                return Center(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: _runningPlayerName(
+                          match.homePlayer,
+                          match.awayPlayer,
+                          playerInsights,
+                          textAlign: TextAlign.end,
+                          style: nameStyle,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text('–', style: separatorStyle),
+                      ),
+                      Flexible(
+                        child: _runningPlayerName(
+                          match.awayPlayer,
+                          match.homePlayer,
+                          playerInsights,
+                          textAlign: TextAlign.start,
+                          style: nameStyle,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

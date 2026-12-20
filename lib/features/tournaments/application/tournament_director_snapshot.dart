@@ -180,19 +180,35 @@ class TournamentDirectorSnapshot {
     }
     final counts = <String, int>{};
     final names = <String, String>{};
+    void registerName(TournamentPlayer? player) {
+      if (player == null) return;
+      for (final individual in player.individuals) {
+        names.putIfAbsent(individual.tournamentIdentity, () => individual.name);
+      }
+    }
+
+    // Names are resolved from the whole tournament roster, but match counts
+    // stay limited to the active stage.
+    for (final player in tournament.players) {
+      registerName(player);
+    }
+    void registerEntryPlayer(TournamentPlayer? player) {
+      registerName(player);
+      if (player == null) return;
+      for (final individual in player.individuals) {
+        counts.putIfAbsent(individual.tournamentIdentity, () => 0);
+      }
+    }
+
     for (final candidate in entries.where(
       (candidate) => candidate.stageIndex == stage,
     )) {
-      for (final player in [
-        candidate.match.homePlayer,
-        candidate.match.awayPlayer,
-      ]) {
-        if (player == null) continue;
-        for (final individual in player.individuals) {
-          final id = individual.tournamentIdentity;
-          counts.putIfAbsent(id, () => 0);
-          names.putIfAbsent(id, () => individual.name);
-        }
+      registerEntryPlayer(candidate.match.homePlayer);
+      registerEntryPlayer(candidate.match.awayPlayer);
+      // Kratzer boards store their participants in `match.players`, not in
+      // home/away.
+      for (final player in candidate.match.players) {
+        registerEntryPlayer(player);
       }
     }
     for (final played in [...schedule.finished, ...schedule.blockingRunning]) {
