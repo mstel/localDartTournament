@@ -7173,6 +7173,7 @@ class _TournamentSecondScreenViewState
       for (final entry in mergedGroupBoards.entries)
         MapEntry(entry.value, entry.key),
     ]..sort((a, b) => a.key.first.compareTo(b.key.first));
+    final configuredGroupLabelsByBoard = snapshot.configuredGroupsByBoard();
     final fixedGlobalSchedule =
         tournament.directorPlayOrderMode == 'fixed_schedule' &&
         tournament.directorSchedulingStrategy == 'global';
@@ -7371,21 +7372,33 @@ class _TournamentSecondScreenViewState
                                   final assignedGroupLabels =
                                       tournament.directorSchedulingStrategy ==
                                           'group'
-                                      ? upcoming
-                                            .map(
-                                              (assignment) =>
-                                                  assignment.entry.groupKey,
-                                            )
-                                            .whereType<String>()
-                                            .toSet()
-                                            .map((key) {
-                                              final prefix = '$activeIndex:';
-                                              return key.startsWith(prefix)
-                                                  ? key.substring(prefix.length)
-                                                  : key;
-                                            })
-                                            .where((name) => name.isNotEmpty)
-                                            .toList()
+                                      ? {
+                                          for (final boardNumber in boards)
+                                            ...(configuredGroupLabelsByBoard[boardNumber] ??
+                                                const <String>[]),
+                                          if (mergedGroupKey != null)
+                                            mergedGroupKey.startsWith(
+                                                  '$activeIndex:',
+                                                )
+                                                ? mergedGroupKey.substring(
+                                                    '$activeIndex:'.length,
+                                                  )
+                                                : mergedGroupKey,
+                                          ...upcoming
+                                              .map(
+                                                (assignment) =>
+                                                    assignment.entry.groupKey,
+                                              )
+                                              .whereType<String>()
+                                              .map((key) {
+                                                final prefix = '$activeIndex:';
+                                                return key.startsWith(prefix)
+                                                    ? key.substring(
+                                                        prefix.length,
+                                                      )
+                                                    : key;
+                                              }),
+                                        }.where((name) => name.isNotEmpty).toList()
                                       : const <String>[];
                                   final statuses = [
                                     for (final boardNumber in boards)
@@ -7532,7 +7545,8 @@ class _TournamentSecondScreenViewState
                                                           Padding(
                                                             key: ValueKey(
                                                               'second-screen-director-recommendation-'
-                                                              '${boards.join('-')}-$index',
+                                                              '${boards[boardIndex]}-'
+                                                              '${index - boardIndex * 3}',
                                                             ),
                                                             padding:
                                                                 const EdgeInsets.only(
@@ -7924,8 +7938,12 @@ class _TournamentSecondScreenViewState
       final matches = pending
           .map((match) {
             final participants = [
-              match.homePlayer?.name,
-              match.awayPlayer?.name,
+              if (match.players.isNotEmpty)
+                ...match.players.map((player) => player.name)
+              else ...[
+                match.homePlayer?.name,
+                match.awayPlayer?.name,
+              ],
             ].whereType<String>().toList();
             return participants.join(' vs. ');
           })

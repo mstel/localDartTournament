@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.3.0+195`
+**Zielstand:** Release `v5.4.0+197`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.3.0+195,
+> Diese Referenz beschreibt den Stand für v5.4.0+197,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -407,11 +407,14 @@ Qualifikationsentscheidung beeinflusst.
 Wenn alle aktiven Regeln die Grenze nicht eindeutig entscheiden, sind
 verfügbar:
 
-1. **Stechen:** Die eng relevanten betroffenen Spieler erhalten
-   Entscheidungspartien im konfigurierten Tie-Break-Format. Die App speichert
-   Teilnehmer, Werte, Rang, aktive Tie-Breaker und Matchresultate. Bleibt ein
-   Stechen selbst unentschieden, muss die offene Entscheidung erneut gelöst
-   werden.
+1. **Stechen:** Ein Zweiergleichstand erhält ein direktes
+   Entscheidungsspiel im konfigurierten Tie-Break-Format. Bei drei oder mehr
+   betroffenen Spielern kann die Turnierleitung ein Mini-Round-Robin mit allen
+   Paarungen wählen. Für drei oder vier Spieler gibt es zusätzlich ein
+   gemeinsames Match mit manuell ausgewähltem Sieger. Beide Spielformen werten
+   das Ergebnis nicht in die reguläre Gruppentabelle ein. Löst das Stechen die
+   Grenze nicht vollständig auf, bleiben abgeschlossene Decider erhalten und
+   die verbliebenen Gleichstehenden können erneut entscheiden.
 2. **Zufall:** Es wird ein Zufalls-Seed pro betroffener Gruppe gespeichert;
    aus Turnier-ID, Seed, Gruppe und stabiler Teilnehmerkennung entsteht eine
    reproduzierbare Sortierung. Ein Bestätigungsdialog zeigt das Ergebnis, bevor
@@ -426,6 +429,24 @@ Jede finale Entscheidung wird als `QualificationDecisionRecord` mit Aktion,
 Grund, Phase, Teilnehmer-Snapshot, Werten, Seed und/oder Resultaten protokolliert.
 Zurücksetzen oder Korrigieren einer früheren Phase muss diese Entscheidung und
 alle davon abhängigen Folgepaarungen konsistent invalidieren.
+
+### Allgemeine Gleichstände und Endplatzierungen
+
+Gleichstandsauflösung ist nicht auf Weiterkommensgrenzen beschränkt. Für
+gruppenübergreifende Vergleiche, spätere Setzung, Freilose, Platzierungsspiele
+und Endränge stehen – abhängig vom jeweiligen Entscheidungspunkt – manuelle
+Reihenfolge, gespeicherte Zufallsauslosung und direkte Entscheidungsspiele zur
+Verfügung. Bei Mehrpersonengleichständen kann die Leitung zwischen einem
+Mini-Round-Robin und einem gemeinsamen Spiel mit bis zu vier Teilnehmenden
+wählen.
+
+Konfiguration und Ergebnisdaten bleiben getrennt: `TournamentStage` speichert
+den gewählten Auflösungsmodus; `qualificationDecisionLog` enthält die
+Entscheidung mit stabilen Teilnehmer-IDs, Aktion, Seed beziehungsweise
+Matchresultaten und einem Fingerprint der zugrundeliegenden Laufzeitdaten.
+Ändern sich Ergebnisse oder Regeln, wird eine nicht mehr passende Entscheidung
+nicht für die Rangfolge verwendet. Gruppenübergreifende Reihenfolgen werden
+nicht in `TournamentGroup.tieManualOrder` abgelegt.
 
 ## 6. KO-Setzung, Bäume und Platzierungen
 
@@ -686,7 +707,7 @@ Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_sc
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.3.0+195`.
+- `pubspec.yaml` Release-Version: `5.4.0+197`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
@@ -705,6 +726,10 @@ Es existieren gezielte Tests, unter anderem:
   `test/qualification_plan_engine_test.dart`,
   `test/qualification_certainty_test.dart`: Wertung, Grenzfälle und
   Qualifikationsverteilung.
+- `test/general_tie_resolution_engine_test.dart`,
+  `test/best_of_comparison_table_test.dart`,
+  `test/tournament_results_statistics_test.dart`: allgemeine,
+  gruppenübergreifende und abschließende Gleichstandsentscheidungen.
 - `test/qualification_playoff_bracket_engine_test.dart`: Playoff-
   Rundengrößen, Freilose und Fortschreibung.
 - `test/swiss_engine_test.dart`: Swiss-Rundenbarriere, Freilose,
@@ -738,7 +763,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
 | --- | --- | --- |
 | P0: Sieger-/Ergebnisregeln | Zentrale Leg-/Set-Validierung; KO und Stechen erfordern einen Sieger; Ergebnisarten werden getrennt gespeichert. | `MatchResultPolicy`; `test/match_result_policy_test.dart`, `test/draw_formats_test.dart`, `test/challonge_native_import_test.dart` |
 | P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. Alte JSON-Turniere ordnen fehlende IDs anhand der ursprünglichen Teilnehmerposition eindeutig zu. | `TournamentPlayer.tournamentIdentity`, `_assignLegacyTournamentParticipantIds`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
-| P1: Kapazitätsgrenze | Gruppenphase wird vor Erzeugung auf 500 Matches begrenzt; automatische Schätzung bricht oberhalb ihrer Grenze kontrolliert ab. | `TournamentEngine.maximumMatchesPerPhase`; `test/limited_round_robin_test.dart` |
+| P1: Kapazitätsgrenze | Gruppen-Round-Robin wird vor Erzeugung auf 500 Matches begrenzt; Swiss prüft nun auch direkt vor Allokation die Zahl seiner Match-Slots einschließlich Freilosen. Eine einheitliche Grenze für sämtliche Modi, Importe, Restore und Turniergesamtzahl besteht weiterhin nicht. | `TournamentEngine.maximumMatchesPerPhase`, `SwissEngine.build`; `test/tournament_engine_test.dart`, `test/swiss_engine_test.dart` |
 | P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; Seed und Algorithmusversion persistieren. Suchlimit und Unmöglichkeit sind unterscheidbar; 2er Swiss wird mit Mindestfeldhinweis abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart` |
 | Tie-Breaker-Defaults | Modell, Creation-UI und gespeicherte Einstellungen verwenden konsistente Defaults; gemischte Gruppen verwenden eine gemeinsame Phasenregel. | `test/group_tie_breaker_engine_test.dart`, `test/widget_test.dart` |
 | Gemischte Gruppen und Qualifikation | Gemeinsame Tie-Break-Reihenfolge wird auf Gruppenwertung und Grenzentscheidungen angewandt; unveränderlicher `QualificationPlan` speichert konkrete Plätze und Vergleichskandidaten. | `QualificationPlanEngine`; `test/qualification_plan_engine_test.dart`, `test/group_tie_breaker_engine_test.dart` |
@@ -763,7 +788,32 @@ Kombination mathematisch erschöpfend geprüft wurde.
   vollständige kartesische Produktmatrix aller Optionen. Neue freigegebene
   Kombinationen müssen dort als Produktionslaufzeit-Szenario ergänzt werden.
 
-## 14. Quellenindex
+## 14. Prüfung der zehn KI-Hinweise für v5.4.0
+
+Die Hinweise wurden gegen Implementierung und vorhandene Tests geprüft. Eine
+fehlende gemeinsame Regel oder ein nicht getesteter Pfad ist nicht automatisch
+ein reproduzierter Laufzeitfehler. Änderungen wurden auf Korrekturen begrenzt,
+die ohne neue fachliche Semantik sicher möglich sind.
+
+| Nr. | Befund | Ergebnis und Status |
+|---|---|---|
+| 1 | Gleichstände vor späterer Setzung/Platzierung | Gruppenwertung erzeugt eine sortierte Reihenfolge; Zufall, manuelle Auswahl und Stechen sind für Weiterkommensgrenzen persistiert und werden nach Ergebniskorrekturen invalidiert. Stechen wird für den gesamten Gleichstandscluster angesetzt, der eine tatsächliche Statusgrenze überspannt. Bei Mehrpersonengleichständen kann ein Mini-Round-Robin oder (für 3–4 Personen) ein gemeinsames Stechen mit Siegerauswahl gespielt werden; Decider beeinflussen die reguläre Tabelle nicht. Bleibt ein Restgleichstand, können abgeschlossene Decider erhalten und die verbliebenen Spieler erneut entscheiden. Nicht-qualifikatorische Setzungs-, Freilos-, Platzierungs- und Endplatzierungs-Ties verwenden den allgemeinen Engine-Pfad; Entscheidungen werden im `qualificationDecisionLog` gespeichert und anhand der Laufzeitdaten validiert. |
+| 2 | Rückzug, Nichtantritt, Aufgabe, DQ, Walkover, Verwaltung | `MatchOutcome` kennt `regular`, `draw`, `walkover`, `forfeit`, `disqualified`, `abandoned` und `voided`. Disqualifikation setzt einen eindeutigen verbleibenden Sieger ohne Spiel-Legs und verlangt im Ergebnisdialog einen gespeicherten Begründungstext. Legacy-DQ-Daten ohne Grund bleiben kompatibel ladbar. Rückzug bleibt separat versioniert mit retroaktiven/ignorierenden Modi. |
+| 3 | Zentrale Board-/Spielerüberschneidungsprüfung | `BoardSchedulingEngine` wählt pro Block unterschiedliche Boards und Spieler; gesperrte Boards werden herausgefiltert. `BoardScheduleValidator` prüft laufende Spieler, laufende/ungültige Boardnummern und geplante Doppelbelegungen in jedem Berechnungsblock. Bereits laufende Spieler werden vor der Planung aus der Warteliste entfernt. **Zentrale Kollisionsprüfung umgesetzt und in Board-/Direktor-Tests abgesichert.** |
+| 4 | Swiss-Rundenzahl und Pairing-Fallback | Rundenzahl reicht bis zu allen möglichen Gegnern (gerade Felder `N-1`, ungerade `N`), zusätzlich begrenzt durch 500 vorab angelegte Slots. Zunächst wird eine vollständige Paarung ohne Wiederholung gesucht; wenn sie nachweislich unmöglich ist, verwendet die Engine die innerhalb des Suchlimits beste gefundene Rematch-Paarung. Bei erschöpfter Suche ohne Lösung wird die Runde nicht angelegt. `SwissEngine.maximumRounds`, `SwissEngine.advance`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart`. **Umgesetzt; Suchlimit bleibt eine explizite Laufzeitgrenze.** |
+| 5 | Kratzer-Handicaps | Die UI bezeichnet sie ausdrücklich als Hinweise ohne Einfluss auf Spiel oder Leben; Zufallszuordnungen sind explizite Benutzeraktionen. Der Code behandelt sie als Labels/Zuordnungen, nicht als Score-Regeln. **Prüfung bestätigt: kein Regeldefekt festgestellt.** |
+| 6 | Double-/Triple-KO-Finale | `finalEndsTournament` steuert, ob nach einem Finale ein Reset-Finale erforderlich ist; Double-KO und Triple-KO führen die Flagge bis zur Fortschreibung. Ergänzt wurden ein Produktionslaufzeit-Test für das Double-KO-Reset-Finale und ein direkter Triple-KO-Test für beide Finalregeln. **Die entscheidenden Finalpfade sind regressionstest-abgedeckt; kein falscher Pfad reproduziert.** |
+| 7 | Transaktionen und konkurrierende Änderungen | Lokale Speicherzugriffe nutzen Dateisperren und SQLite-Transaktionen. Aktive Zwischenstände und abgeschlossene Archive erhalten bei jedem Speicherzugriff eine monoton steigende `syncRevision`. `TournamentConflictService` erkennt unterschiedliche Revisionen und Fassungen für Teilnehmer, Phasen, Laufzeitstände, Abschluss, Zweitmonitor-Layouts, Rückzüge und Entscheidungen; `detectTournamentConflicts()` liefert eine manuell prüfbare Konfliktliste statt stiller Überschreibung. Eine globale Remote-compare-and-swap-Strategie über JSON-Archiv, SQLite-Aktivkopie und Papierkorb bleibt serverseitig offen. |
+| 8 | Zeitprognose | Matchformat und konfigurierbare Minuten-pro-Leg beeinflussen die Schätzung; Kratzer verwendet eine variable Projektion. Abgeschlossene Turnierstände liefern gemessene Start-/Enddauern je Format. Erst ab fünf Stichproben wird der Median verwendet; weniger Daten behalten die konfigurierten Minuten. Ausreißer werden durch den Median statt arithmetischer Mittelbildung begrenzt. |
+| 9 | 500-Matches-Grenze | Round-Robin, Swiss, Gruppen-KO, einfache KO-Bäume, Doppel-KO samt möglichem Reset-Finale und Triple-KO prüfen die vorab materialisierten Slots; Gruppen addieren ihre Slots phasenweit. Das Creation-Limit und die Dauerschätzung verwenden dieselben Slot-Zähler, ungerade Swiss-Felder enthalten das Freilos. Zusätzliche dynamische Finals werden vor dem Anlegen ebenfalls geprüft. Bestehende importierte/restore-Turniere werden bewusst nicht beim Laden verworfen; Kratzer-Runden werden dynamisch erzeugt und nutzen eine Spielzahl-Schätzung statt eines Slotzählers. Die Grenze bleibt pro Phase; eine Gesamtgrenze über mehrere Phasen wäre eine separate Ressourcen-/Produktregel. **Erzeugungspfade abgesichert; Legacy-Daten und dynamisches Kratzer bleiben begrenzte Ausnahmen.** |
+| 10 | Öffentliche Live-Webansicht | `LiveTournamentPayload` ist ein schmales explizites Read-Model; bestehende Tests prüfen Anonymisierung und schließen interne Schlüssel aus. Der Kanal ist jedoch fest (`verein-live`) und öffentlich. Widerruf benötigt eine angemeldete Betreiber-Sitzung zum Löschen; kann wegen fehlendem Login nicht gelöscht werden, zeigt die UI nun, dass die Löschung nicht bestätigt werden kann und ggf. veröffentlichte Daten öffentlich bleiben. Löschung/Widerruf aus einer anderen Konto- oder Geräteinstanz sowie Kanal-/Eigentümermodell brauchen eine separate Entscheidung. **Warnung umgesetzt; vollständiger Fernwiderruf bleibt vom Login/Backend abhängig.** |
+
+Die konkreten Codeänderungen dieses Reviews sind in
+`test/swiss_engine_test.dart` (500/501 Slots, Rundengrenzen und Rematch),
+`test/board_scheduling_engine_test.dart` (Kratzer-Teamüberschneidung) und
+`test/live_tournament_test.dart` (Widerruf ohne Login) abgesichert.
+
+## 15. Quellenindex
 
 - [Turniermodelle und JSON-Felder](../lib/features/tournaments/domain/tournament_models.dart)
 - [Ergebnisrichtlinie](../lib/features/tournaments/domain/match_result_policy.dart)

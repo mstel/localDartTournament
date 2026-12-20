@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/board_scheduling_engine.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/board_schedule_validator.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/schedule_priority_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 
@@ -48,6 +49,20 @@ PlayEntry _entry(
 
 void main() {
   final now = DateTime(2026, 11, 24, 12);
+
+  test('multi-player deciders reserve every participant', () {
+    final players = [_player('A'), _player('B'), _player('C')];
+    final entry = PlayEntry(
+      GroupMatch(players: players, round: 1, isDecider: true),
+      0,
+      'Shared decider',
+    );
+
+    expect(
+      entry.players,
+      players.map((player) => player.tournamentIdentity).toSet(),
+    );
+  });
 
   test('shared priority context prefers a long waiting match over a lower '
       'play count', () {
@@ -148,6 +163,61 @@ void main() {
     expect(planned.first.entry, groupA);
     expect(planned.last.entry, groupB);
     expect(planned.last.board, 1);
+  });
+
+  test(
+    'running match players and boards are rejected for overlapping plans',
+    () {
+      final running = _entry('R1', 'R2');
+      running.match.boardNumber = 1;
+      final ready = _entry('R1', 'R3');
+      final planned = const BoardSchedulingEngine().schedule(
+        all: [running, ready],
+        ready: [ready],
+        running: [running],
+        boardCount: 2,
+      );
+      expect(planned, isEmpty);
+      final issues = const BoardScheduleValidator().validate(
+        planned: [BoardAssignment(ready, 0, 1)],
+        running: [running],
+        boardCount: 2,
+      );
+      expect(issues, isNotEmpty);
+    },
+  );
+
+  test('Kratzer matches cannot schedule a shared team member in one block', () {
+    final players = List.generate(4, (index) => _player('K$index'));
+    final first = GroupMatch(
+      players: [
+        TournamentPlayer.team(players.sublist(0, 2)),
+        TournamentPlayer.team(players.sublist(2, 4)),
+      ],
+      isKratzer: true,
+      round: 1,
+    );
+    final second = GroupMatch(
+      players: [
+        TournamentPlayer.team([players[0], players[2]]),
+        TournamentPlayer.team([players[1], players[3]]),
+      ],
+      isKratzer: true,
+      round: 1,
+    );
+    final entries = [
+      PlayEntry(first, 0, 'Kratzer 1'),
+      PlayEntry(second, 0, 'Kratzer 2'),
+    ];
+
+    final planned = const BoardSchedulingEngine().schedule(
+      all: entries,
+      ready: entries,
+      boardCount: 2,
+    );
+
+    expect(planned, hasLength(2));
+    expect(planned.map((assignment) => assignment.block).toSet(), hasLength(2));
   });
 
   test('sequence strategy keeps the original entry order with a priority '

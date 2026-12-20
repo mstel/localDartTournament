@@ -326,6 +326,124 @@ void main() {
     expect(result?.homeLegs, isNull);
   });
 
+  testWidgets('shared decider allows selecting one of its participants', (
+    tester,
+  ) async {
+    MatchResult? result;
+    final players = [
+      TournamentPlayer.generated(1),
+      TournamentPlayer.generated(2),
+      TournamentPlayer.generated(3),
+    ];
+    final match = GroupMatch(players: players, round: 1, isDecider: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (_) => ResultDialog(
+                    match: match,
+                    allowAdministration: true,
+                    requiresWinner: true,
+                  ),
+                );
+              },
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    final winnerSelector = find.byKey(
+      const ValueKey('match-outcome-winner-selector'),
+    );
+    await tester.ensureVisible(winnerSelector);
+    await tester.tap(winnerSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(players[1].name).last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+
+    expect(result?.outcome, MatchOutcome.sharedDecider);
+    expect(result?.outcomeWinnerParticipantId, players[1].tournamentIdentity);
+  });
+
+  testWidgets('disqualification requires a reason and retains it', (
+    tester,
+  ) async {
+    MatchResult? result;
+    final home = TournamentPlayer.generated(1);
+    final away = TournamentPlayer.generated(2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (_) => ResultDialog(
+                    match: GroupMatch(
+                      round: 1,
+                      homePlayer: home,
+                      awayPlayer: away,
+                    ),
+                    allowAdministration: true,
+                  ),
+                );
+              },
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('match-outcome-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disqualifikation · kein regulärer Sieg').last);
+    await tester.pumpAndSettle();
+
+    final winnerSelector = find.byKey(
+      const ValueKey('match-outcome-winner-selector'),
+    );
+    await tester.ensureVisible(winnerSelector);
+    await tester.tap(winnerSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(home.name).last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(
+      find.text('Bitte bei einer Disqualifikation einen Grund angeben.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('match-outcome-reason')),
+      'Verstoß gegen die Turnierordnung',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+
+    expect(result?.outcome, MatchOutcome.disqualified);
+    expect(result?.outcomeWinnerParticipantId, home.tournamentIdentity);
+    expect(result?.outcomeReason, 'Verstoß gegen die Turnierordnung');
+  });
+
   testWidgets('an annulled knockout remains unresolved by policy', (
     tester,
   ) async {

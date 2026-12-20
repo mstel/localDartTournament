@@ -14,6 +14,9 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromSlots(
   }
 
   final bracketSize = slots.length;
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.doubleEliminationMatchSlotCount(bracketSize),
+  );
   final firstWinnersRound = <GroupMatch>[];
   for (var index = 0; index < bracketSize; index += 2) {
     final homeSeed = slots[index];
@@ -42,6 +45,9 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromFirstRound(
   if (firstRound.isEmpty) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.doubleEliminationMatchSlotCount(firstRound.length * 2),
+  );
 
   final firstWinnersRound = [
     for (final match in firstRound)

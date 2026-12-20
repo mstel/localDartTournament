@@ -1,3 +1,40 @@
+# 5.4.0+197
+
+- **Gleichstandsauflösung:** Gleichstände lassen sich auch außerhalb der
+  Qualifikationsgrenzen für Gruppenvergleiche, Setzung, Freilose, Platzierungen
+  und Endränge manuell, reproduzierbar per Zufall oder per Entscheidungsspiel
+  lösen. Mehrpersonengleichstände unterstützen Mini-Round-Robin oder – bei bis
+  zu vier Spielern – ein gemeinsames Stechen. Entscheidungen werden mit
+  Teilnehmer-IDs protokolliert und bei geänderten Eingaben invalidiert.
+- **Laufende Turniere:** Weiterkommenszahlen und optionale Platzierungsspiele
+  lassen sich zu den unterstützten Zeitpunkten anpassen. Neue Platzierungs-
+  und Entscheidungs-Matches werden in die laufende Phase übernommen.
+- **Zweitmonitor:** Phasenbezogene Standardlayouts zeigen für KO-Bäume eine
+  fokussierte Bracket-Ansicht und für Kratzer eine passende Übersicht aus
+  Boards, zuletzt beendeten Matches, Prognosen, Leben, Phasenfortschritt und
+  Highlights. Vorschauen passen ihre Höhe an den Inhalt an.
+- **Turnierereignisse:** Gruppenzuweisung, Turnierstart, Phasenabschluss,
+  Turnierende und Bestleistungen erhalten eigene zeitweilige Hinweise und
+  Animationen. Bestleistungsnamen werden ausgeschrieben.
+- **Kratzer-Handicaps und Fortschritt:** Handicap-Steuerung und
+  Bonusleben-Einstellungen bleiben im laufenden Turnier bedienbar.
+  Fortschrittsanzeigen nennen bei variabler Matchzahl die Spanne und zeigen
+  zusätzlich einen Prozentbereich.
+- **Swiss und Kapazität:** Höhere Rundenzahlen bis zu allen möglichen Gegnern
+  sind möglich; Wiederholungen werden nur verwendet, wenn eine vollständige
+  Paarung ohne Wiederholung nachweislich nicht möglich ist. Höchstens 500
+  vorab angelegte Match-Slots pro Phase werden vor dem Aufbau geprüft und
+  konsistent in Creation sowie Zeitschätzung berücksichtigt.
+- **Ergebnisse und Integrität:** Disqualifikation ist ein eigenständiges
+  Match-Outcome. Boardplanung und Ergebnisregeln werden zentral validiert;
+  Speicherrevisionen und Konflikterkennung machen parallele Änderungen
+  sichtbar. Ein Live-Widerruf ohne Betreiber-Login wird nicht als erfolgreich
+  ausgegeben.
+- **Regressionstests:** Ergänzt wurden Szenarien für Gleichstandsauflösung,
+  Entscheidungsspiele, laufende Platzierungsregeln, Swiss-Runden und
+  Kapazitätsgrenzen, Teamüberschneidungen, KO-Finalregeln, Ergebnisarten sowie
+  responsive Ansichten.
+
 # 5.3.0+195
 
 - **Kratzer-Boards:** Die Board-Belegung im Zweitmonitor zeigt bei Kratzer-

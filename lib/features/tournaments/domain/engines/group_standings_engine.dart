@@ -42,6 +42,19 @@ class GroupStandingsEngine {
           standings: rows,
         );
         if (comparison != 0) return comparison;
+        if (group.tieManualOrder.isNotEmpty) {
+          final aIndex = group.tieManualOrder.indexOf(
+            a.player.tournamentIdentity,
+          );
+          final bIndex = group.tieManualOrder.indexOf(
+            b.player.tournamentIdentity,
+          );
+          final aPosition = aIndex < 0 ? 0x7fffffff : aIndex;
+          final bPosition = bIndex < 0 ? 0x7fffffff : bIndex;
+          if (aPosition != bPosition) {
+            return aPosition.compareTo(bPosition);
+          }
+        }
         if (tournament != null && group.tieResolutionSeed != 0) {
           final aId = a.player.tournamentIdentity;
           final bId = b.player.tournamentIdentity;
@@ -156,6 +169,19 @@ class GroupStandingsEngine {
         standings: sorted,
       );
       if (comparison != 0) return comparison;
+      if (group.tieManualOrder.isNotEmpty) {
+        final aIndex = group.tieManualOrder.indexOf(
+          a.player.tournamentIdentity,
+        );
+        final bIndex = group.tieManualOrder.indexOf(
+          b.player.tournamentIdentity,
+        );
+        final aPosition = aIndex < 0 ? 0x7fffffff : aIndex;
+        final bPosition = bIndex < 0 ? 0x7fffffff : bIndex;
+        if (aPosition != bPosition) {
+          return aPosition.compareTo(bPosition);
+        }
+      }
       if (tournament != null && group.tieResolutionSeed != 0) {
         final aId = a.player.tournamentIdentity;
         final bId = b.player.tournamentIdentity;

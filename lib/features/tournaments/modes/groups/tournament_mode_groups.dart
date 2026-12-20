@@ -67,18 +67,25 @@ List<TournamentGroup> _buildTournamentGroupsForPlayers(
     final playType = _groupPlayTypeForStage(stage, groupIndex);
     final repeats = _roundRobinRepeatForStage(stage, groupIndex);
     final swissMaximumRounds = SwissEngine.maximumRounds(size);
+    final requiredRank = requiredRankForGroup(stage, groupIndex);
     plannedMatchCount += switch (playType) {
       'swiss' =>
-        (size ~/ 2) *
+        ((size + 1) ~/ 2) *
             repeats.clamp(1, swissMaximumRounds < 1 ? 1 : swissMaximumRounds),
       'round_robin' => capacityEngine.roundRobinMatchCount(
         size,
         repeats,
         maxGamesPerPlayer: stage.maxGamesForGroup(groupIndex),
       ),
-      _ => capacityEngine.eliminationMatchEstimate(
+      'mini_knockout' => capacityEngine.knockoutMatchSlotCount(
         size,
-        _lossLimitForGroupPlayType(playType),
+        qualifyingRank: stage.placementPlaces.isEmpty ? requiredRank : 1,
+      ),
+      'double_knockout' => capacityEngine.doubleEliminationMatchSlotCount(size),
+      'triple_knockout' => TripleKoEngine.materializedMatchSlotCount(size),
+      _ => capacityEngine.knockoutMatchSlotCount(
+        size,
+        qualifyingRank: requiredRank,
       ),
     };
     if (plannedMatchCount > TournamentEngine.maximumMatchesPerPhase) {
@@ -140,6 +147,9 @@ List<TournamentGroup> _buildTournamentGroupsForPlayers(
     }
   }
 
+  TournamentEngine.ensurePhaseCapacity(
+    groups.fold<int>(0, (total, group) => total + group.matches.length),
+  );
   return groups;
 }
 
@@ -297,6 +307,12 @@ List<List<GroupMatch>> _buildKnockoutRoundsForPlayers(
   if (players.length < 2 || qualifyingRank >= players.length) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.knockoutMatchSlotCount(
+      players.length,
+      qualifyingRank: qualifyingRank,
+    ),
+  );
 
   var bracketSize = 2;
   while (bracketSize < players.length) {
@@ -350,6 +366,9 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsForPlayers(
   if (players.length < 2) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.doubleEliminationMatchSlotCount(players.length),
+  );
 
   var bracketSize = 2;
   while (bracketSize < players.length) {
@@ -372,6 +391,12 @@ List<List<GroupMatch>> _buildTripleEliminationRoundsForPlayers(
   if (players.length < 2) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    TripleKoEngine.materializedMatchSlotCount(
+      players.length,
+      lossLimit: lossLimit,
+    ),
+  );
 
   var bracketSize = 2;
   while (bracketSize < players.length) {

@@ -50,6 +50,19 @@ void main() {
     ]);
     expect(group.toJson(), before);
   });
+  test('historical median replaces configured minutes for the format', () {
+    const historicalFormat = TournamentGameFormat(x01Score: 501, bestOfLegs: 3);
+    final key =
+        '${historicalFormat.x01Score}|${historicalFormat.checkoutType}|'
+        '${historicalFormat.bestOfLegs}|${historicalFormat.bestOfSets}';
+    final summary = estimator.preview(
+      [group],
+      1,
+      parameters,
+      historicalMatchMinutesByFormat: {key: 7},
+    )!;
+    expect(summary.minutes, 42);
+  });
   test('large phases bypass automatic duration scheduling', () {
     const largeRoundRobin = TournamentStage(
       name: '40er Round Robin',
@@ -67,6 +80,19 @@ void main() {
       groupPlayType: 'round_robin',
       groupRoundRobinRepeats: [1, 1],
     );
+    const largeOddSwiss = TournamentStage(
+      name: 'Ungerades Swiss-Feld',
+      type: 'groups',
+      groupCount: 1,
+      groupSizes: [1001],
+      groupPlayType: 'swiss',
+      groupRoundRobinRepeats: [1],
+    );
+    const largeKnockoutBracket = TournamentStage(
+      name: 'KO mit 300 Teilnehmern',
+      type: 'single_knockout',
+      knockoutParticipantCount: 300,
+    );
 
     expect(
       ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit([
@@ -80,6 +106,18 @@ void main() {
         splitRoundRobin,
       ]),
       isFalse,
+    );
+    expect(
+      ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit([
+        largeOddSwiss,
+      ]),
+      isTrue,
+    );
+    expect(
+      ConfigurationDurationEstimator.exceedsAutomaticEstimateLimit([
+        largeKnockoutBracket,
+      ]),
+      isTrue,
     );
   });
   test('default board idle time is counted between concurrent group waves', () {

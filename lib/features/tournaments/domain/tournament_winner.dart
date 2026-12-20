@@ -74,6 +74,7 @@ class TournamentWinner {
     );
     if (standings.isEmpty) return null;
     if (group.tieResolutionSeed == 0 &&
+        group.tieManualOrder.isEmpty &&
         standings.length > 1 &&
         const GroupStandingsEngine().compare(
               standings.first,

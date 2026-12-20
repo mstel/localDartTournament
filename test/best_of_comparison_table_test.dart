@@ -1,4 +1,6 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/qualification_decision_record.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/general_tie_resolution_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/best_of_comparison_table.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -240,5 +242,120 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('resolves a cross-group tie and uses its saved order', (
+    tester,
+  ) async {
+    final first = TournamentPlayer(name: 'First', isGenerated: true);
+    final second = TournamentPlayer(name: 'Second', isGenerated: true);
+    final groupA = _group('Gruppe A', [first]);
+    final groupB = _group('Gruppe B', [second]);
+    final stage = GroupTournamentRunStage(
+      name: 'Gruppen',
+      groupPlayType: 'round_robin',
+      groups: [groupA, groupB],
+      qualificationPlan: const QualificationPlan(
+        totalQualifiers: 2,
+        fixedPerGroup: 0,
+        extraCount: 2,
+        extraRank: 1,
+        eligibleGroupSize: 1,
+        extraGroups: [1, 2],
+      ),
+      tieBreakers: const ['points', 'legDifference'],
+    );
+    final standings = {
+      groupA: [_standing(first, points: 6, legsFor: 9, legsAgainst: 3)],
+      groupB: [_standing(second, points: 6, legsFor: 9, legsAgainst: 3)],
+    };
+    var callbackInvoked = false;
+    final decisionLog = <QualificationDecisionRecord>[];
+
+    await tester.pumpWidget(
+      _wrap(
+        BestOfComparisonTable(
+          stage: stage,
+          standingsByGroup: standings,
+          generalTieResolutionMode: 'manual',
+          onResolveGeneralTie: (resolvedStage, candidates) async {
+            callbackInvoked = identical(resolvedStage, stage);
+            const GeneralTieResolutionEngine().storeCrossGroupOrder(
+              decisionLog: decisionLog,
+              stageIndex: 0,
+              stage: stage,
+              participants: [first, second],
+              orderedIds: [second.tournamentIdentity, first.tournamentIdentity],
+              mode: 'manual',
+            );
+          },
+        ),
+        Brightness.light,
+      ),
+    );
+
+    expect(find.text('Gleichstand im Vergleich ordnen'), findsOneWidget);
+    await tester.tap(find.text('Gleichstand im Vergleich ordnen'));
+    await tester.pumpAndSettle();
+    expect(callbackInvoked, isTrue);
+    final engine = const GeneralTieResolutionEngine();
+    expect(
+      engine.crossGroupOrder(
+        decisionLog: decisionLog,
+        stageIndex: 0,
+        stage: stage,
+      ),
+      [second.tournamentIdentity, first.tournamentIdentity],
+    );
+    final restoredLog = decisionLog
+        .map((record) => QualificationDecisionRecord.fromJson(record.toJson()))
+        .toList();
+    expect(
+      engine.crossGroupOrder(
+        decisionLog: restoredLog,
+        stageIndex: 0,
+        stage: stage,
+      ),
+      [second.tournamentIdentity, first.tournamentIdentity],
+    );
+    expect(groupA.tieManualOrder, isEmpty);
+    final changedStage = GroupTournamentRunStage(
+      name: stage.name,
+      groupPlayType: stage.groupPlayType,
+      groups: stage.groups,
+      qualificationPlan: stage.qualificationPlan,
+      tieBreakers: const ['points'],
+    );
+    expect(
+      engine.crossGroupOrder(
+        decisionLog: restoredLog,
+        stageIndex: 0,
+        stage: changedStage,
+      ),
+      isEmpty,
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        BestOfComparisonTable(
+          stage: stage,
+          standingsByGroup: standings,
+          savedCrossGroupTieOrder: engine.crossGroupOrder(
+            decisionLog: decisionLog,
+            stageIndex: 0,
+            stage: stage,
+          ),
+          generalTieResolutionMode: 'manual',
+        ),
+        Brightness.light,
+      ),
+    );
+    expect(find.text('Second'), findsOneWidget);
+    expect(find.text('First'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Second')).dy,
+      lessThan(tester.getTopLeft(find.text('First')).dy),
+    );
+    expect(find.text('Gleichstand im Vergleich ordnen'), findsNothing);
   });
 }

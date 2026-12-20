@@ -187,6 +187,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 'Cloud zuletzt geändert: ${_formatDate(cloudUpdatedAt)}\n'
                 '${_versionRelation(local, cloud, localUpdatedAt, cloudUpdatedAt)}',
               ),
+              if (cloud != null &&
+                  local.storeHashes.entries.any(
+                    (entry) => cloud.storeHashes[entry.key] != entry.value,
+                  ))
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Manuelle Zusammenführung erforderlich: Die lokalen und Cloud-Datenstände haben unterschiedliche Datenbereiche.',
+                    key: ValueKey('manual-cloud-conflict-warning'),
+                  ),
+                ),
               const SizedBox(height: 12),
               Text(_userSettingsSummary(local, cloud)),
               const SizedBox(height: 8),

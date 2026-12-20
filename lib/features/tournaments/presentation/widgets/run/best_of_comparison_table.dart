@@ -32,10 +32,20 @@ class BestOfComparisonTable extends StatefulWidget {
     super.key,
     required this.stage,
     required this.standingsByGroup,
+    this.savedCrossGroupTieOrder = const [],
+    this.generalTieResolutionMode = 'random',
+    this.onResolveGeneralTie,
   });
 
   final GroupTournamentRunStage stage;
   final Map<TournamentGroup, List<PlayerStanding>> standingsByGroup;
+  final List<String> savedCrossGroupTieOrder;
+  final String generalTieResolutionMode;
+  final Future<void> Function(
+    GroupTournamentRunStage stage,
+    List<BestOfCandidate> candidates,
+  )?
+  onResolveGeneralTie;
 
   @override
   State<BestOfComparisonTable> createState() => _BestOfComparisonTableState();
@@ -51,16 +61,16 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
   }
 
   int _compareCandidates(BestOfCandidate a, BestOfCandidate b) {
-    final comparison = const GroupTieBreakerEngine().compareAcrossGroups(
-      a.standing,
-      b.standing,
-      widget.stage.tieBreakers,
-    );
+    final comparison = _compareCandidatePrimary(a, b);
     if (comparison != 0) return comparison;
 
-    final deciderComparison = _compareBestOfDeciders(a, b);
-    if (deciderComparison != 0) {
-      return deciderComparison;
+    final order = widget.savedCrossGroupTieOrder;
+    final aManualIndex = order.indexOf(a.standing.player.tournamentIdentity);
+    final bManualIndex = order.indexOf(b.standing.player.tournamentIdentity);
+    if (aManualIndex >= 0 &&
+        bManualIndex >= 0 &&
+        aManualIndex != bManualIndex) {
+      return aManualIndex.compareTo(bManualIndex);
     }
 
     final drawComparison =
@@ -73,6 +83,94 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
         );
     if (drawComparison != 0) return drawComparison;
     return a.groupNumber.compareTo(b.groupNumber);
+  }
+
+  int _compareCandidatePrimary(BestOfCandidate a, BestOfCandidate b) {
+    final comparison = const GroupTieBreakerEngine().compareAcrossGroups(
+      a.standing,
+      b.standing,
+      widget.stage.tieBreakers,
+    );
+    if (comparison != 0) return comparison;
+
+    return _compareBestOfDeciders(a, b);
+  }
+
+  List<List<BestOfCandidate>> _unresolvedTieClusters(
+    List<BestOfCandidate> candidates,
+  ) {
+    final clusters = <List<BestOfCandidate>>[];
+    var start = 0;
+    while (start < candidates.length) {
+      var end = start + 1;
+      while (end < candidates.length &&
+          _compareCandidatePrimary(candidates[start], candidates[end]) == 0) {
+        end++;
+      }
+      final crossesAdvancementBoundary =
+          start < (widget.stage.qualificationPlan?.extraCount ?? 0) &&
+          end > (widget.stage.qualificationPlan?.extraCount ?? 0);
+      if (end - start > 1 && !crossesAdvancementBoundary) {
+        final cluster = candidates.sublist(start, end);
+        final order = widget.savedCrossGroupTieOrder;
+        final ids = cluster
+            .map((candidate) => candidate.standing.player.tournamentIdentity)
+            .toSet();
+        final alreadyResolved = ids.every(order.contains);
+        if (!alreadyResolved) clusters.add(cluster);
+      }
+      start = end;
+    }
+    return clusters;
+  }
+
+  bool _baseCandidateGroupsComplete(List<BestOfCandidate> candidates) =>
+      candidates.every((candidate) {
+        final group = widget.stage.groups[candidate.groupNumber - 1];
+        return group.matches
+            .where((match) => match.label != 'Beste-N Decider')
+            .every((match) => match.hasResult);
+      });
+
+  bool _bestOfDecidersComplete(List<BestOfCandidate> candidates) {
+    for (var first = 0; first < candidates.length; first++) {
+      for (var second = first + 1; second < candidates.length; second++) {
+        final a = candidates[first].standing.player;
+        final b = candidates[second].standing.player;
+        final matches = widget.stage.groups.expand((group) => group.matches);
+        final decider = matches.where(
+          (match) =>
+              match.isDecider &&
+              match.label == 'Beste-N Decider' &&
+              ((match.homePlayer == a && match.awayPlayer == b) ||
+                  (match.homePlayer == b && match.awayPlayer == a)),
+        );
+        if (decider.isEmpty || decider.any((match) => !match.hasResult)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  bool _bestOfDecidersScheduled(List<BestOfCandidate> candidates) {
+    for (var first = 0; first < candidates.length; first++) {
+      for (var second = first + 1; second < candidates.length; second++) {
+        final a = candidates[first].standing.player;
+        final b = candidates[second].standing.player;
+        final hasDecider = widget.stage.groups
+            .expand((group) => group.matches)
+            .any(
+              (match) =>
+                  match.isDecider &&
+                  match.label == 'Beste-N Decider' &&
+                  ((match.homePlayer == a && match.awayPlayer == b) ||
+                      (match.homePlayer == b && match.awayPlayer == a)),
+            );
+        if (!hasDecider) return false;
+      }
+    }
+    return true;
   }
 
   int _tieDrawKey(String value) {
@@ -203,6 +301,8 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
 
     candidates.sort(_compareCandidates);
     final allComplete = _allCandidateGroupsComplete(candidates);
+    final baseComplete = _baseCandidateGroupsComplete(candidates);
+    final tieClusters = _unresolvedTieClusters(candidates);
 
     // Dieselben Farben wie in den Abschlusstabellen: dunkles Gruen mit hellem
     // Text fuer sichere Plaetze, ein helleres Gruen bzw. ein dunkles Gruen fuer
@@ -348,6 +448,81 @@ class _BestOfComparisonTableState extends State<BestOfComparisonTable> {
                   ),
                 ),
               ),
+              if (widget.onResolveGeneralTie != null &&
+                  baseComplete &&
+                  tieClusters.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final cluster in tieClusters)
+                        Builder(
+                          builder: (context) {
+                            final decidersComplete = _bestOfDecidersComplete(
+                              cluster,
+                            );
+                            final decidersScheduled = _bestOfDecidersScheduled(
+                              cluster,
+                            );
+                            final scheduleDeciders =
+                                widget.generalTieResolutionMode ==
+                                    'direct_decider' &&
+                                !decidersScheduled;
+                            final decidersRunning =
+                                widget.generalTieResolutionMode ==
+                                    'direct_decider' &&
+                                decidersScheduled &&
+                                !decidersComplete;
+                            if (widget.generalTieResolutionMode ==
+                                    'direct_decider' &&
+                                !scheduleDeciders &&
+                                !decidersRunning &&
+                                !allComplete) {
+                              return const SizedBox.shrink();
+                            }
+                            return OutlinedButton.icon(
+                              key: ValueKey(
+                                'cross-group-tie-${cluster.map((candidate) => candidate.groupNumber).join('-')}',
+                              ),
+                              onPressed: decidersRunning
+                                  ? null
+                                  : () => widget.onResolveGeneralTie!(
+                                      widget.stage,
+                                      cluster,
+                                    ),
+                              icon: Icon(
+                                scheduleDeciders || decidersRunning
+                                    ? decidersRunning
+                                          ? Icons.hourglass_top
+                                          : Icons.sports
+                                    : widget.generalTieResolutionMode ==
+                                              'manual' ||
+                                          widget.generalTieResolutionMode ==
+                                              'direct_decider'
+                                    ? Icons.reorder
+                                    : Icons.shuffle,
+                              ),
+                              label: Text(
+                                scheduleDeciders || decidersRunning
+                                    ? decidersRunning
+                                          ? 'Stechen im Vergleich läuft'
+                                          : 'Stechen im Vergleich ansetzen'
+                                    : widget.generalTieResolutionMode ==
+                                          'direct_decider'
+                                    ? 'Gleichstand manuell ordnen'
+                                    : widget.generalTieResolutionMode ==
+                                          'manual'
+                                    ? 'Gleichstand im Vergleich ordnen'
+                                    : 'Gleichstand im Vergleich auslosen',
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         );

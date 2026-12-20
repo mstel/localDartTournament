@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../domain/tournament_models.dart';
 import '../../domain/engines/group_tie_breaker_engine.dart';
+import '../../domain/engines/tournament_engine.dart';
 
 /// Swiss scoring and pairing. Tie-break order is supplied by the tournament;
 /// future rounds cannot be scheduled before the previous-round barrier.
@@ -12,9 +13,16 @@ class SwissEngine {
     'ratings',
   };
 
-  // Keeping at least half the complete graph available guarantees another
-  // perfect matching (an odd field includes a virtual bye opponent).
-  static int maximumRounds(int players) => (players + 1) ~/ 2;
+  // One round per unique opponent (plus one bye round for odd fields), capped
+  // by the phase slot limit.
+  static int maximumRounds(int players) {
+    if (players < 2) return 0;
+    final roundsWithoutRematches = players.isOdd ? players : players - 1;
+    final slotsPerRound = (players + 1) ~/ 2;
+    final capacityRounds =
+        TournamentEngine.maximumMatchesPerPhase ~/ slotsPerRound;
+    return min(roundsWithoutRematches, capacityRounds);
+  }
 
   static int buchholz(
     TournamentGroup group,
@@ -51,9 +59,13 @@ class SwissEngine {
         'Nicht unterstützte Swiss-Erstrunden-Algorithmusversion.',
       );
     }
-    if (players.length < 3 ||
-        rounds < 1 ||
-        rounds > maximumRounds(players.length)) {
+    if (players.length < 3 || rounds < 1) {
+      throw ArgumentError(
+        'Swiss benötigt mindestens 3 Teilnehmer und höchstens ${maximumRounds(players.length)} Runden.',
+      );
+    }
+    TournamentEngine.ensurePhaseCapacity(((players.length + 1) ~/ 2) * rounds);
+    if (rounds > maximumRounds(players.length)) {
       throw ArgumentError(
         'Swiss benötigt mindestens 3 Teilnehmer und höchstens ${maximumRounds(players.length)} Runden.',
       );
@@ -228,12 +240,13 @@ class SwissEngine {
 
       List<(TournamentPlayer, TournamentPlayer)>? pairs;
       TournamentPlayer? bye;
-      for (final candidate in <TournamentPlayer?>[
+      final byeCandidates = <TournamentPlayer?>[
         if (ranked.length.isEven)
           null
         else
           ...ranked.reversed.where((p) => !byes.contains(p)),
-      ]) {
+      ];
+      for (final candidate in byeCandidates) {
         attempts = 0;
         pairs = pair(ranked.where((p) => p != candidate).toList());
         if (pairs != null) {
@@ -248,7 +261,65 @@ class SwissEngine {
             'es ist nicht geklärt, ob eine wiederholungsfreie Paarung existiert.',
           );
         }
-        throw StateError('Swiss: Keine Paarung ohne Wiederholung möglich.');
+        for (final candidate in byeCandidates) {
+          final remaining = ranked.where((p) => p != candidate).toList();
+          var visited = 0;
+          var bestRematches = 1 << 30;
+          List<(TournamentPlayer, TournamentPlayer)>? bestPairs;
+          void search(
+            List<TournamentPlayer> players,
+            List<(TournamentPlayer, TournamentPlayer)> current,
+            int rematches,
+          ) {
+            if (rematches >= bestRematches) return;
+            if (players.isEmpty) {
+              bestRematches = rematches;
+              bestPairs = List.of(current);
+              return;
+            }
+            if (++visited > pairingSearchBudget) return;
+            final first = players.first;
+            final opponents = players.skip(1).toList()
+              ..sort((a, b) {
+                final repeatOrder = (met(first, a) ? 1 : 0).compareTo(
+                  met(first, b) ? 1 : 0,
+                );
+                if (repeatOrder != 0) return repeatOrder;
+                final scoreDistance = (points[first]! - points[a]!)
+                    .abs()
+                    .compareTo((points[first]! - points[b]!).abs());
+                return scoreDistance != 0
+                    ? scoreDistance
+                    : ranked.indexOf(a).compareTo(ranked.indexOf(b));
+              });
+            for (final opponent in opponents) {
+              final repeatsPairing = met(first, opponent) ? 1 : 0;
+              current.add((first, opponent));
+              search(
+                players
+                    .where((player) => player != first && player != opponent)
+                    .toList(),
+                current,
+                rematches + repeatsPairing,
+              );
+              current.removeLast();
+              if (bestRematches == 1) return;
+            }
+          }
+
+          search(remaining, [], 0);
+          if (bestPairs != null) {
+            pairs = bestPairs;
+            bye = candidate;
+            break;
+          }
+        }
+        if (pairs == null) {
+          throw StateError(
+            'Swiss: Keine Paarung innerhalb des Suchlimits von '
+            '$pairingSearchBudget Versuchen möglich.',
+          );
+        }
       }
       for (var i = 0; i < pairs.length; i++) {
         slots[i].homePlayer = pairs[i].$1;

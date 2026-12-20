@@ -817,6 +817,17 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     }
     if (_isKnockoutStageType(_selectedStageType)) {
       final participantCount = _knockoutParticipantCount() ?? 0;
+      final capacitySlots = switch (_selectedLossLimit) {
+        1 => tournamentEngine.knockoutMatchSlotCount(participantCount),
+        2 => tournamentEngine.doubleEliminationMatchSlotCount(participantCount),
+        _ => TripleKoEngine.materializedMatchSlotCount(
+          participantCount,
+          lossLimit: _selectedLossLimit,
+        ),
+      };
+      if (capacitySlots > TournamentEngine.maximumMatchesPerPhase) {
+        return _eliminationMatchEstimate(participantCount, _selectedLossLimit);
+      }
       final placementMatchCount = switch (_selectedLossLimit) {
         1 => _optionalPlacementMatchCount(participantCount, _placementPlaces),
         2 => PlacementEngine.buildDoubleElimination(
@@ -854,7 +865,13 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     var totalMatches = 0;
     for (var index = 0; index < groupSizes.length; index++) {
       totalMatches += playTypes[index] == 'swiss'
-          ? (groupSizes[index] ~/ 2) * repeats[index]
+          ? ((groupSizes[index] + 1) ~/ 2) *
+                repeats[index].clamp(
+                  1,
+                  SwissEngine.maximumRounds(groupSizes[index]) < 1
+                      ? 1
+                      : SwissEngine.maximumRounds(groupSizes[index]),
+                )
           : playTypes[index] == 'round_robin'
           ? _roundRobinMatchCount(
               groupSizes[index],
@@ -882,6 +899,106 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     }
 
     return totalMatches;
+  }
+
+  int _currentStageMaterializedSlotCount() {
+    if (_selectedStageType == 'kratzer') {
+      return _currentStageMatchCount();
+    }
+    if (_isKnockoutStageType(_selectedStageType)) {
+      final participantCount = _knockoutParticipantCount() ?? 0;
+      final slots = switch (_selectedLossLimit) {
+        1 => tournamentEngine.knockoutMatchSlotCount(participantCount),
+        2 => tournamentEngine.doubleEliminationMatchSlotCount(participantCount),
+        _ => TripleKoEngine.materializedMatchSlotCount(
+          participantCount,
+          lossLimit: _selectedLossLimit,
+        ),
+      };
+      if (slots > TournamentEngine.maximumMatchesPerPhase) return slots;
+      final placementMatches = switch (_selectedLossLimit) {
+        1 => _optionalPlacementMatchCount(participantCount, _placementPlaces),
+        2 => PlacementEngine.buildDoubleElimination(
+          _buildDoubleEliminationRounds(
+            List.generate(
+              participantCount,
+              (index) => TournamentPlayer.generated(index + 1),
+            ),
+            slotOrder: _knockoutSlotOrder(),
+          ),
+          _placementPlaces,
+        ).length,
+        _ => PlacementEngine.buildTripleElimination(
+          _buildTripleEliminationRounds(
+            List.generate(
+              participantCount,
+              (index) => TournamentPlayer.generated(index + 1),
+            ),
+            lossLimit: _selectedLossLimit,
+            slotOrder: _knockoutSlotOrder(),
+          ),
+          _placementPlaces,
+          lossLimit: _selectedLossLimit,
+        ).length,
+      };
+      return slots + placementMatches;
+    }
+
+    final groupSizes = _calculateGroupSizes();
+    final repeats = _roundRobinRepeatsForGroupSizes(groupSizes);
+    final playTypes = _playTypesForGroupSizes(groupSizes);
+    final gameLimits = _gameLimitsForGroupSizes(groupSizes);
+    final qualificationPlan = _groupQualificationPlan();
+    var totalSlots = 0;
+    for (var index = 0; index < groupSizes.length; index++) {
+      final groupSize = groupSizes[index];
+      final requiredRank = _requiredRankForCurrentGroup(
+        index,
+        qualificationPlan,
+      );
+      final slots = switch (playTypes[index]) {
+        'swiss' =>
+          ((groupSize + 1) ~/ 2) *
+              repeats[index].clamp(1, SwissEngine.maximumRounds(groupSize)),
+        'round_robin' => _roundRobinMatchCount(
+          groupSize,
+          repeats[index],
+          maxGamesPerPlayer: gameLimits[index],
+        ),
+        'mini_knockout' => tournamentEngine.knockoutMatchSlotCount(
+          groupSize,
+          qualifyingRank: _placementPlaces.isEmpty ? requiredRank : 1,
+        ),
+        'double_knockout' => tournamentEngine.doubleEliminationMatchSlotCount(
+          groupSize,
+        ),
+        'triple_knockout' => TripleKoEngine.materializedMatchSlotCount(
+          groupSize,
+        ),
+        _ => tournamentEngine.knockoutMatchSlotCount(
+          groupSize,
+          qualifyingRank: requiredRank,
+        ),
+      };
+      totalSlots += slots;
+      if (totalSlots > TournamentEngine.maximumMatchesPerPhase) {
+        return totalSlots;
+      }
+      if (playTypes[index] == 'mini_knockout') {
+        if (_placementPlaces.isNotEmpty) {
+          totalSlots += _optionalPlacementMatchCount(groupSize, {
+            ..._placementPlaces,
+            if (requiredRank.isOdd && requiredRank >= 3) requiredRank,
+          });
+        } else if (requiredRank.isOdd && requiredRank >= 3) {
+          totalSlots += _buildPlacementMatchesForPlayers(
+            groupSize,
+            requiredRank,
+          ).length;
+        }
+      }
+    }
+    return totalSlots;
   }
 
   bool get _hasKratzerStage =>
@@ -927,7 +1044,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     return [
       for (var index = 0; index < groupSizes.length; index++)
         playTypes[index] == 'swiss'
-            ? '${repeats[index]} Runden · ${(groupSizes[index] ~/ 2) * repeats[index]} Begegnungen'
+            ? '${repeats[index].clamp(1, SwissEngine.maximumRounds(groupSizes[index]) < 1 ? 1 : SwissEngine.maximumRounds(groupSizes[index]))} Runden · ${((groupSizes[index] + 1) ~/ 2) * repeats[index].clamp(1, SwissEngine.maximumRounds(groupSizes[index]) < 1 ? 1 : SwissEngine.maximumRounds(groupSizes[index]))} Begegnungen'
             : playTypes[index] == 'round_robin'
             ? '${groupLabel(index + 1)} ${_roundRobinMatchCount(groupSizes[index], repeats[index], maxGamesPerPlayer: _gameLimitsForGroupSizes(groupSizes)[index])} Begegnungen insgesamt${_gameLimitsForGroupSizes(groupSizes)[index] == null ? '' : ' · maximal ${_gameLimitsForGroupSizes(groupSizes)[index]} pro Teilnehmer'}'
             : '${groupLabel(index + 1)} ${_groupEliminationMatchEstimate(groupSizes[index], _lossLimitForGroupPlayType(playTypes[index]), _requiredRankForCurrentGroup(index, qualificationPlan))}',
@@ -1962,7 +2079,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       );
       return;
     }
-    if (_currentStageMatchCount() > TournamentEngine.maximumMatchesPerPhase) {
+    if (_currentStageMaterializedSlotCount() >
+        TournamentEngine.maximumMatchesPerPhase) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -3155,6 +3273,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     if (players.length < 2) {
       return const [];
     }
+    TournamentEngine.ensurePhaseCapacity(
+      tournamentEngine.knockoutMatchSlotCount(players.length),
+    );
 
     var bracketSize = 2;
     while (bracketSize < players.length) {
@@ -3897,7 +4018,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     onPressed:
                         (_stages.any((stage) => stage.type == 'kratzer') &&
                                 _editingStageIndex == null) ||
-                            _currentStageMatchCount() >
+                            _currentStageMaterializedSlotCount() >
                                 TournamentEngine.maximumMatchesPerPhase
                         ? null
                         : _saveStage,
@@ -4384,6 +4505,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                     ),
                   StageMatchCountPreview(
                     matchCount: _currentStageMatchCount(),
+                    materializedMatchSlotCount:
+                        _currentStageMaterializedSlotCount(),
                     details: _currentStageMatchDetails(),
                   ),
                   const SizedBox(height: 12),
@@ -4667,6 +4790,8 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   const SizedBox(height: 12),
                   StageMatchCountPreview(
                     matchCount: _currentStageMatchCount(),
+                    materializedMatchSlotCount:
+                        _currentStageMaterializedSlotCount(),
                     details: _currentStageMatchDetails(),
                   ),
                 ],
@@ -4676,7 +4801,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                   onPressed:
                       (_stages.any((stage) => stage.type == 'kratzer') &&
                               _editingStageIndex == null) ||
-                          _currentStageMatchCount() >
+                          _currentStageMaterializedSlotCount() >
                               TournamentEngine.maximumMatchesPerPhase ||
                           _loadingEloRatingsForSeeding
                       ? null

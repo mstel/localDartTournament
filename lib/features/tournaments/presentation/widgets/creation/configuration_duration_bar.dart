@@ -5,6 +5,8 @@ import '../../../application/configuration_duration_estimator.dart';
 import '../../../domain/engines/tournament_engine.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../domain/tournament_planning_parameters.dart';
+import '../../../application/tournament_timing.dart';
+import '../../../data/tournament_storage.dart';
 import '../../../../settings/data/planning_settings_storage.dart';
 
 class ConfigurationDurationBar extends StatefulWidget {
@@ -34,6 +36,7 @@ class _ConfigurationDurationBarState extends State<ConfigurationDurationBar> {
   String? _signature;
   int? _minutes;
   ConfigurationEstimate? _estimate;
+  Map<String, double> _historicalMatchMinutesByFormat = const {};
   bool _loading = true;
   String? _error;
   TournamentPlanningParameters? _parameters;
@@ -48,7 +51,22 @@ class _ConfigurationDurationBarState extends State<ConfigurationDurationBar> {
   Future<void> _load() async {
     try {
       _parameters = widget.parameters ?? await PlanningSettingsStorage().load();
-      if (mounted) _schedule();
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _schedule();
+        });
+      }
+      try {
+        final tournaments = await TournamentStorage().loadTournaments();
+        _historicalMatchMinutesByFormat =
+            TournamentTiming.historicalMatchMinutesByFormat(tournaments);
+      } catch (_) {
+        _historicalMatchMinutesByFormat = const {};
+      }
+      if (mounted) {
+        _signature = null;
+        _schedule();
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -97,6 +115,7 @@ class _ConfigurationDurationBarState extends State<ConfigurationDurationBar> {
           widget.stages,
           widget.boards,
           _parameters!,
+          historicalMatchMinutesByFormat: _historicalMatchMinutesByFormat,
         );
         if (mounted) {
           setState(() {

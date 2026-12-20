@@ -418,6 +418,10 @@ TournamentRunStage _runStageFromJson(Map<String, dynamic> json) {
     ),
     allowTieBreakDeciders: json['allowTieBreakDeciders'] as bool? ?? false,
     tieResolutionMode: json['tieResolutionMode'] as String?,
+    tieDeciderMode: switch (json['tieDeciderMode']) {
+      'shared' => 'shared',
+      _ => 'round_robin',
+    },
     tieBreakGameFormat: json['tieBreakGameFormat'] is Map<String, dynamic>
         ? TournamentGameFormat.fromJson(
             json['tieBreakGameFormat'] as Map<String, dynamic>,
@@ -778,6 +782,7 @@ class TournamentStage {
     this.knockoutSlotOrder = const [],
     this.knockoutSeedingMode = 'cross',
     this.knockoutDrawOnStart = false,
+    this.generalTieResolutionMode = 'random',
     this.qualifiersByGroup = const [],
     this.fixedQualifiersByGroup = const [],
     this.extraQualifierRank,
@@ -912,6 +917,8 @@ class TournamentStage {
       knockoutSlotOrder: _nullableIntListFromJson(json['knockoutSlotOrder']),
       knockoutSeedingMode: json['knockoutSeedingMode'] as String? ?? 'cross',
       knockoutDrawOnStart: json['knockoutDrawOnStart'] as bool? ?? false,
+      generalTieResolutionMode:
+          json['generalTieResolutionMode'] as String? ?? 'random',
       qualifiersByGroup: storedExtraGroups,
       fixedQualifiersByGroup: storedFixedByGroup,
       extraQualifierRank: storedExtraRank,
@@ -1005,6 +1012,7 @@ class TournamentStage {
   final List<int?> knockoutSlotOrder;
   final String knockoutSeedingMode;
   final bool knockoutDrawOnStart;
+  final String generalTieResolutionMode;
   final List<int> qualifiersByGroup;
   final List<int> fixedQualifiersByGroup;
   final int? extraQualifierRank;
@@ -1066,6 +1074,7 @@ class TournamentStage {
       'knockoutSlotOrder': knockoutSlotOrder,
       'knockoutSeedingMode': knockoutSeedingMode,
       'knockoutDrawOnStart': knockoutDrawOnStart,
+      'generalTieResolutionMode': generalTieResolutionMode,
       'qualifiersByGroup': qualifiersByGroup,
       'fixedQualifiersByGroup': fixedQualifiersByGroup,
       'extraQualifierRank': extraQualifierRank,
@@ -1099,6 +1108,7 @@ class TournamentStage {
     List<int?>? knockoutSlotOrder,
     String? knockoutSeedingMode,
     bool? knockoutDrawOnStart,
+    String? generalTieResolutionMode,
     String? qualificationAdvancementPolicy,
     int? qualifiedParticipantCount,
     List<int>? qualifiersByGroup,
@@ -1177,6 +1187,8 @@ class TournamentStage {
     knockoutSlotOrder: knockoutSlotOrder ?? this.knockoutSlotOrder,
     knockoutSeedingMode: knockoutSeedingMode ?? this.knockoutSeedingMode,
     knockoutDrawOnStart: knockoutDrawOnStart ?? this.knockoutDrawOnStart,
+    generalTieResolutionMode:
+        generalTieResolutionMode ?? this.generalTieResolutionMode,
     qualifiersByGroup: qualifiersByGroup ?? this.qualifiersByGroup,
     fixedQualifiersByGroup:
         fixedQualifiersByGroup ?? this.fixedQualifiersByGroup,
@@ -1206,6 +1218,7 @@ class TournamentStage {
     required String seedingMode,
     required int? advancingCount,
     required List<int> placementPlaces,
+    String? generalTieResolutionMode,
   }) => TournamentStage(
     name: name,
     type: type,
@@ -1247,6 +1260,8 @@ class TournamentStage {
     knockoutSlotOrder: slotOrder,
     knockoutSeedingMode: seedingMode,
     knockoutDrawOnStart: knockoutDrawOnStart,
+    generalTieResolutionMode:
+        generalTieResolutionMode ?? this.generalTieResolutionMode,
     qualifiersByGroup: qualifiersByGroup,
     fixedQualifiersByGroup: fixedQualifiersByGroup,
     extraQualifierRank: extraQualifierRank,
@@ -1264,6 +1279,7 @@ class TournamentStage {
     required int? advancingCount,
     required String seedingMode,
     required List<int> placementPlaces,
+    String? generalTieResolutionMode,
     int? bracketSize,
   }) => withKnockoutPlan(
     participantCount: knockoutParticipantCount ?? 0,
@@ -1273,6 +1289,8 @@ class TournamentStage {
     seedingMode: seedingMode,
     advancingCount: advancingCount,
     placementPlaces: placementPlaces,
+    generalTieResolutionMode:
+        generalTieResolutionMode ?? this.generalTieResolutionMode,
   );
 
   /// Wendet die während des Laufs editierbaren Regeloptionen an.
@@ -1292,6 +1310,7 @@ class TournamentStage {
     required int? knockoutAdvancingCount,
     int? knockoutBracketSize,
     required String knockoutSeedingMode,
+    String? generalTieResolutionMode,
     required List<int> placementPlaces,
   }) => TournamentStage(
     name: name,
@@ -1334,6 +1353,8 @@ class TournamentStage {
     knockoutSlotOrder: knockoutSlotOrder,
     knockoutSeedingMode: knockoutSeedingMode,
     knockoutDrawOnStart: knockoutDrawOnStart,
+    generalTieResolutionMode:
+        generalTieResolutionMode ?? this.generalTieResolutionMode,
     qualifiersByGroup: qualifiersByGroup,
     fixedQualifiersByGroup: fixedQualifiersByGroup,
     extraQualifierRank: extraQualifierRank,
@@ -1767,7 +1788,8 @@ class CreatedTournament {
           continue;
         }
         if (match.matchOutcome == MatchOutcome.walkover ||
-            match.matchOutcome == MatchOutcome.forfeit) {
+            match.matchOutcome == MatchOutcome.forfeit ||
+            match.matchOutcome == MatchOutcome.disqualified) {
           if (MatchResultPolicy.validateCompletedMatch(
                 match: match,
                 format: format,
@@ -2006,6 +2028,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
     required this.tieBreakers,
     this.allowTieBreakDeciders = false,
     this.tieResolutionMode,
+    this.tieDeciderMode = 'round_robin',
     this.tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1),
   });
 
@@ -2015,6 +2038,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
   final List<String> tieBreakers;
   final bool allowTieBreakDeciders;
   final String? tieResolutionMode;
+  final String tieDeciderMode;
   final TournamentGameFormat tieBreakGameFormat;
 
   Map<String, dynamic> toJson() {
@@ -2028,6 +2052,7 @@ class GroupTournamentRunStage extends TournamentRunStage {
       'tieBreakerConfigVersion': 2,
       'allowTieBreakDeciders': allowTieBreakDeciders,
       if (tieResolutionMode != null) 'tieResolutionMode': tieResolutionMode,
+      'tieDeciderMode': tieDeciderMode,
       'tieBreakGameFormat': tieBreakGameFormat.toJson(),
     };
   }
@@ -2175,6 +2200,8 @@ class TournamentGroup {
     this.eliminationLossLimit = 1,
     this.finalEndsTournament = false,
     this.tieResolutionSeed = 0,
+    this.tieResolutionMode,
+    this.tieManualOrder = const [],
   });
 
   final String name;
@@ -2186,6 +2213,8 @@ class TournamentGroup {
   final int eliminationLossLimit;
   final bool finalEndsTournament;
   int tieResolutionSeed;
+  String? tieResolutionMode;
+  List<String> tieManualOrder;
 
   factory TournamentGroup.fromJson(Map<String, dynamic> json) {
     final storedMatches = _mapListFromJson(
@@ -2230,6 +2259,8 @@ class TournamentGroup {
       eliminationLossLimit: json['eliminationLossLimit'] as int? ?? 1,
       finalEndsTournament: json['finalEndsTournament'] as bool? ?? false,
       tieResolutionSeed: json['tieResolutionSeed'] as int? ?? 0,
+      tieResolutionMode: json['tieResolutionMode'] as String?,
+      tieManualOrder: _stringListFromJson(json['tieManualOrder']),
     );
   }
 
@@ -2248,6 +2279,8 @@ class TournamentGroup {
       'eliminationLossLimit': eliminationLossLimit,
       'finalEndsTournament': finalEndsTournament,
       if (tieResolutionSeed != 0) 'tieResolutionSeed': tieResolutionSeed,
+      if (tieResolutionMode != null) 'tieResolutionMode': tieResolutionMode,
+      if (tieManualOrder.isNotEmpty) 'tieManualOrder': tieManualOrder,
     };
   }
 }
@@ -2305,7 +2338,16 @@ class KratzerLifeChange {
 /// `walkover` or `forfeit` may carry a winner without a played-leg score.
 /// `abandoned` remains unresolved until replayed; `voided` is resolved but
 /// contributes no result to standings.
-enum MatchOutcome { regular, draw, walkover, forfeit, abandoned, voided }
+enum MatchOutcome {
+  regular,
+  draw,
+  walkover,
+  forfeit,
+  disqualified,
+  sharedDecider,
+  abandoned,
+  voided,
+}
 
 class GroupMatch {
   GroupMatch({
@@ -2322,6 +2364,7 @@ class GroupMatch {
     this.awaySets,
     this.matchOutcome = MatchOutcome.regular,
     this.outcomeWinnerParticipantId,
+    this.outcomeReason,
     this.allowsBye = false,
     this.placementKey,
     this.placementRank,
@@ -2364,6 +2407,7 @@ class GroupMatch {
       awaySets: json['awaySets'] as int?,
       matchOutcome: _matchOutcomeFromJson(json['matchOutcome']),
       outcomeWinnerParticipantId: json['outcomeWinnerParticipantId'] as String?,
+      outcomeReason: json['outcomeReason'] as String?,
       allowsBye: json['allowsBye'] as bool? ?? false,
       placementKey: json['placementKey'] as String?,
       placementRank: json['placementRank'] as int?,
@@ -2421,6 +2465,7 @@ class GroupMatch {
   int? awaySets;
   MatchOutcome matchOutcome;
   String? outcomeWinnerParticipantId;
+  String? outcomeReason;
   bool get hasSetScore => homeSets != null && awaySets != null;
   int? get homeScore => hasSetScore ? homeSets : homeLegs;
   int? get awayScore => hasSetScore ? awaySets : awayLegs;
@@ -2443,6 +2488,10 @@ class GroupMatch {
       ? 'Walkover · ${winner?.name ?? 'Sieger unbekannt'}'
       : matchOutcome == MatchOutcome.forfeit
       ? 'Aufgabe · ${winner?.name ?? 'Sieger unbekannt'}'
+      : matchOutcome == MatchOutcome.disqualified
+      ? 'Disqualifiziert · ${winner?.name ?? 'Sieger unbekannt'}${outcomeReason == null || outcomeReason!.trim().isEmpty ? '' : ' · ${outcomeReason!.trim()}'}'
+      : matchOutcome == MatchOutcome.sharedDecider
+      ? 'Gemeinsames Stechen · ${winner?.name ?? 'Sieger unbekannt'}'
       : matchOutcome == MatchOutcome.abandoned
       ? 'Abgebrochen · Wiederholung erforderlich'
       : matchOutcome == MatchOutcome.voided
@@ -2473,6 +2522,7 @@ class GroupMatch {
   void clearOutcome() {
     matchOutcome = MatchOutcome.regular;
     outcomeWinnerParticipantId = null;
+    outcomeReason = null;
   }
 
   void markWalkover(TournamentPlayer winner) {
@@ -2509,6 +2559,45 @@ class GroupMatch {
     outcomeWinnerParticipantId = winner.tournamentIdentity;
   }
 
+  void markDisqualified(TournamentPlayer remainingWinner, {String? reason}) {
+    if (!hasPlayers ||
+        (remainingWinner != homePlayer && remainingWinner != awayPlayer)) {
+      throw ArgumentError(
+        'Disqualifikation benötigt ein offenes Match und einen Matchsieger.',
+      );
+    }
+    clearOutcome();
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    finishedAt = finishedAt ?? DateTime.now();
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.disqualified;
+    outcomeWinnerParticipantId = remainingWinner.tournamentIdentity;
+    outcomeReason = reason?.trim();
+  }
+
+  void markSharedDecider(TournamentPlayer winner) {
+    if (!isDecider ||
+        players.length < 2 ||
+        players.length > 4 ||
+        !players.contains(winner)) {
+      throw ArgumentError(
+        'Ein gemeinsames Stechen benötigt 2–4 Teilnehmende und einen '
+        'Teilnehmer aus dem Stechen.',
+      );
+    }
+    homeLegs = null;
+    awayLegs = null;
+    homeSets = null;
+    awaySets = null;
+    isAnnulled = false;
+    matchOutcome = MatchOutcome.sharedDecider;
+    outcomeWinnerParticipantId = winner.tournamentIdentity;
+    finishedAt = finishedAt ?? DateTime.now();
+  }
+
   void markAbandoned() {
     if (!hasPlayers || isResolved) {
       throw StateError('Abbruchstatus benötigt ein offenes Match.');
@@ -2537,17 +2626,24 @@ class GroupMatch {
 
   bool get countsForStatistics =>
       hasResult &&
+      !isDecider &&
       !isKratzer &&
       !withdrawalIgnored &&
       manualScratchAdjustment == 0;
 
   bool get hasPlayers => isKratzer
       ? players.length >= 2 && players.length <= 6
+      : isDecider && players.isNotEmpty
+      ? players.length >= 2 && players.length <= 4
       : homePlayer != null && awayPlayer != null;
   String get participantLabel => isKratzer
       ? players.map((player) => player.name).join(' · ')
+      : isDecider && players.isNotEmpty
+      ? players.map((player) => player.name).join(' · ')
       : '${homePlayer?.name ?? 'Offen'} – ${awayPlayer?.name ?? 'Offen'}';
   String get participantShortLabel => isKratzer
+      ? players.map((player) => player.shortDisplayName).join(' · ')
+      : isDecider && players.isNotEmpty
       ? players.map((player) => player.shortDisplayName).join(' · ')
       : '${homePlayer?.shortDisplayName ?? 'Offen'} – ${awayPlayer?.shortDisplayName ?? 'Offen'}';
   bool get hasScore => isKratzer
@@ -2563,14 +2659,22 @@ class GroupMatch {
             matchOutcome != MatchOutcome.abandoned &&
             matchOutcome != MatchOutcome.voided &&
             (matchOutcome == MatchOutcome.walkover ||
-                    matchOutcome == MatchOutcome.forfeit
+                    matchOutcome == MatchOutcome.forfeit ||
+                    matchOutcome == MatchOutcome.disqualified ||
+                    matchOutcome == MatchOutcome.sharedDecider
                 ? hasPlayers &&
                       outcomeWinnerParticipantId != null &&
                       outcomeWinnerParticipantId!.isNotEmpty &&
                       (outcomeWinnerParticipantId ==
                               homePlayer?.tournamentIdentity ||
                           outcomeWinnerParticipantId ==
-                              awayPlayer?.tournamentIdentity)
+                              awayPlayer?.tournamentIdentity ||
+                          (matchOutcome == MatchOutcome.sharedDecider &&
+                              players.any(
+                                (player) =>
+                                    player.tournamentIdentity ==
+                                    outcomeWinnerParticipantId,
+                              )))
                 : matchOutcome == MatchOutcome.draw
                 ? hasScore && homeScore == awayScore
                 : hasScore);
@@ -2598,13 +2702,22 @@ class GroupMatch {
       return null;
     }
     if (matchOutcome == MatchOutcome.walkover ||
-        matchOutcome == MatchOutcome.forfeit) {
+        matchOutcome == MatchOutcome.forfeit ||
+        matchOutcome == MatchOutcome.disqualified ||
+        matchOutcome == MatchOutcome.sharedDecider) {
       if (!hasResult) return null;
       if (outcomeWinnerParticipantId == homePlayer?.tournamentIdentity) {
         return homePlayer;
       }
       if (outcomeWinnerParticipantId == awayPlayer?.tournamentIdentity) {
         return awayPlayer;
+      }
+      if (matchOutcome == MatchOutcome.sharedDecider) {
+        for (final player in players) {
+          if (player.tournamentIdentity == outcomeWinnerParticipantId) {
+            return player;
+          }
+        }
       }
       return null;
     }
@@ -2647,6 +2760,8 @@ class GroupMatch {
         'matchOutcome': matchOutcome.name,
       if (outcomeWinnerParticipantId != null)
         'outcomeWinnerParticipantId': outcomeWinnerParticipantId,
+      if (outcomeReason != null && outcomeReason!.trim().isNotEmpty)
+        'outcomeReason': outcomeReason!.trim(),
       'allowsBye': allowsBye,
       'placementKey': placementKey,
       'placementRank': placementRank,

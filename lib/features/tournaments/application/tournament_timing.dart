@@ -8,6 +8,57 @@ import '../../league/application/league_board_runtime.dart';
 import '../../settings/data/planning_settings_storage.dart';
 
 class TournamentTiming {
+  static const historicalMatchSampleMinimum = 5;
+
+  static Map<String, double> historicalMatchMinutesByFormat(
+    List<CreatedTournament> tournaments,
+  ) {
+    final samples = <String, List<double>>{};
+    for (final tournament in tournaments) {
+      for (
+        var stageIndex = 0;
+        stageIndex < tournament.runStages.length;
+        stageIndex++
+      ) {
+        if (stageIndex >= tournament.stages.length) continue;
+        final format = tournament.stages[stageIndex].gameFormat;
+        final stageMatches = matches(tournament, stageIndex: stageIndex);
+        for (final match in stageMatches) {
+          if (!match.hasResult ||
+              match.isAnnulled ||
+              match.startedAt == null ||
+              match.finishedAt == null ||
+              match.finishedAt!.isBefore(match.startedAt!)) {
+            continue;
+          }
+          final seconds = match.finishedAt!
+              .difference(match.startedAt!)
+              .inSeconds;
+          if (seconds < 1) continue;
+          samples
+              .putIfAbsent(_formatDurationKey(format), () => [])
+              .add(seconds / 60);
+        }
+      }
+    }
+    final result = <String, double>{};
+    for (final entry in samples.entries) {
+      if (entry.value.length < historicalMatchSampleMinimum) continue;
+      final sorted = List<double>.of(entry.value)..sort();
+      final middle = sorted.length ~/ 2;
+      result[entry.key] = sorted.length.isOdd
+          ? sorted[middle]
+          : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+    return result;
+  }
+
+  static String formatDurationKey(TournamentGameFormat format) =>
+      _formatDurationKey(format);
+
+  static String _formatDurationKey(TournamentGameFormat format) =>
+      '${format.x01Score}|${format.checkoutType}|'
+      '${format.bestOfLegs}|${format.bestOfSets}';
   static Future<void> prepare(
     CreatedTournament tournament, {
     TournamentPlanningParameters? parameters,
@@ -36,13 +87,38 @@ class TournamentTiming {
     capture(tournament, effectiveParameters, games: games);
   }
 
-  static List<GroupMatch> matches(CreatedTournament tournament) =>
-      tournament.leagueMatch != null
-      ? LeagueBoardRuntime(tournament).matches
-      : const OrderOfPlayController()
-            .entries(tournament)
-            .map((e) => e.match)
-            .toList();
+  static List<GroupMatch> matches(
+    CreatedTournament tournament, {
+    int? stageIndex,
+  }) {
+    if (stageIndex != null) {
+      if (stageIndex < 0 || stageIndex >= tournament.runStages.length) {
+        return const [];
+      }
+      final stage = tournament.runStages[stageIndex];
+      if (stage is GroupTournamentRunStage) {
+        return [
+          for (final group in stage.groups) ...group.matches,
+          for (final group in stage.groups) ...group.placementMatches,
+          for (final group in stage.groups)
+            ...group.knockoutRounds.expand((round) => round),
+        ];
+      }
+      if (stage is KnockoutTournamentRunStage) {
+        return [
+          for (final round in stage.rounds) ...round,
+          ...stage.placementMatches,
+        ];
+      }
+      return const [];
+    }
+    return tournament.leagueMatch != null
+        ? LeagueBoardRuntime(tournament).matches
+        : const OrderOfPlayController()
+              .entries(tournament)
+              .map((e) => e.match)
+              .toList();
+  }
 
   /// Alle Partien, die von Anfang an im Spielplan vorgesehen sind.
   ///

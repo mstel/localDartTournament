@@ -1,4 +1,5 @@
 import '../tournament_models.dart';
+import 'board_schedule_validator.dart';
 import 'group_board_assignment.dart';
 import 'schedule_priority_engine.dart';
 
@@ -9,7 +10,7 @@ class PlayEntry {
   final String origin;
   final String? groupKey;
   Set<String> get players => {
-    if (match.isKratzer)
+    if (match.isKratzer || (match.isDecider && match.players.isNotEmpty))
       ...match.players.expand(
         (player) => player.individuals.map((p) => p.tournamentIdentity),
       ),
@@ -80,6 +81,10 @@ class BoardSchedulingEngine {
     }
     final normalizedStrategy = strategy.trim().toLowerCase();
     final pending = List<PlayEntry>.from(ready);
+    final runningPlayers = <String>{
+      for (final entry in running) ...entry.players,
+    };
+    pending.removeWhere((entry) => entry.players.any(runningPlayers.contains));
     final lastPlayed = <String, int>{};
     for (var i = 0; i < finished.length; i++) {
       if (!finished[i].match.hasResult) continue;
@@ -326,6 +331,14 @@ class BoardSchedulingEngine {
         }
       }
       block++;
+    }
+    final issues = const BoardScheduleValidator().validate(
+      planned: planned,
+      running: running,
+      boardCount: boardCount,
+    );
+    if (issues.isNotEmpty) {
+      throw StateError(issues.map((issue) => issue.message).join(' '));
     }
     return planned;
   }

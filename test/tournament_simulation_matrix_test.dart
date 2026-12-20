@@ -66,6 +66,63 @@ void main() {
       );
     });
 
+    test('double-KO reset final follows the configured final policy', () {
+      TournamentSimulationScenario scenario(bool finalEndsTournament) =>
+          TournamentSimulationScenario(
+            name: 'Double-KO final ends: $finalEndsTournament',
+            playerCount: 4,
+            stages: [
+              SimulationEliminationStageSpec(
+                name: 'Double-KO',
+                qualifiers: 1,
+                lossLimit: 2,
+                finalEndsTournament: finalEndsTournament,
+              ),
+            ],
+          );
+
+      final engine = TournamentSimulationEngine();
+      int? resetSeed;
+      for (var seed = 0; seed < 128; seed++) {
+        final report = engine.run(
+          scenario(false),
+          seed: seed,
+          randomResults: true,
+        );
+        if (report.stageReports.single.matches.any(
+          (match) => match.label == 'Reset Final',
+        )) {
+          resetSeed = seed;
+          break;
+        }
+      }
+      expect(resetSeed, isNotNull);
+
+      final resetReport = engine.run(
+        scenario(false),
+        seed: resetSeed!,
+        randomResults: true,
+      );
+      final decisiveReport = engine.run(
+        scenario(true),
+        seed: resetSeed,
+        randomResults: true,
+      );
+      expect(
+        resetReport.stageReports.single.matches.any(
+          (match) => match.label == 'Reset Final',
+        ),
+        isTrue,
+      );
+      expect(
+        decisiveReport.stageReports.single.matches.any(
+          (match) => match.label == 'Reset Final',
+        ),
+        isFalse,
+      );
+      expect(decisiveReport.finalPlayers, hasLength(1));
+    });
+
     test('detects impossible qualifier requests', () {
       const scenario = TournamentSimulationScenario(
         name: 'ungueltige KO-Weiterkommen',
@@ -82,6 +139,27 @@ void main() {
       expect(
         () => TournamentSimulationEngine().run(scenario),
         throwsA(isA<TournamentSimulationFailure>()),
+      );
+    });
+
+    test('rejects aggregate knockout slots over the phase cap', () {
+      final scenario = TournamentSimulationScenario(
+        name: 'Gruppen-KO-Slots über 500',
+        playerCount: 289,
+        stages: [
+          SimulationGroupStageSpec(
+            name: '17 Mini-KO-Gruppen',
+            qualifiers: 17,
+            groupSizes: List<int>.filled(17, 17),
+            playTypes: List<String>.filled(17, 'mini_knockout'),
+            fixedPerGroup: 1,
+          ),
+        ],
+      );
+
+      expect(
+        () => TournamentSimulationEngine().run(scenario),
+        throwsArgumentError,
       );
     });
 

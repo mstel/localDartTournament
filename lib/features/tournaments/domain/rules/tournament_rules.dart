@@ -43,6 +43,10 @@ class _KnockoutSeedSource {
 
 int _optionalPlacementMatchCount(int count, Iterable<int> places) {
   if (count < 4 || places.isEmpty) return 0;
+  if (tournamentEngine.knockoutMatchSlotCount(count) >
+      TournamentEngine.maximumMatchesPerPhase) {
+    return 0;
+  }
   final players = List.generate(
     count,
     (i) => TournamentPlayer.generated(i + 1),

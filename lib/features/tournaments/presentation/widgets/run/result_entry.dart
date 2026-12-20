@@ -174,6 +174,66 @@ class MatchResultTile extends StatelessWidget {
                         onPlayerTap: onPlayerTap,
                         onResultTap: canEdit ? () => onEditResult(match) : null,
                       )
+                    : match.isDecider && match.players.isNotEmpty
+                    ? Column(
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final player in match.players)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        match.hasResult &&
+                                            match.winner == player
+                                        ? const Color(0xFF174A36)
+                                        : null,
+                                    border: Border.all(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                                    ),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text(
+                                    player.name,
+                                    style: TextStyle(
+                                      color:
+                                          match.hasResult &&
+                                              match.winner == player
+                                          ? const Color(0xFF4ED9A4)
+                                          : null,
+                                      fontWeight:
+                                          match.hasResult &&
+                                              match.winner == player
+                                          ? FontWeight.bold
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          _ScoreBadge(
+                            match: match,
+                            compact: compact,
+                            onTap: canEdit
+                                ? () => onEditResult(match)
+                                : match.hasResult
+                                ? () => MatchStatisticsTapTarget.open(
+                                    context,
+                                    match,
+                                    tournament: tournament,
+                                  )
+                                : null,
+                          ),
+                        ],
+                      )
                     : Row(
                         children: [
                           Expanded(child: playerName(true)),
@@ -504,16 +564,21 @@ class _ResultDialogState extends State<ResultDialog> {
   final _bestPerformanceKey = GlobalKey<BestPerformanceEditorState>();
   late final TextEditingController _homeLegsController;
   late final TextEditingController _awayLegsController;
+  late final TextEditingController _outcomeReasonController;
   late final FocusNode _homeFocusNode;
   late final FocusNode _awayFocusNode;
 
   int get _maxLegs => widget.format.bestOfLegs ~/ 2 + 1;
+  bool get _isSharedDecider =>
+      widget.match.isDecider && widget.match.players.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     _bestPerformances = [...widget.match.bestPerformances];
-    _selectedOutcome = widget.match.matchOutcome;
+    _selectedOutcome = _isSharedDecider
+        ? MatchOutcome.sharedDecider
+        : widget.match.matchOutcome;
     _selectedOutcomeWinner = widget.match.outcomeWinnerParticipantId;
     _recordBestPerformances = _bestPerformances.isNotEmpty;
     _homeLegsController = TextEditingController(
@@ -521,6 +586,9 @@ class _ResultDialogState extends State<ResultDialog> {
     );
     _awayLegsController = TextEditingController(
       text: widget.match.awayLegs?.toString() ?? '0',
+    );
+    _outcomeReasonController = TextEditingController(
+      text: widget.match.outcomeReason ?? '',
     );
     _homeFocusNode = FocusNode();
     _awayFocusNode = FocusNode();
@@ -546,6 +614,7 @@ class _ResultDialogState extends State<ResultDialog> {
     _awayFocusNode.dispose();
     _homeLegsController.dispose();
     _awayLegsController.dispose();
+    _outcomeReasonController.dispose();
     super.dispose();
   }
 
@@ -583,14 +652,27 @@ class _ResultDialogState extends State<ResultDialog> {
     if (_selectedOutcome != MatchOutcome.regular &&
         _selectedOutcome != MatchOutcome.draw) {
       if ((_selectedOutcome == MatchOutcome.walkover ||
-              _selectedOutcome == MatchOutcome.forfeit) &&
+              _selectedOutcome == MatchOutcome.forfeit ||
+              _selectedOutcome == MatchOutcome.disqualified ||
+              _selectedOutcome == MatchOutcome.sharedDecider) &&
           _selectedOutcomeWinner == null) {
         setState(() => _error = 'Bitte den Sieger auswählen.');
+        return;
+      }
+      if (_selectedOutcome == MatchOutcome.disqualified &&
+          _outcomeReasonController.text.trim().isEmpty) {
+        setState(
+          () =>
+              _error = 'Bitte bei einer Disqualifikation einen Grund angeben.',
+        );
         return;
       }
       final outcomeError = MatchResultPolicy.validateOutcome(
         outcome: _selectedOutcome,
         winnerParticipantId: _selectedOutcomeWinner,
+        outcomeReason: _selectedOutcome == MatchOutcome.disqualified
+            ? _outcomeReasonController.text.trim()
+            : null,
         match: widget.match,
         winnerRequired: widget.requiresWinner || widget.match.isDecider,
       );
@@ -602,6 +684,9 @@ class _ResultDialogState extends State<ResultDialog> {
         MatchResult.outcomeStatus(
           outcome: _selectedOutcome,
           outcomeWinnerParticipantId: _selectedOutcomeWinner,
+          outcomeReason: _selectedOutcome == MatchOutcome.disqualified
+              ? _outcomeReasonController.text.trim()
+              : null,
         ),
       );
       return;
@@ -739,24 +824,40 @@ class _ResultDialogState extends State<ResultDialog> {
                 _error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            if (widget.allowAdministration)
+            if (widget.allowAdministration && !_isSharedDecider)
               DropdownButtonFormField<MatchOutcome>(
                 key: const ValueKey('match-outcome-selector'),
                 initialValue: _selectedOutcome,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Abschlussart'),
-                items: const [
+                items: [
                   DropdownMenuItem(
                     value: MatchOutcome.regular,
                     child: Text('Reguläres Ergebnis'),
                   ),
-                  DropdownMenuItem(
-                    value: MatchOutcome.walkover,
-                    child: Text('Walkover / Nichtantritt'),
-                  ),
-                  DropdownMenuItem(
-                    value: MatchOutcome.forfeit,
-                    child: Text('Aufgabe während des Matches'),
-                  ),
+                  if (widget.match.homePlayer != null ||
+                      widget.match.awayPlayer != null) ...[
+                    DropdownMenuItem(
+                      value: MatchOutcome.walkover,
+                      child: Text('Walkover / Nichtantritt'),
+                    ),
+                    DropdownMenuItem(
+                      value: MatchOutcome.forfeit,
+                      child: Text('Aufgabe während des Matches'),
+                    ),
+                    DropdownMenuItem(
+                      value: MatchOutcome.disqualified,
+                      child: Text('Disqualifikation · kein regulärer Sieg'),
+                    ),
+                  ],
+                  if (widget.match.isDecider &&
+                      widget.match.players.isNotEmpty &&
+                      widget.match.players.length >= 2 &&
+                      widget.match.players.length <= 4)
+                    DropdownMenuItem(
+                      value: MatchOutcome.sharedDecider,
+                      child: Text('Gemeinsames Stechen · Sieger auswählen'),
+                    ),
                   DropdownMenuItem(
                     value: MatchOutcome.abandoned,
                     child: Text('Abgebrochen · Wiederholung offen'),
@@ -771,17 +872,24 @@ class _ResultDialogState extends State<ResultDialog> {
                   _error = null;
                 }),
               ),
-            if (widget.allowAdministration &&
-                (_selectedOutcome == MatchOutcome.walkover ||
-                    _selectedOutcome == MatchOutcome.forfeit))
+            if (_isSharedDecider)
+              const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
+            if (_isSharedDecider ||
+                widget.allowAdministration &&
+                    (_selectedOutcome == MatchOutcome.walkover ||
+                        _selectedOutcome == MatchOutcome.forfeit ||
+                        _selectedOutcome == MatchOutcome.disqualified ||
+                        _selectedOutcome == MatchOutcome.sharedDecider))
               DropdownButtonFormField<String>(
                 key: const ValueKey('match-outcome-winner-selector'),
                 initialValue: _selectedOutcomeWinner,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Sieger'),
                 items: [
                   for (final player in [
                     widget.match.homePlayer,
                     widget.match.awayPlayer,
+                    ...widget.match.players,
                   ])
                     if (player != null)
                       DropdownMenuItem(
@@ -794,17 +902,28 @@ class _ResultDialogState extends State<ResultDialog> {
                   _error = null;
                 }),
               ),
-            if (widget.format.allowsDraws)
+            if (_selectedOutcome == MatchOutcome.disqualified)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextField(
+                  key: const ValueKey('match-outcome-reason'),
+                  controller: _outcomeReasonController,
+                  decoration: const InputDecoration(
+                    labelText: 'Grund der Disqualifikation',
+                    hintText: 'Optionaler Hinweis, Pflichtangabe',
+                  ),
+                  maxLines: 2,
+                  onChanged: (_) => setState(() => _error = null),
+                ),
+              ),
+            if (!_isSharedDecider && widget.format.allowsDraws)
               Text(
                 widget.match.isDecider
                     ? 'Entscheidungsspiel: bei Gleichstand ein zusätzliches Leg spielen.'
                     : 'Unentschieden: 1 Punkt je Teilnehmer',
               ),
-            Text(
-              '${widget.match.homePlayer?.name ?? 'offen'} vs '
-              '${widget.match.awayPlayer?.name ?? 'offen'}',
-            ),
-            if (provisionalWinner != null)
+            Text(widget.match.participantLabel),
+            if (!_isSharedDecider && provisionalWinner != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
@@ -816,111 +935,113 @@ class _ResultDialogState extends State<ResultDialog> {
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
-            Builder(
-              builder: (context) {
-                final maxLegs = _maxLegs;
-                return Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            key: const ValueKey('home-legs-field'),
-                            controller: _homeLegsController,
-                            focusNode: _homeFocusNode,
-                            autofocus: true,
-                            onTap: () =>
-                                _selectInitialZero(_homeLegsController),
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.next,
-                            inputFormatters: [
-                              _ScoreLimitInputFormatter(maxLegs),
-                            ],
-                            onSubmitted: (_) {
-                              _awayFocusNode.requestFocus();
-                              _selectInitialZero(_awayLegsController);
-                            },
-                            decoration: InputDecoration(
-                              border: const OutlineInputBorder(),
-                              labelText:
-                                  widget.match.homePlayer?.name ?? 'offen',
-                              suffixIcon: _stepperSuffix(
-                                _homeLegsController,
-                                maxLegs,
+            if (!_isSharedDecider) ...[
+              const SizedBox(height: 16),
+              Builder(
+                builder: (context) {
+                  final maxLegs = _maxLegs;
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              key: const ValueKey('home-legs-field'),
+                              controller: _homeLegsController,
+                              focusNode: _homeFocusNode,
+                              autofocus: true,
+                              onTap: () =>
+                                  _selectInitialZero(_homeLegsController),
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.next,
+                              inputFormatters: [
+                                _ScoreLimitInputFormatter(maxLegs),
+                              ],
+                              onSubmitted: (_) {
+                                _awayFocusNode.requestFocus();
+                                _selectInitialZero(_awayLegsController);
+                              },
+                              decoration: InputDecoration(
+                                border: const OutlineInputBorder(),
+                                labelText:
+                                    widget.match.homePlayer?.name ?? 'offen',
+                                suffixIcon: _stepperSuffix(
+                                  _homeLegsController,
+                                  maxLegs,
+                                ),
                               ),
                             ),
-                          ),
-                          if (widget.format.bestOfLegs <= 5)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: _quickLegButtons(
-                                _homeLegsController,
-                                side: 'home',
+                            if (widget.format.bestOfLegs <= 5)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: _quickLegButtons(
+                                  _homeLegsController,
+                                  side: 'home',
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            key: const ValueKey('away-legs-field'),
-                            controller: _awayLegsController,
-                            focusNode: _awayFocusNode,
-                            onTap: () =>
-                                _selectInitialZero(_awayLegsController),
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.done,
-                            inputFormatters: [
-                              _ScoreLimitInputFormatter(maxLegs),
-                            ],
-                            onSubmitted: (_) => _save(),
-                            decoration: InputDecoration(
-                              border: const OutlineInputBorder(),
-                              labelText:
-                                  widget.match.awayPlayer?.name ?? 'offen',
-                              suffixIcon: _stepperSuffix(
-                                _awayLegsController,
-                                maxLegs,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              key: const ValueKey('away-legs-field'),
+                              controller: _awayLegsController,
+                              focusNode: _awayFocusNode,
+                              onTap: () =>
+                                  _selectInitialZero(_awayLegsController),
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.done,
+                              inputFormatters: [
+                                _ScoreLimitInputFormatter(maxLegs),
+                              ],
+                              onSubmitted: (_) => _save(),
+                              decoration: InputDecoration(
+                                border: const OutlineInputBorder(),
+                                labelText:
+                                    widget.match.awayPlayer?.name ?? 'offen',
+                                suffixIcon: _stepperSuffix(
+                                  _awayLegsController,
+                                  maxLegs,
+                                ),
                               ),
                             ),
-                          ),
-                          if (widget.format.bestOfLegs <= 5)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: _quickLegButtons(
-                                _awayLegsController,
-                                side: 'away',
+                            if (widget.format.bestOfLegs <= 5)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: _quickLegButtons(
+                                  _awayLegsController,
+                                  side: 'away',
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _recordBestPerformances,
-              title: const Text('Bestleistung erfassen'),
-              onChanged: (value) => setState(() {
-                _recordBestPerformances = value ?? false;
-                if (!_recordBestPerformances) _bestPerformances = [];
-              }),
-            ),
-            if (_recordBestPerformances)
-              BestPerformanceEditor(
-                key: _bestPerformanceKey,
-                match: widget.match,
-                initial: _bestPerformances,
-                onChanged: (items) => _bestPerformances = items,
+                    ],
+                  );
+                },
               ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _recordBestPerformances,
+                title: const Text('Bestleistung erfassen'),
+                onChanged: (value) => setState(() {
+                  _recordBestPerformances = value ?? false;
+                  if (!_recordBestPerformances) _bestPerformances = [];
+                }),
+              ),
+              if (_recordBestPerformances)
+                BestPerformanceEditor(
+                  key: _bestPerformanceKey,
+                  match: widget.match,
+                  initial: _bestPerformances,
+                  onChanged: (items) => _bestPerformances = items,
+                ),
+            ],
           ],
         ),
       ),

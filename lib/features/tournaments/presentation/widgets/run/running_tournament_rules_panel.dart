@@ -38,6 +38,8 @@ class RunningRulesDraft {
          stage.qualificationPlaceStatuses,
        ),
        knockoutSeedingMode = (knockoutStage ?? stage).knockoutSeedingMode,
+       generalTieResolutionMode =
+           (knockoutStage ?? stage).generalTieResolutionMode,
        knockoutBracketSize = _initialKnockoutBracketSize(
          knockoutStage ?? stage,
        ),
@@ -87,6 +89,7 @@ class RunningRulesDraft {
   int? extraQualifierCount;
   Map<String, String> qualificationPlaceStatuses;
   String knockoutSeedingMode;
+  String generalTieResolutionMode;
   int knockoutBracketSize;
   List<int> placementPlaces;
 
@@ -349,6 +352,7 @@ class RunningRulesDraft {
         (!playsKnockoutFully &&
             parsedKnockoutAdvancingCount != knockout.knockoutAdvancingCount) ||
         knockoutSeedingMode != knockout.knockoutSeedingMode ||
+        generalTieResolutionMode != knockout.generalTieResolutionMode ||
         knockoutBracketSize != knockout.knockoutBracketSize ||
         !_sameInts(placementPlaces, knockout.placementPlaces) ||
         messages.isNotEmpty;
@@ -360,6 +364,7 @@ class RunningRulesDraft {
         seedingMode: knockoutSeedingMode,
         placementPlaces: List<int>.from(placementPlaces),
         bracketSize: knockoutBracketSize,
+        generalTieResolutionMode: generalTieResolutionMode,
       );
 
   TournamentStage applyTo(TournamentStage stage) {
@@ -377,6 +382,7 @@ class RunningRulesDraft {
         ),
         knockoutAdvancingCount: stage.knockoutAdvancingCount,
         knockoutSeedingMode: stage.knockoutSeedingMode,
+        generalTieResolutionMode: generalTieResolutionMode,
         placementPlaces: List<int>.from(stage.placementPlaces),
       );
     }
@@ -394,6 +400,7 @@ class RunningRulesDraft {
       knockoutAdvancingCount: parsedKnockoutAdvancingCount,
       knockoutBracketSize: knockoutBracketSize,
       knockoutSeedingMode: knockoutSeedingMode,
+      generalTieResolutionMode: generalTieResolutionMode,
       placementPlaces: List<int>.from(placementPlaces),
     );
   }
@@ -446,9 +453,7 @@ class RunningTournamentRulesPanel extends StatefulWidget {
 
 class _RunningTournamentRulesPanelState
     extends State<RunningTournamentRulesPanel> {
-  static const _title = Text(
-    'Phasenregeln anpassen',
-  );
+  static const _title = Text('Phasenregeln anpassen');
 
   void _changed() {
     setState(widget.onChanged);
@@ -802,6 +807,40 @@ class _RunningTournamentRulesPanelState
               ? (value) {
                   if (value != null) {
                     widget.draft.knockoutSeedingMode = value;
+                    _changed();
+                  }
+                }
+              : null,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Gleichstände außerhalb der Weiterkommensgrenzen',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 4),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('running-general-tie-resolution'),
+          initialValue: widget.draft.generalTieResolutionMode,
+          isExpanded: true,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+          items: const [
+            DropdownMenuItem(
+              value: 'random',
+              child: Text('Zufall mit reproduzierbarem Seed'),
+            ),
+            DropdownMenuItem(
+              value: 'manual',
+              child: Text('Manuelle Reihenfolge'),
+            ),
+            DropdownMenuItem(
+              value: 'direct_decider',
+              child: Text('Direktes Stechen'),
+            ),
+          ],
+          onChanged: widget.enabled
+              ? (value) {
+                  if (value != null) {
+                    widget.draft.generalTieResolutionMode = value;
                     _changed();
                   }
                 }

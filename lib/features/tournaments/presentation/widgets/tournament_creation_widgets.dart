@@ -1389,13 +1389,22 @@ class _StageList extends StatelessWidget {
       );
     }
     if (_isKnockoutStageType(stage.type)) {
-      return _eliminationMatchEstimate(
-            stage.knockoutParticipantCount ?? 0,
-            stage.lossLimit,
-          ) +
+      final participantCount = stage.knockoutParticipantCount ?? 0;
+      final capacitySlots = switch (stage.lossLimit) {
+        1 => tournamentEngine.knockoutMatchSlotCount(participantCount),
+        2 => tournamentEngine.doubleEliminationMatchSlotCount(participantCount),
+        _ => TripleKoEngine.materializedMatchSlotCount(
+          participantCount,
+          lossLimit: stage.lossLimit,
+        ),
+      };
+      if (capacitySlots > TournamentEngine.maximumMatchesPerPhase) {
+        return _eliminationMatchEstimate(participantCount, stage.lossLimit);
+      }
+      return _eliminationMatchEstimate(participantCount, stage.lossLimit) +
           (stage.lossLimit == 1
               ? _optionalPlacementMatchCount(
-                  stage.knockoutParticipantCount ?? 0,
+                  participantCount,
                   stage.placementPlaces,
                 )
               : 0);

@@ -1,4 +1,5 @@
 import '../../domain/tournament_models.dart';
+import '../../domain/engines/tournament_engine.dart';
 
 const tripleFinalLabel = 'Triple-KO Finalrunde';
 String tripleRoundLabel(int losses, int round) =>
@@ -10,6 +11,45 @@ typedef TripleSources = ({TripleSource? first, TripleSource? second});
 /// Each loss bracket consumes every round of the preceding bracket.
 /// Progression and the graphical bracket share these source edges.
 class TripleKoEngine {
+  static int materializedMatchSlotCount(
+    int participantCount, {
+    int lossLimit = 3,
+  }) {
+    if (lossLimit < 2 || lossLimit > 10) {
+      throw ArgumentError.value(lossLimit, 'lossLimit');
+    }
+    if (participantCount < 2) return 0;
+    var bracketSize = 2;
+    while (bracketSize < participantCount) {
+      bracketSize *= 2;
+    }
+    var count = bracketSize ~/ 2;
+    final upperRoundMatchCounts = <int>[bracketSize ~/ 2];
+    while (upperRoundMatchCounts.last > 1) {
+      final nextRoundCount = upperRoundMatchCounts.last ~/ 2;
+      upperRoundMatchCounts.add(nextRoundCount);
+      count += nextRoundCount;
+    }
+    for (var losses = 1; losses < lossLimit; losses++) {
+      var survivors = 0;
+      final nextUpperRoundMatchCounts = <int>[];
+      for (final incoming in upperRoundMatchCounts) {
+        survivors = (survivors + incoming + 1) ~/ 2;
+        count += survivors;
+        nextUpperRoundMatchCounts.add(survivors);
+      }
+      while (survivors > 1) {
+        survivors = (survivors + 1) ~/ 2;
+        count += survivors;
+        nextUpperRoundMatchCounts.add(survivors);
+      }
+      upperRoundMatchCounts
+        ..clear()
+        ..addAll(nextUpperRoundMatchCounts);
+    }
+    return count + 1;
+  }
+
   static List<List<GroupMatch>> build(
     List<GroupMatch> first, {
     int lossLimit = 3,
@@ -19,9 +59,14 @@ class TripleKoEngine {
     if (lossLimit < 2 || lossLimit > 10) {
       throw ArgumentError.value(lossLimit, 'lossLimit');
     }
+    var materializedMatchCount = first.length;
+    TournamentEngine.ensurePhaseCapacity(materializedMatchCount);
     final rounds = <List<GroupMatch>>[first];
     final edges = <GroupMatch, TripleSources>{};
     List<GroupMatch> addRound(List<TripleSource> pool, int losses, int number) {
+      final matchCount = (pool.length + 1) ~/ 2;
+      TournamentEngine.ensurePhaseCapacity(materializedMatchCount + matchCount);
+      materializedMatchCount += matchCount;
       final matches = <GroupMatch>[];
       for (var i = 0; i < pool.length; i += 2) {
         final match = GroupMatch(
@@ -66,6 +111,7 @@ class TripleKoEngine {
       champions.add(survivors.single);
       upper = lower;
     }
+    TournamentEngine.ensurePhaseCapacity(materializedMatchCount + 1);
     rounds.add([GroupMatch(round: rounds.length + 1, label: tripleFinalLabel)]);
     return _TriplePlan(rounds, edges, champions);
   }
@@ -168,6 +214,13 @@ class TripleKoEngine {
       final m = index < finals.length
           ? finals[index]
           : GroupMatch(round: baseCount + index + 1, label: tripleFinalLabel);
+      if (index >= finals.length) {
+        final currentMatchCount = aligned.fold<int>(
+          0,
+          (total, round) => total + round.length,
+        );
+        TournamentEngine.ensurePhaseCapacity(currentMatchCount + 1);
+      }
       pool.sort((a, b) => (losses[b.name] ?? 0).compareTo(losses[a.name] ?? 0));
       final home = pool.length > 1 ? pool[0] : null;
       final away = pool.length > 1 ? pool[1] : null;

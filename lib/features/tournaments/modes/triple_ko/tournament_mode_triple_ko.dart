@@ -24,11 +24,18 @@ String _lossLevelMatchLabel(int lossCount, int roundNumber) {
 
 List<List<GroupMatch>> _buildTripleEliminationRoundsFromSlots(
   List<TournamentPlayer> players,
-  List<int?> slots, {int lossLimit = 3}
-) {
+  List<int?> slots, {
+  int lossLimit = 3,
+}) {
   if (players.length < 2 || slots.length < 2) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    TripleKoEngine.materializedMatchSlotCount(
+      players.length,
+      lossLimit: lossLimit,
+    ),
+  );
 
   final bracketSize = slots.length;
   final firstWinnersRound = <GroupMatch>[];

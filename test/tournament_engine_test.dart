@@ -19,8 +19,22 @@ void main() {
   test('engine estimates knockout and elimination sizes', () {
     expect(tournamentEngine.knockoutPlayableMatchCount(8), 7);
     expect(tournamentEngine.eliminationMatchEstimate(8, 2), 14);
+    expect(tournamentEngine.knockoutMatchSlotCount(8), 7);
+    expect(tournamentEngine.knockoutMatchSlotCount(8, qualifyingRank: 4), 4);
+    expect(tournamentEngine.doubleEliminationMatchSlotCount(4), 7);
     expect(tournamentEngine.nextPowerOfTwo(9), 16);
     expect(tournamentEngine.seedOrderForSize(4), [1, 4, 2, 3]);
+  });
+
+  test('elimination slot counts enforce the phase cap before allocation', () {
+    expect(tournamentEngine.knockoutMatchSlotCount(256), 255);
+    expect(tournamentEngine.doubleEliminationMatchSlotCount(256), 511);
+    expect(
+      () => TournamentEngine.ensurePhaseCapacity(
+        tournamentEngine.doubleEliminationMatchSlotCount(256),
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('round robin generation stops before exceeding the phase capacity', () {

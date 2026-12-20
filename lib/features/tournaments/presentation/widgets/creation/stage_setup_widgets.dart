@@ -180,10 +180,12 @@ class StageMatchCountPreview extends StatelessWidget {
   const StageMatchCountPreview({
     super.key,
     required this.matchCount,
+    this.materializedMatchSlotCount,
     required this.details,
   });
 
   final int matchCount;
+  final int? materializedMatchSlotCount;
   final List<String> details;
 
   @override
@@ -212,12 +214,22 @@ class StageMatchCountPreview extends StatelessWidget {
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                if (matchCount > TournamentEngine.maximumMatchesPerPhase) ...[
+                if (matchCount > TournamentEngine.maximumMatchesPerPhase ||
+                    (materializedMatchSlotCount ?? 0) >
+                        TournamentEngine.maximumMatchesPerPhase) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Maximal ${TournamentEngine.maximumMatchesPerPhase} '
-                    'Begegnungen pro Phase. Verteile die Teilnehmenden auf '
-                    'mehr Gruppen, reduziere Wiederholungen oder wähle Swiss.',
+                    materializedMatchSlotCount != null &&
+                            materializedMatchSlotCount != matchCount
+                        ? 'Maximal ${TournamentEngine.maximumMatchesPerPhase} '
+                              'Match-Slots pro Phase; geplant sind '
+                              '$materializedMatchSlotCount Slots. Verteile die '
+                              'Teilnehmenden auf mehr Gruppen oder reduziere '
+                              'Wiederholungen.'
+                        : 'Maximal ${TournamentEngine.maximumMatchesPerPhase} '
+                              'Begegnungen pro Phase. Verteile die '
+                              'Teilnehmenden auf mehr Gruppen, reduziere '
+                              'Wiederholungen oder wähle Swiss.',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: colorScheme.error),

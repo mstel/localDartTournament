@@ -121,10 +121,7 @@ void main() {
     final old = _tournament(liveVisible: false);
     final oldJson = old.toJson()['tournamentSettings'] as Map<String, dynamic>;
     oldJson.remove('liveVisible');
-    expect(
-      TournamentSettings.fromJson(oldJson).liveVisible,
-      isFalse,
-    );
+    expect(TournamentSettings.fromJson(oldJson).liveVisible, isFalse);
   });
 
   test('format lines cover the requested spectator example', () {
@@ -158,16 +155,12 @@ void main() {
     expect(format, contains('Top 8 weiter'));
     expect(format, contains('Single KO Finale 501 Double Out Best of 3 Legs'));
     expect(format, contains('Spiel um Platz 3'));
-    expect(
-      format.any((line) => '$line'.startsWith('Tie-Breaker:')),
-      isTrue,
-    );
+    expect(format.any((line) => '$line'.startsWith('Tie-Breaker:')), isTrue);
   });
 
   test('payload anonymises names and contains only allowed content', () {
     final profiles = {'p1': _lenaProfile()};
-    final payload = _fixedBuilder()
-        .build(_tournament(), profiles: profiles);
+    final payload = _fixedBuilder().build(_tournament(), profiles: profiles);
     final json = payload.toJson();
     final text = jsonEncode(json);
 
@@ -225,66 +218,103 @@ void main() {
     expect(first.url, LiveTournamentConfig.viewerUrl);
     expect(uploader.jsonUploadCount, 1);
     expect(uploader.viewerUploadCount, 1);
-    expect(uploader.json.containsKey('${LiveTournamentConfig.channel}/latest.json'), isTrue);
+    expect(
+      uploader.json.containsKey('${LiveTournamentConfig.channel}/latest.json'),
+      isTrue,
+    );
 
     await publisher.publish(_tournament());
-    expect(uploader.jsonUploadCount, 1, reason: 'unchanged payload was re-uploaded');
+    expect(
+      uploader.jsonUploadCount,
+      1,
+      reason: 'unchanged payload was re-uploaded',
+    );
 
     await publisher.unpublish();
     expect(uploader.json, isEmpty);
-    expect(uploader.deleted, contains('${LiveTournamentConfig.channel}/latest.json'));
+    expect(
+      uploader.deleted,
+      contains('${LiveTournamentConfig.channel}/latest.json'),
+    );
   });
 
-  testWidgets(
-    'live settings expose the exact label, URL and QR code',
-    (tester) async {
-      final tournament = _tournament(liveVisible: false);
-      final uploader = InMemoryLiveTournamentUploader()
-        ..currentUserId = 'operator';
-      final publisher = LiveTournamentPublisher(
-        uploader: uploader,
-        builder: _fixedBuilder(),
-        viewerHtml: '<html>live</html>',
-      );
-      var opened = '';
-      Future<void> onChanged(bool value) async {
-        tournament.tournamentSettings = tournament.tournamentSettings.copyWith(
-          liveVisible: value,
-        );
-      }
+  test('unpublish reports when public data could not be deleted', () async {
+    final uploader = InMemoryLiveTournamentUploader()
+      ..currentUserId = 'operator';
+    final publisher = LiveTournamentPublisher(
+      uploader: uploader,
+      builder: _fixedBuilder(),
+      viewerHtml: '<html>live</html>',
+    );
+    await publisher.publish(_tournament());
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: LiveTournamentSettingsPanel(
-                tournament: tournament,
-                publisher: publisher,
-                onLiveVisibleChanged: onChanged,
-                profiles: const {},
-                onOpenUrl: (url) async => opened = url,
-              ),
+    uploader.currentUserId = null;
+    expect(await publisher.unpublish(), isFalse);
+    expect(uploader.json, isNotEmpty);
+  });
+
+  testWidgets('live settings expose the exact label, URL and QR code', (
+    tester,
+  ) async {
+    final tournament = _tournament(liveVisible: false);
+    final uploader = InMemoryLiveTournamentUploader()
+      ..currentUserId = 'operator';
+    final publisher = LiveTournamentPublisher(
+      uploader: uploader,
+      builder: _fixedBuilder(),
+      viewerHtml: '<html>live</html>',
+    );
+    var opened = '';
+    Future<void> onChanged(bool value) async {
+      tournament.tournamentSettings = tournament.tournamentSettings.copyWith(
+        liveVisible: value,
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LiveTournamentSettingsPanel(
+              tournament: tournament,
+              publisher: publisher,
+              onLiveVisibleChanged: onChanged,
+              profiles: const {},
+              onOpenUrl: (url) async => opened = url,
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      expect(find.text('Turnier Live sichtbar machen?'), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-viewer-url')), findsNothing);
+    expect(find.text('Turnier Live sichtbar machen?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-viewer-url')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('live-visible-switch')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-visible-switch')));
+    await tester.pumpAndSettle();
 
-      expect(tournament.tournamentSettings.liveVisible, isTrue);
-      expect(find.byKey(const ValueKey('live-viewer-url')), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-qr-code')), findsOneWidget);
-      expect(uploader.json, isNotEmpty);
+    expect(tournament.tournamentSettings.liveVisible, isTrue);
+    expect(find.byKey(const ValueKey('live-viewer-url')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-qr-code')), findsOneWidget);
+    expect(uploader.json, isNotEmpty);
 
-      await tester.tap(find.byKey(const ValueKey('live-open-url')));
-      await tester.pumpAndSettle();
-      expect(opened, LiveTournamentConfig.viewerUrl);
-    },
-  );
+    await tester.tap(find.byKey(const ValueKey('live-open-url')));
+    await tester.pumpAndSettle();
+    expect(opened, LiveTournamentConfig.viewerUrl);
+
+    uploader.currentUserId = null;
+    await tester.tap(find.byKey(const ValueKey('live-visible-switch')));
+    await tester.pumpAndSettle();
+    expect(tournament.tournamentSettings.liveVisible, isFalse);
+    expect(
+      find.text(
+        'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
+        'bleiben sie öffentlich; bitte anmelden.',
+      ),
+      findsOneWidget,
+    );
+    expect(uploader.json, isNotEmpty);
+  });
 
   for (final size in [
     const Size(360, 800),

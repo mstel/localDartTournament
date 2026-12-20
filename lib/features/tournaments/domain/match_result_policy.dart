@@ -44,17 +44,35 @@ class MatchResultPolicy {
   static String? validateOutcome({
     required MatchOutcome outcome,
     required String? winnerParticipantId,
+    String? outcomeReason,
     required GroupMatch match,
     required bool winnerRequired,
   }) {
-    if (outcome == MatchOutcome.walkover || outcome == MatchOutcome.forfeit) {
+    if (outcome == MatchOutcome.sharedDecider &&
+        (!match.isDecider ||
+            match.players.length < 2 ||
+            match.players.length > 4)) {
+      return 'Ein gemeinsames Stechen benötigt 2–4 Teilnehmende.';
+    }
+    if (outcome == MatchOutcome.disqualified &&
+        outcomeReason != null &&
+        outcomeReason.trim().isEmpty) {
+      return 'Bitte bei einer Disqualifikation einen Grund angeben.';
+    }
+    if (outcome == MatchOutcome.walkover ||
+        outcome == MatchOutcome.forfeit ||
+        outcome == MatchOutcome.disqualified ||
+        outcome == MatchOutcome.sharedDecider) {
       if (winnerParticipantId == null ||
           (winnerParticipantId != match.homePlayer?.tournamentIdentity &&
-              winnerParticipantId != match.awayPlayer?.tournamentIdentity)) {
-        return 'Walkover und Aufgabe benötigen einen eindeutigen Matchsieger.';
+              winnerParticipantId != match.awayPlayer?.tournamentIdentity &&
+              !match.players.any(
+                (player) => player.tournamentIdentity == winnerParticipantId,
+              ))) {
+        return 'Administrative Ergebnisse und gemeinsame Stechen benötigen einen eindeutigen Matchsieger.';
       }
     } else if (winnerParticipantId != null) {
-      return 'Nur Walkover und Aufgabe dürfen einen extern bestimmten Sieger haben.';
+      return 'Diese Abschlussart darf keinen extern bestimmten Sieger haben.';
     }
     if (winnerRequired && outcome == MatchOutcome.voided) {
       return 'Ein KO-Spiel muss wiederholt oder mit einem Sieger abgeschlossen werden.';
@@ -72,6 +90,7 @@ class MatchResultPolicy {
     final outcomeError = validateOutcome(
       outcome: match.matchOutcome,
       winnerParticipantId: match.outcomeWinnerParticipantId,
+      outcomeReason: match.outcomeReason,
       match: match,
       winnerRequired: winnerRequired,
     );
@@ -81,9 +100,11 @@ class MatchResultPolicy {
       return null;
     }
     if (match.matchOutcome == MatchOutcome.walkover ||
-        match.matchOutcome == MatchOutcome.forfeit) {
+        match.matchOutcome == MatchOutcome.forfeit ||
+        match.matchOutcome == MatchOutcome.disqualified ||
+        match.matchOutcome == MatchOutcome.sharedDecider) {
       if (match.hasScore) {
-        return 'Walkover und Aufgabe dürfen keine gespielten Legs enthalten.';
+        return 'Administrative Siege dürfen keine gespielten Legs enthalten.';
       }
       return null;
     }
