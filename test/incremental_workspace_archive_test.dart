@@ -161,22 +161,63 @@ void main() {
         entry.key: 'account/objects/${sha256.convert(entry.value)}.bin',
     });
     final objects = Map<String, dynamic>.from(manifest['objects'] as Map)
-      ..remove('store:user_settings.json');
+      ..remove('store:user_settings.json')
+      ..remove('store:tournament_trash.json');
     final legacy = <String, dynamic>{
       ...manifest,
       'version': 1,
       'objects': objects,
       'absentStores': (manifest['absentStores'] as List)
-          .where((name) => name != 'user_settings.json')
+          .where(
+            (name) =>
+                name != 'user_settings.json' && name != 'tournament_trash.json',
+          )
           .toList(),
     };
 
     final restored = IncrementalWorkspaceArchive.fromManifest(legacy);
     for (final entry in archive.objects.entries) {
-      if (entry.key != 'store:user_settings.json') {
+      if (entry.key != 'store:user_settings.json' &&
+          entry.key != 'store:tournament_trash.json') {
         restored.objects[entry.key] = entry.value;
       }
     }
-    expect(restored.toStoreFiles()['user_settings.json'], isNull);
+    final restoredStores = restored.toStoreFiles();
+    expect(restoredStores['user_settings.json'], isNull);
+    expect(restoredStores['tournament_trash.json'], isNull);
+  });
+
+  test('reads version two cloud manifests without a trash store', () {
+    final stores = <String, Uint8List?>{
+      for (final name in BackupService.names) name: null,
+      'tournaments.json': Uint8List.fromList(
+        utf8.encode(jsonEncode({'schemaVersion': 42, 'tournaments': []})),
+      ),
+      'app_database.sqlite': Uint8List.fromList([1, 2, 3]),
+    };
+    final archive = IncrementalWorkspaceArchive.fromStoreFiles(stores);
+    final manifest = archive.toManifest({
+      for (final entry in archive.objects.entries)
+        entry.key: 'account/objects/${sha256.convert(entry.value)}.bin',
+    });
+    final objects = Map<String, dynamic>.from(manifest['objects'] as Map)
+      ..remove('store:tournament_trash.json');
+    final legacy = <String, dynamic>{
+      ...manifest,
+      'version': 2,
+      'objects': objects,
+      'absentStores': (manifest['absentStores'] as List)
+          .where((name) => name != 'tournament_trash.json')
+          .toList(),
+    };
+
+    final restored = IncrementalWorkspaceArchive.fromManifest(legacy);
+    for (final entry in archive.objects.entries) {
+      if (entry.key != 'store:tournament_trash.json') {
+        restored.objects[entry.key] = entry.value;
+      }
+    }
+
+    expect(restored.toStoreFiles()['tournament_trash.json'], isNull);
   });
 }

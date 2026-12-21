@@ -1,4 +1,28 @@
 
+# 5.5.2+202
+
+- **Öffentliche Live-Daten:** Veröffentlichungen erhalten eindeutige IDs und
+  zufällige Widerruf-Capabilities. Betreiberkonto oder Capability können eine
+  konkrete Veröffentlichung widerrufen; fehlgeschlagener Widerruf wird nicht
+  als Erfolg ausgegeben. Ablauf blendet Daten sofort im Viewer aus, die
+  serverseitige Bereinigung erfolgt spätestens durch den Cron-Lauf.
+- **Cloud-Synchronisierung:** Das versionierte Workspace-Manifest bindet
+  Turnierarchiv, aktive SQLite-Datenbank, Einstellungen und Papierkorb an
+  denselben CAS-Commit. Parallele Uploads mit veralteter Revision werden
+  abgewiesen.
+- **Ressourcenschutz:** Zentrale Grenzen prüfen höchstens 500 Teilnehmer,
+  500 eindeutige Matches pro Phase und 5.000 geplante Matches pro Turnier,
+  einschließlich reservierter Kapazität für dynamische Matches und noch nicht
+  materialisierte Phasen. Backup-Prüfung verwendet dieselbe Regel.
+- **Ergebnisintegrität:** Elo-Replays und phasenbezogene Laufzeitberechnungen
+  zählen gemeinsam referenzierte Matches nur einmal. Cache-Signaturen erkennen
+  Ergebniskorrekturen auch innerhalb derselben Millisekunde. Legacy-IDs,
+  abhängige Folgephasen und der Erhalt tatsächlicher Bestleistungen bei Undo
+  und Reset sind durch Regressionstests abgedeckt.
+- **Abnahmegrenzen:** Eine produktive Mehrgeräteprüfung, die Ausführung der
+  erforderlichen Supabase-Migration im Zielprojekt sowie ein echtes
+  Windows-In-App-Upgrade mit Nutzerdaten sind separat zu bestätigen.
+
 # 5.5.1+201
 
 - **Ergebnis-/Bestleistungsintegrität:** Administrative Ergebnisse erzeugen

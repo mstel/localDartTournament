@@ -43,6 +43,24 @@ void main() {
     expect(const TournamentSettings().groupMatchDeficitThreshold, 3);
   });
 
+  test('live publication credentials survive settings serialization', () {
+    const settings = TournamentSettings(
+      liveVisible: true,
+      livePublicationId: 'publication-id',
+      liveRevocationToken: 'private-capability',
+    );
+
+    expect(TournamentSettings.fromJson(settings.toJson()), settings);
+    expect(
+      settings.copyWith(clearLivePublication: true).livePublicationId,
+      isNull,
+    );
+    expect(
+      settings.copyWith(clearLivePublication: true).liveRevocationToken,
+      isNull,
+    );
+  });
+
   testWidgets(
     'tournament settings expose numeric thresholds and sound options',
     (tester) async {

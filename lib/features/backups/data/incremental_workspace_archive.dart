@@ -17,11 +17,17 @@ class IncrementalWorkspaceArchive {
   });
 
   static const appName = 'dart-tournament-incremental-backup';
-  static const version = 2;
+  static const version = 3;
   static const _legacyStoreNames = <String>{
     'tournaments.json.v22.bak',
     'app_database.sqlite',
     'planning_settings.json',
+  };
+  static const _version2StoreNames = <String>{
+    'tournaments.json.v22.bak',
+    'app_database.sqlite',
+    'planning_settings.json',
+    'user_settings.json',
   };
   static const tournamentsRootKey = 'tournaments-root';
   static const tournamentPrefix = 'tournament:';
@@ -90,7 +96,7 @@ class IncrementalWorkspaceArchive {
   factory IncrementalWorkspaceArchive.fromManifest(Object? value) {
     if (value is! Map<String, dynamic> ||
         value['app'] != appName ||
-        ![1, version].contains(value['version']) ||
+        ![1, 2, version].contains(value['version']) ||
         value['createdAt'] is! String ||
         DateTime.tryParse(value['createdAt'] as String) == null ||
         value['objects'] is! Map ||
@@ -99,11 +105,12 @@ class IncrementalWorkspaceArchive {
       throw const FormatException('Ungültiges Delta-Backup-Manifest.');
     }
     final manifestVersion = value['version'] as int;
-    final manifestStoreNames = manifestVersion == 1
-        ? _legacyStoreNames
-        : BackupService.names
-              .where((name) => name != 'tournaments.json')
-              .toSet();
+    final manifestStoreNames = switch (manifestVersion) {
+      1 => _legacyStoreNames,
+      2 => _version2StoreNames,
+      _ =>
+        BackupService.names.where((name) => name != 'tournaments.json').toSet(),
+    };
     final order = (value['tournamentOrder'] as List).cast<String>();
     if (order.toSet().length != order.length) {
       throw const FormatException('Turnier-Reihenfolge ist ungültig.');
@@ -159,6 +166,7 @@ class IncrementalWorkspaceArchive {
       absentStores: {
         ...absentStores,
         if (manifestVersion == 1) 'user_settings.json',
+        if (manifestVersion < version) 'tournament_trash.json',
       },
     );
   }

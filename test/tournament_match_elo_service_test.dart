@@ -10,6 +10,81 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
+    'Elo cache refreshes result corrections within one millisecond',
+    () async {
+      LocalRankingEloService.clearCache();
+      final directory = await Directory.systemTemp.createTemp(
+        'elo_cache_precision_test_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+
+      final database = LocalAppDatabase(baseDirectory: directory);
+      final homeProfile = await database.createPlayerProfile(
+        displayName: 'Anna',
+      );
+      final awayProfile = await database.createPlayerProfile(
+        displayName: 'Ben',
+      );
+      const ranking = LocalRanking(id: 'elo-cache', name: 'Elo cache');
+      await database.saveLocalRanking(ranking);
+      await database.setRankingPlayers(ranking.id, [
+        homeProfile.id,
+        awayProfile.id,
+      ]);
+
+      final home = TournamentPlayer(
+        name: homeProfile.displayName,
+        profileId: homeProfile.id,
+        isGenerated: false,
+      );
+      final away = TournamentPlayer(
+        name: awayProfile.displayName,
+        profileId: awayProfile.id,
+        isGenerated: false,
+      );
+      final match = GroupMatch(
+        homePlayer: home,
+        awayPlayer: away,
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+      );
+      final tournament = CreatedTournament(
+        id: 'elo-cache-result',
+        name: 'Elo cache result',
+        createdAt: DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.utc(2026, 1, 1, 0, 0, 0, 123, 1),
+        startedAt: DateTime.utc(2026, 1, 1),
+        players: [home, away],
+        stages: const [],
+        runStages: [
+          KnockoutTournamentRunStage(
+            name: 'Finale',
+            rounds: [
+              [match],
+            ],
+          ),
+        ],
+        rankingIds: const ['elo-cache'],
+      );
+      final service = LocalRankingEloService(database: database);
+      final first = await service.calculate(ranking, tournaments: [tournament]);
+
+      match
+        ..homeLegs = 0
+        ..awayLegs = 2;
+      tournament.updatedAt = DateTime.utc(2026, 1, 1, 0, 0, 0, 123, 2);
+      final corrected = await service.calculate(
+        ranking,
+        tournaments: [tournament],
+      );
+
+      expect(first.history[homeProfile.id]!.single.delta, greaterThan(0));
+      expect(corrected.history[homeProfile.id]!.single.delta, lessThan(0));
+    },
+  );
+
+  test(
     'returns persisted-ranking Elo deltas for tournament result matches',
     () async {
       final directory = await Directory.systemTemp.createTemp(

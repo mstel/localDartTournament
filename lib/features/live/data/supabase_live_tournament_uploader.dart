@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -8,8 +5,8 @@ import '../../accounts/data/supabase_account_config.dart';
 import '../application/live_tournament_config.dart';
 import 'live_tournament_uploader.dart';
 
-/// Writes only the dedicated live bucket. The private backup bucket is never
-/// touched here.
+/// Publishes through guarded database functions and reads only the legacy
+/// fixed-channel object while upgrading older publications.
 class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
   SupabaseLiveTournamentUploader({
     SupabaseClient? client,
@@ -32,6 +29,9 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
     }
   }
 
+  @override
+  String? get publicApiKey => SupabaseAccountConfig.anonKey;
+
   SupabaseClient get _requiredClient {
     final client = _client;
     if (client == null) {
@@ -41,18 +41,39 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
   }
 
   @override
-  Future<void> uploadJson(String path, List<int> bytes) async {
-    await _requiredClient.storage
-        .from(LiveTournamentConfig.bucket)
-        .uploadBinary(
-          path,
-          Uint8List.fromList(bytes),
-          fileOptions: const FileOptions(
-            upsert: true,
-            contentType: 'application/json',
-            cacheControl: '0',
-          ),
-        );
+  Future<void> publishLivePublication({
+    required String publicationId,
+    required String tournamentId,
+    required Map<String, dynamic> payload,
+    required String revocationToken,
+  }) async {
+    final result = await _requiredClient.rpc(
+      'publish_live_tournament',
+      params: {
+        'p_publication_id': publicationId,
+        'p_tournament_id': tournamentId,
+        'p_payload': payload,
+        'p_revocation_token': revocationToken,
+      },
+    );
+    if (result != true) {
+      throw StateError('Live-Veröffentlichung wurde serverseitig abgelehnt.');
+    }
+  }
+
+  @override
+  Future<bool> revokeLivePublication({
+    required String publicationId,
+    String? revocationToken,
+  }) async {
+    final result = await _requiredClient.rpc(
+      'revoke_live_tournament',
+      params: {
+        'p_publication_id': publicationId,
+        'p_revocation_token': revocationToken,
+      },
+    );
+    return result == true;
   }
 
   @override
@@ -77,62 +98,6 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
   }
 
   @override
-  Future<void> uploadViewer(String path, String html) async {
-    final client = _requiredClient;
-    final bucket = LiveTournamentConfig.bucket;
-    final normalizedPath = path.startsWith('/') ? path.substring(1) : path;
-    final encodedPath = normalizedPath
-        .split('/')
-        .map(Uri.encodeComponent)
-        .join('/');
-    final uri = Uri.parse('${client.storage.url}/object/$bucket/$encodedPath');
-
-    // Cache-busting stamp ensures ETag/content changes so stale CDN/object
-    // metadata is less likely to be reused.
-    final stamp = DateTime.now().toUtc().toIso8601String();
-    final bodyHtml = html.contains('</html>')
-        ? html.replaceFirst(
-            '</html>',
-            '<!-- live-published-at:$stamp -->\n</html>',
-          )
-        : '$html\n<!-- live-published-at:$stamp -->';
-    final bytes = Uint8List.fromList(utf8.encode(bodyHtml));
-    final headers = <String, String>{...client.storage.headers};
-    final session = client.auth.currentSession;
-    final hasAuthorization = headers.keys.any(
-      (key) => key.toLowerCase() == 'authorization',
-    );
-    if (!hasAuthorization && session?.accessToken != null) {
-      headers['Authorization'] = 'Bearer ${session!.accessToken}';
-    }
-    if (!headers.keys.any((key) => key.toLowerCase() == 'apikey')) {
-      final anonKey = SupabaseAccountConfig.anonKey;
-      if (anonKey.isNotEmpty) headers['apikey'] = anonKey;
-    }
-    if (!headers.keys.any((key) => key.toLowerCase() == 'authorization')) {
-      throw StateError(
-        'Live-Viewer-Upload fehlgeschlagen: Anmeldung/Authorization fehlt.',
-      );
-    }
-
-    // Supabase Storage stored multipart viewer uploads as text/plain in this
-    // project. A raw body with Content-Type on the request stores HTML MIME
-    // metadata correctly, including when replacing the existing object.
-    headers['Content-Type'] = 'text/html; charset=utf-8';
-    headers['x-upsert'] = 'true';
-    headers['cache-control'] = '60';
-    final response = _viewerHttpClient == null
-        ? await http.post(uri, headers: headers, body: bytes)
-        : await _viewerHttpClient.post(uri, headers: headers, body: bytes);
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(
-        'Live-Viewer-Upload fehlgeschlagen (${response.statusCode}): '
-        '${response.body}',
-      );
-    }
-  }
-
   @override
   Future<void> deleteJson(String path) async {
     await _requiredClient.storage.from(LiveTournamentConfig.bucket).remove([

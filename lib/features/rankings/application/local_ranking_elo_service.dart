@@ -128,7 +128,7 @@ class LocalRankingEloService {
       buffer
         ..write(tournament.id)
         ..write(':')
-        ..write(tournament.updatedAt.millisecondsSinceEpoch)
+        ..write(tournament.updatedAt.microsecondsSinceEpoch)
         ..write(',');
     }
     return buffer.toString();

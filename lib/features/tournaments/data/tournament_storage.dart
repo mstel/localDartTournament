@@ -10,6 +10,7 @@ import 'app_database.dart';
 import 'tournament_trash.dart';
 import '../domain/second_screen_widget_placement.dart';
 import '../domain/tournament_models.dart';
+import '../domain/engines/tournament_resource_limits.dart';
 import '../application/result_entry_performance_trace.dart';
 import '../application/tournament_conflict_service.dart';
 
@@ -831,6 +832,10 @@ class TournamentStorage {
   }
 
   Future<void> _saveTournamentImpl(CreatedTournament tournament) async {
+    final resourceViolation = TournamentResourceLimits.violation(tournament);
+    if (resourceViolation != null) {
+      throw ArgumentError.value(tournament, 'tournament', resourceViolation);
+    }
     final intent = _activeSaveIntent;
     final allowUnfinishingCompleted = intent.allowUnfinishingCompleted;
     final trashReason = intent.trashReason;

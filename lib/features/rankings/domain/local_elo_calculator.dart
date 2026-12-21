@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../tournaments/application/player_withdrawal_service.dart';
+import '../../tournaments/domain/engines/tournament_match_traversal.dart';
 import '../../tournaments/domain/tournament_models.dart';
 
 const int defaultEloRating = 1000;
@@ -741,16 +742,7 @@ class LocalEloCalculator {
       DateTime(date.year, date.month, date.day);
   Iterable<GroupMatch> _matches(CreatedTournament t) sync* {
     for (final stage in t.runStages) {
-      if (stage is KnockoutTournamentRunStage) {
-        yield* stage.matches;
-      }
-      if (stage is GroupTournamentRunStage) {
-        for (final group in stage.groups) {
-          yield* group.matches;
-          yield* group.knockoutRounds.expand((round) => round);
-          yield* group.placementMatches;
-        }
-      }
+      yield* TournamentMatchTraversal.forStage(stage);
     }
   }
 }

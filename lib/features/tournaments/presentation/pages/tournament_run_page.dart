@@ -2581,8 +2581,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         widget.tournament,
         profiles: _liveProfiles,
       );
-      if (result.isPublished ||
-          result.status == LivePublishStatus.notSignedIn) {
+      if (result.isPublished) {
+        if (result.credentialsChanged) await _saveTournamentProgress();
+        return;
+      }
+      if (result.status == LivePublishStatus.notSignedIn) {
         return;
       }
       widget.tournament.tournamentSettings = widget
@@ -2630,9 +2633,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           .tournamentSettings
           .copyWith(liveVisible: false);
       await _saveTournamentProgress(propagateError: true);
-      final deleted = await _livePublisher.unpublish(
-        tournamentId: widget.tournament.id,
-      );
+      final deleted = await _livePublisher.unpublish(widget.tournament);
+      if (deleted) {
+        await _saveTournamentProgress(propagateError: true);
+      }
       if (!deleted) {
         widget.tournament.tournamentSettings = widget
             .tournament

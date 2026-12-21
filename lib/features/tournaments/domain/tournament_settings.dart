@@ -16,9 +16,11 @@ class TournamentSettings {
     this.announcementNameFormat = AnnouncementNameFormat.fullName,
     this.speakNicknameWhenAvailable = false,
     this.liveVisible = false,
+    this.livePublicationId,
+    this.liveRevocationToken,
   });
 
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
   static const minimumThreshold = 1;
   static const maximumThreshold = 999;
 
@@ -39,6 +41,8 @@ class TournamentSettings {
   /// Publishes a slim spectator view of the running tournament. This optional
   /// field remains backward-compatible with earlier settings versions.
   final bool liveVisible;
+  final String? livePublicationId;
+  final String? liveRevocationToken;
 
   bool get isValid =>
       playerMatchDeficitThreshold >= minimumThreshold &&
@@ -67,6 +71,9 @@ class TournamentSettings {
     AnnouncementNameFormat? announcementNameFormat,
     bool? speakNicknameWhenAvailable,
     bool? liveVisible,
+    String? livePublicationId,
+    String? liveRevocationToken,
+    bool clearLivePublication = false,
   }) => TournamentSettings(
     playerMatchDeficitThreshold:
         playerMatchDeficitThreshold ?? this.playerMatchDeficitThreshold,
@@ -91,6 +98,12 @@ class TournamentSettings {
     speakNicknameWhenAvailable:
         speakNicknameWhenAvailable ?? this.speakNicknameWhenAvailable,
     liveVisible: liveVisible ?? this.liveVisible,
+    livePublicationId: clearLivePublication
+        ? null
+        : livePublicationId ?? this.livePublicationId,
+    liveRevocationToken: clearLivePublication
+        ? null
+        : liveRevocationToken ?? this.liveRevocationToken,
   );
 
   factory TournamentSettings.fromJson(
@@ -154,6 +167,8 @@ class TournamentSettings {
       speakNicknameWhenAvailable:
           json['speakNicknameWhenAvailable'] as bool? ?? false,
       liveVisible: json['liveVisible'] as bool? ?? false,
+      livePublicationId: json['livePublicationId'] as String?,
+      liveRevocationToken: json['liveRevocationToken'] as String?,
     );
     return settings;
   }
@@ -174,6 +189,8 @@ class TournamentSettings {
     'announcementNameFormat': announcementNameFormat.name,
     'speakNicknameWhenAvailable': speakNicknameWhenAvailable,
     if (liveVisible) 'liveVisible': true,
+    if (livePublicationId != null) 'livePublicationId': livePublicationId,
+    if (liveRevocationToken != null) 'liveRevocationToken': liveRevocationToken,
   };
 
   static int _boundedInt(
@@ -202,7 +219,9 @@ class TournamentSettings {
       other.alternativeRecommendationCount == alternativeRecommendationCount &&
       other.announcementNameFormat == announcementNameFormat &&
       other.speakNicknameWhenAvailable == speakNicknameWhenAvailable &&
-      other.liveVisible == liveVisible;
+      other.liveVisible == liveVisible &&
+      other.livePublicationId == livePublicationId &&
+      other.liveRevocationToken == liveRevocationToken;
 
   @override
   int get hashCode => Object.hash(
@@ -220,5 +239,7 @@ class TournamentSettings {
     announcementNameFormat,
     speakNicknameWhenAvailable,
     liveVisible,
+    livePublicationId,
+    liveRevocationToken,
   );
 }

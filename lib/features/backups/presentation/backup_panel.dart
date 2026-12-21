@@ -28,6 +28,7 @@ class _BackupPanelState extends State<BackupPanel> {
     'app_database.sqlite':
         'Teilnehmerprofile, Ranglisten und Monatsstatistiken',
     'planning_settings.json': 'Turnierplanung',
+    'tournament_trash.json': 'Wiederherstellbare Turnier-Versionen',
   };
   bool _busy = false;
   String? _message;
@@ -223,6 +224,7 @@ class _SelectiveCategoryDialogState extends State<_SelectiveCategoryDialog> {
     'tournaments.json': 'Turniere und Ergebnisse',
     'app_database.sqlite': 'Teilnehmerprofile, Ranglisten und Bestleistungen',
     'planning_settings.json': 'Turnierplanung und Voreinstellungen',
+    'tournament_trash.json': 'Wiederherstellbare Turnier-Versionen',
   };
 
   late final Set<String> _selected = Set.from(widget.availableFiles);

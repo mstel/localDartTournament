@@ -1,5 +1,6 @@
 import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
+import '../../tournaments/domain/engines/tournament_match_traversal.dart';
 import '../../tournaments/domain/tournament_models.dart';
 import '../domain/local_elo_calculator.dart';
 import '../domain/local_ranking.dart';
@@ -68,18 +69,7 @@ class TournamentMatchEloService {
         tournamentStorage: _tournamentStorage,
       ).calculate(ranking);
       for (final stage in tournament.runStages) {
-        final matches = switch (stage) {
-          GroupTournamentRunStage() => [
-            ...stage.groups.expand((group) => group.matches),
-            ...stage.groups.expand(
-              (group) => group.knockoutRounds.expand((round) => round),
-            ),
-            ...stage.groups.expand((group) => group.placementMatches),
-          ],
-          KnockoutTournamentRunStage() => stage.matches,
-          _ => const <GroupMatch>[],
-        };
-        for (final match in matches) {
+        for (final match in TournamentMatchTraversal.forStage(stage)) {
           final key = calculator.matchKey(tournament, match);
           if (key == null ||
               match.homePlayer == null ||

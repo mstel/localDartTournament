@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.5.1+201`
+**Zielstand:** Release `v5.5.2+202`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Prüf-/Zielstand für v5.5.1+201,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v5.5.2+202,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -643,8 +643,11 @@ Exportzeitstempel zählt nicht als Änderung. Lokale Einstellungen werden bei
 abweichenden Ständen geschützt und müssen bei gleichzeitig veränderten
 Datenständen ausdrücklich aufgelöst werden. Änderungen, die nach der Vorschau
 oder während des Downloads erfolgen, brechen den Abgleich ab und verlangen
-eine neue Vorschau. Papierkorb und Fehlerlogs sind keine Bestandteile dieses
-Stores.
+eine neue Vorschau. Papierkorb und Fehlerlogs sind keine Bestandteile des
+Benutzereinstellungs-Stores. Der Turnier-Papierkorb ist seit
+Manifestversion 3 ein eigener content-addressed Store und wird gemeinsam mit
+Turnierarchiv, aktiver SQLite-Datenbank und Planungseinstellungen unter
+demselben CAS-Manifestzeiger synchronisiert. Fehlerlogs bleiben ausgeschlossen.
 
 Die Zeitplanung verwendet standardmäßig fünf Minuten Leerstand je
 Boardwechsel. Messwerte zwischen der Partieaktivierung und Ergebniseingabe
@@ -780,7 +783,7 @@ versionsgebundene Sicherungen verwendet. Das Turniermodell enthält optional
 Aktivitäts- und Qualifikationsentscheidungsprotokolle sowie Laufzeitdaten.
 
 Separate Einstellungen haben eigene Versionsstände; etwa
-`TournamentSettings.schemaVersion == 2`. Neue optionale Felder werden beim
+`TournamentSettings.schemaVersion == 3`. Neue optionale Felder werden beim
 Laden mit Defaults ergänzt. Die ausführliche Historie und bekannte
 Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_schema.md).
 
@@ -788,18 +791,22 @@ Der private Supabase-Workspace-Stand verwendet neben content-addressed
 Objekten einen serverseitigen aktiven Manifest-Zeiger. Jedes erfolgreiche
 Commit erhöht dessen Revision; eine Postgres-Compare-and-Swap-Funktion
 veröffentlicht den neuen Zeiger nur bei passender erwarteter Revision.
-Objekt-Uploads vor einem fehlgeschlagenen Commit bleiben inaktiv. Der Client
-speichert die letzte bestätigte Revision lokal und prüft beim Download, dass
-sie während des Ladens unverändert bleibt. Die Migration
+Objekt-Uploads vor einem fehlgeschlagenen Commit bleiben inaktiv. Das
+Version-3-Manifest umfasst Turnierarchiv, aktive SQLite-Datenbank,
+Planungseinstellungen, Benutzereinstellungen und Turnier-Papierkorb. Der
+Client speichert die letzte bestätigte Revision lokal und prüft beim Download,
+dass sie während des Ladens unverändert bleibt. Die Migration
 `supabase/migrations/202611240001_workspace_sync_head_cas.sql` ist für den
-Cloud-Betrieb erforderlich und wurde in dieser Entwicklungsumgebung nicht
-serverseitig angewendet; ein Mehrgeräte-Live-Test steht aus. Vor der ersten
-Nutzung müssen alle Geräte aktualisiert und die Migration im passenden
-Supabase-Projekt ausgeführt werden.
+Cloud-Betrieb erforderlich. Auf dem verknüpften Zielprojekt sind die
+CAS-Tabelle und RPCs vorhanden; ein echter Zwei-Geräte-Abgleich wurde nicht
+nachgewiesen. Vor dem produktiven Einsatz ist dieser Ablauf mit zwei Geräten
+und konkurrierenden Änderungen praktisch abzunehmen. `supabase db push` nicht
+blind auf ein Fresh-Schema anwenden: Die historische Migrationsliste enthält
+weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `5.5.1+201`; die echte Windows-Upgrade-Abnahme
+- `pubspec.yaml` Zielversion: `5.5.2+202`; die echte Windows-Upgrade-Abnahme
   steht noch aus, daher ist der Zielstand nicht veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
@@ -856,7 +863,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
 | --- | --- | --- |
 | P0: Sieger-/Ergebnisregeln | Zentrale Leg-/Set-Validierung; KO und Stechen erfordern einen Sieger; Ergebnisarten werden getrennt gespeichert. | `MatchResultPolicy`; `test/match_result_policy_test.dart`, `test/draw_formats_test.dart`, `test/challonge_native_import_test.dart` |
 | P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. Alte JSON-Turniere ordnen fehlende IDs anhand der ursprünglichen Teilnehmerposition eindeutig zu. | `TournamentPlayer.tournamentIdentity`, `_assignLegacyTournamentParticipantIds`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
-| P1: Kapazitätsgrenze | Gruppen-Round-Robin wird vor Erzeugung auf 500 Matches begrenzt; Swiss prüft nun auch direkt vor Allokation die Zahl seiner Match-Slots einschließlich Freilosen. Eine einheitliche Grenze für sämtliche Modi, Importe, Restore und Turniergesamtzahl besteht weiterhin nicht. | `TournamentEngine.maximumMatchesPerPhase`, `SwissEngine.build`; `test/tournament_engine_test.dart`, `test/swiss_engine_test.dart` |
+| P1: Kapazitätsgrenze | Eine gemeinsame Prüfung begrenzt auf 500 eindeutige Teilnehmer, 500 Matches je Phase und 5.000 geplante Matches im Gesamtturnier. Reserviert werden auch dynamische Kratzer-/Stechen-Partien, Double-KO-Reset-Finale und noch nicht materialisierte konfigurierte Phasen. Turnierspeicherung und Backup-Inspektion wenden dieselbe Prüfung an. | `TournamentResourceLimits`; `test/tournament_resource_limits_test.dart`, `test/backup_service_test.dart`, `test/tournament_simulation_matrix_test.dart` |
 | P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; neue Turniere speichern einen eigenen Seed. Algorithmusversion 2 macht Zufall und Elo-Gleichstände eingabereihenfolgeunabhängig; alte Phasen behalten Version 1. Suchlimit und Unmöglichkeit sind unterscheidbar; doppelte Teilnehmer-IDs und 2er Swiss werden abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_creation_controller_test.dart`, `test/tournament_simulation_matrix_test.dart` |
 | Tie-Breaker-Defaults | Modell, Creation-UI und gespeicherte Einstellungen verwenden konsistente Defaults; gemischte Gruppen verwenden eine gemeinsame Phasenregel. | `test/group_tie_breaker_engine_test.dart`, `test/widget_test.dart` |
 | Gemischte Gruppen und Qualifikation | Gemeinsame Tie-Break-Reihenfolge wird auf Gruppenwertung und Grenzentscheidungen angewandt; unveränderlicher `QualificationPlan` speichert konkrete Plätze und Vergleichskandidaten. | `QualificationPlanEngine`; `test/qualification_plan_engine_test.dart`, `test/group_tie_breaker_engine_test.dart` |
@@ -896,10 +903,11 @@ die ohne neue fachliche Semantik sicher möglich sind.
 | 4 | Swiss-Rundenzahl und Pairing-Fallback | Rundenzahl reicht bis zu allen möglichen Gegnern (gerade Felder `N-1`, ungerade `N`), zusätzlich begrenzt durch 500 vorab angelegte Slots. Zunächst wird eine vollständige Paarung ohne Wiederholung gesucht; wenn sie nachweislich unmöglich ist, verwendet die Engine die innerhalb des Suchlimits beste gefundene Rematch-Paarung. Bei erschöpfter Suche ohne Lösung wird die Runde nicht angelegt. `SwissEngine.maximumRounds`, `SwissEngine.advance`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart`. **Umgesetzt; Suchlimit bleibt eine explizite Laufzeitgrenze.** |
 | 5 | Kratzer-Handicaps | Die UI bezeichnet sie ausdrücklich als Hinweise ohne Einfluss auf Spiel oder Leben; Zufallszuordnungen sind explizite Benutzeraktionen. Der Code behandelt sie als Labels/Zuordnungen, nicht als Score-Regeln. **Prüfung bestätigt: kein Regeldefekt festgestellt.** |
 | 6 | Double-/Triple-KO-Finale | `finalEndsTournament` steuert, ob nach einem Finale ein Reset-Finale erforderlich ist; Double-KO und Triple-KO führen die Flagge bis zur Fortschreibung. Ergänzt wurden ein Produktionslaufzeit-Test für das Double-KO-Reset-Finale und ein direkter Triple-KO-Test für beide Finalregeln. **Die entscheidenden Finalpfade sind regressionstest-abgedeckt; kein falscher Pfad reproduziert.** |
-| 7 | Transaktionen und konkurrierende Änderungen | Lokale Speicherzugriffe nutzen Dateisperren und SQLite-Transaktionen. Aktive Zwischenstände und abgeschlossene Archive erhalten bei jedem Speicherzugriff eine monoton steigende `syncRevision`. `TournamentConflictService` erkennt unterschiedliche Revisionen und Fassungen für Teilnehmer, Phasen, Laufzeitstände, Abschluss, Zweitmonitor-Layouts, Rückzüge und Entscheidungen; `detectTournamentConflicts()` liefert eine manuell prüfbare Konfliktliste statt stiller Überschreibung. Eine globale Remote-compare-and-swap-Strategie über JSON-Archiv, SQLite-Aktivkopie und Papierkorb bleibt serverseitig offen. |
+| 7 | Transaktionen und konkurrierende Änderungen | Lokale Speicherzugriffe nutzen Dateisperren und SQLite-Transaktionen. Aktive Zwischenstände und abgeschlossene Archive erhalten eine monotone `syncRevision`; `TournamentConflictService` liefert eine prüfbare Konfliktliste. Der aktuelle v3-Cloud-Sync commitet Turnierarchiv, aktive SQLite-Kopie, Planungseinstellungen, Benutzereinstellungen und Papierkorb unter einem serverseitigen CAS-Manifestzeiger. Veraltete Revisionen werden abgewiesen, nicht zusammengeführt. Die erforderliche CAS-Tabelle/RPCs sind im verknüpften Zielprojekt vorhanden; ein echter Mehrgeräte-Konflikttest steht aus. |
 | 8 | Zeitprognose | Matchformat und konfigurierbare Minuten-pro-Leg beeinflussen die Schätzung; Kratzer verwendet eine variable Projektion. Abgeschlossene Turnierstände liefern gemessene Start-/Enddauern je Format. Erst ab fünf Stichproben wird der Median verwendet; weniger Daten behalten die konfigurierten Minuten. Ausreißer werden durch den Median statt arithmetischer Mittelbildung begrenzt. |
-| 9 | 500-Matches-Grenze | Round-Robin, Swiss, Gruppen-KO, einfache KO-Bäume, Doppel-KO samt möglichem Reset-Finale und Triple-KO prüfen die vorab materialisierten Slots; Gruppen addieren ihre Slots phasenweit. Das Creation-Limit und die Dauerschätzung verwenden dieselben Slot-Zähler, ungerade Swiss-Felder enthalten das Freilos. Zusätzliche dynamische Finals werden vor dem Anlegen ebenfalls geprüft. Backup-Prüfung und Restore lehnen Phasen mit mehr als 500 Matches ab; Challonge-Importe sind auf 500 Teilnehmer und 500 Matches begrenzt. Kratzer limitiert Teilnehmerzahl und dynamische Matchzahl pro Phase auf 500. Die Grenze bleibt pro Phase; eine Gesamtgrenze über mehrere Phasen wäre eine separate Ressourcen-/Produktregel. **Erzeugungs-, Import- und Restore-Pfade begrenzt.** |
-| 10 | Öffentliche Live-Webansicht | `LiveTournamentPayload` ist ein schmales explizites Read-Model; bestehende Tests prüfen Anonymisierung und schließen interne Schlüssel aus. Der Kanal ist jedoch fest (`verein-live`) und öffentlich. Widerruf benötigt eine angemeldete Betreiber-Sitzung zum Löschen; kann wegen fehlendem Login nicht gelöscht werden, zeigt die UI nun, dass die Löschung nicht bestätigt werden kann und ggf. veröffentlichte Daten öffentlich bleiben. Löschung/Widerruf aus einer anderen Konto- oder Geräteinstanz sowie Kanal-/Eigentümermodell brauchen eine separate Entscheidung. **Warnung umgesetzt; vollständiger Fernwiderruf bleibt vom Login/Backend abhängig.** |
+| 9 | Turnierweite Ressourcenbegrenzung | Teilnehmer, eindeutige Matches je Phase und das geplante Matchbudget des Gesamtturniers sind zentral begrenzt. Unmaterialisierte Phasen und dynamische Matchtypen erhalten Budget; Speicher- und Backup-Prüfung teilen denselben Pfad. | `TournamentResourceLimits`; `test/tournament_resource_limits_test.dart`, `test/backup_service_test.dart` |
+| 10 | Öffentliche Live-Webansicht | Jede Veröffentlichung hat eine zufällige UUID und ein zufälliges Revocation-Capability-Token. Eine veröffentlichende Betreiber-Sitzung oder ein Gerät mit dem Token kann die konkrete Zeile widerrufen; der Server speichert nur den Token-Hash. Der Viewer blendet abgelaufene Daten aus; der Cron-Job löscht die Zeile spätestens beim nächsten Fünf-Minuten-Lauf. Die Migration wurde im Zielprojekt angewendet; read-only bestätigt sind Tabelle, RPCs, RLS, Berechtigungen und Cron-Job. Ein erfolgreicher Publish-/Widerrufsablauf und das Pages-Deployment stehen noch aus. | `LiveTournamentPublisher`; `202611250001_live_publications.sql`; `test/live_tournament_test.dart`, `test/supabase_live_tournament_uploader_test.dart` |
+| 11 | Ergebnis-, Elo- und Wiederherstellungsintegrität | Matchdurchläufe deduplizieren dieselbe Matchinstanz in Gruppen-KO-Listen; Elo-Cache-Signaturen erkennen Korrekturen innerhalb derselben Millisekunde. Folgephasen und Tie-Break-Entscheidungen werden bei geänderten Abhängigkeiten invalidiert. Legacy-Teilnehmer-IDs bleiben beim Laden älterer Turniere eindeutig. Tatsächliche Bestleistungen bleiben bei Undo und Reset erhalten. Die Tests decken diese Komponenten ab; eine vollständige Kombination aus realer Backup-Wiederherstellung, abgeschlossenem Turnier und nachfolgender Elo-Auswertung wurde nicht als Ende-zu-Ende-Gerätetest ausgeführt. | `TournamentMatchTraversal`, `TournamentDependencyInvalidator`; `test/tournament_match_elo_service_test.dart`, `test/local_elo_calculator_test.dart`, `test/tournament_dependency_invalidator_test.dart`, `test/update_storage_safety_test.dart`, `test/tournament_group_draw_run_test.dart` |
 
 Die konkreten Codeänderungen dieses Reviews sind in
 `test/swiss_engine_test.dart` (500/501 Slots, Rundengrenzen und Rematch),
