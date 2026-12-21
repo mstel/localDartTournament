@@ -31,10 +31,7 @@ bool _countsForElo(GroupMatch match) {
   if (match.isDecider) return false;
   return switch (match.matchOutcome) {
     MatchOutcome.regular || MatchOutcome.draw => true,
-    MatchOutcome.forfeit =>
-      match.startedAt != null ||
-          match.startedPlayers != null ||
-          match.bestPerformances.isNotEmpty,
+    MatchOutcome.forfeit => match.startedAt != null && match.winner != null,
     MatchOutcome.walkover ||
     MatchOutcome.disqualified ||
     MatchOutcome.sharedDecider ||

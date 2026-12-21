@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../../league/application/league_board_runtime.dart';
+import '../../statistics/domain/best_performance.dart';
 import '../domain/player_withdrawal.dart';
 import '../domain/tournament_models.dart';
 import '../domain/match_result_policy.dart';
@@ -45,6 +46,7 @@ class TournamentRunSimulation {
     double dropoutProbabilityPercent = 0.5,
     TournamentSimulationDropoutMode dropoutMode =
         TournamentSimulationDropoutMode.loseOpen,
+    double unexpectedEventProbabilityPercent = 1,
     bool autoStartMatches = true,
     bool stopAtStageBoundary = false,
   }) : _tournament = CreatedTournament.fromJson(source.toJson()),
@@ -55,6 +57,7 @@ class TournamentRunSimulation {
        _maximumMinutes = maximumMinutes,
        _dropoutProbabilityPercent = dropoutProbabilityPercent,
        _dropoutMode = dropoutMode,
+       _unexpectedEventProbabilityPercent = unexpectedEventProbabilityPercent,
        _autoStartMatches = autoStartMatches,
        _stopAtStageBoundary = stopAtStageBoundary,
        _runtimeFactory = runtimeFactory,
@@ -65,6 +68,7 @@ class TournamentRunSimulation {
       throw ArgumentError('Ungültiger Bereich für die Spieldauer.');
     }
     _validateDropoutProbability(dropoutProbabilityPercent);
+    _validateUnexpectedEventProbability(unexpectedEventProbabilityPercent);
     if (_tournament.leagueMatch != null) {
       _leagueRuntime = LeagueBoardRuntime(_tournament)..installOn(_tournament);
     }
@@ -126,6 +130,7 @@ class TournamentRunSimulation {
   int _maximumMinutes;
   double _dropoutProbabilityPercent;
   TournamentSimulationDropoutMode _dropoutMode;
+  double _unexpectedEventProbabilityPercent;
   int _elapsedSeconds = 0;
   bool _autoStartMatches;
   final bool _stopAtStageBoundary;
@@ -139,6 +144,8 @@ class TournamentRunSimulation {
   int get maximumMinutes => _maximumMinutes;
   double get dropoutProbabilityPercent => _dropoutProbabilityPercent;
   TournamentSimulationDropoutMode get dropoutMode => _dropoutMode;
+  double get unexpectedEventProbabilityPercent =>
+      _unexpectedEventProbabilityPercent;
   bool get isComplete => _isComplete;
   bool get isStageComplete => _isStageComplete;
   bool get canUndo => _undoStack.isNotEmpty;
@@ -179,6 +186,7 @@ class TournamentRunSimulation {
     required int maximumMinutes,
     double? dropoutProbabilityPercent,
     TournamentSimulationDropoutMode? dropoutMode,
+    double? unexpectedEventProbabilityPercent,
   }) {
     if (_undoStack.isNotEmpty || stepCount > 0) {
       throw StateError(
@@ -192,12 +200,16 @@ class TournamentRunSimulation {
     }
     final dropoutPercent =
         dropoutProbabilityPercent ?? _dropoutProbabilityPercent;
+    final unexpectedEventPercent =
+        unexpectedEventProbabilityPercent ?? _unexpectedEventProbabilityPercent;
     _validateDropoutProbability(dropoutPercent);
+    _validateUnexpectedEventProbability(unexpectedEventPercent);
     _seed = seed;
     _mode = mode;
     _minimumMinutes = minimumMinutes;
     _maximumMinutes = maximumMinutes;
     _dropoutProbabilityPercent = dropoutPercent;
+    _unexpectedEventProbabilityPercent = unexpectedEventPercent;
     if (dropoutMode != null) _dropoutMode = dropoutMode;
     _random = _SimulationRandom(seed);
   }
@@ -205,6 +217,14 @@ class TournamentRunSimulation {
   static void _validateDropoutProbability(double value) {
     if (!value.isFinite || value < 0 || value > 100) {
       throw ArgumentError('Ausstiegswahrscheinlichkeit muss 0–100 % sein.');
+    }
+  }
+
+  static void _validateUnexpectedEventProbability(double value) {
+    if (!value.isFinite || value < 0 || value > 100) {
+      throw ArgumentError(
+        'Wahrscheinlichkeit für unvorhergesehene Ereignisse muss 0–100 % sein.',
+      );
     }
   }
 
@@ -326,6 +346,7 @@ class TournamentRunSimulation {
       }
       for (final entry in finishedEntries) {
         _maybeWithdrawPlayer(entry.stageIndex);
+        _maybeApplyUnexpectedEvent(entry.stageIndex);
       }
       _prepareCurrentStage();
       _leagueRuntime?.writeTo(_tournament);
@@ -432,6 +453,7 @@ class TournamentRunSimulation {
         maximumMinutes: _maximumMinutes,
         dropoutProbabilityPercent: _dropoutProbabilityPercent,
         dropoutMode: _dropoutMode,
+        unexpectedEventProbabilityPercent: _unexpectedEventProbabilityPercent,
       );
       _initialSnapshot = _takeSnapshot();
     }
@@ -694,6 +716,156 @@ class TournamentRunSimulation {
       '${player.name} scheidet simuliert aus '
       '(${_withdrawalModeLabel(_dropoutMode)}).',
     );
+  }
+
+  void _maybeApplyUnexpectedEvent(int stageIndex) {
+    final threshold = (_unexpectedEventProbabilityPercent * 1000).round();
+    if (threshold == 0 || _random.nextInt(100000) >= threshold) return;
+    if (stageIndex < 0 || stageIndex >= _tournament.runStages.length) return;
+
+    final stage = _tournament.runStages[stageIndex];
+    final matches = _runtime.matches(stage);
+    final completed = matches
+        .where(
+          (match) =>
+              match.hasResult &&
+              !match.isKratzer &&
+              !match.isDecider &&
+              (match.matchOutcome == MatchOutcome.regular ||
+                  match.matchOutcome == MatchOutcome.draw),
+        )
+        .toList();
+    final actions = <void Function()>[];
+
+    if (completed.isNotEmpty) {
+      actions.add(() {
+        final match = completed[_random.nextInt(completed.length)];
+        _populateResult(match, stageIndex);
+        match.finishedAt = _simulationTime;
+        _runtime.advance(now: _simulationTime);
+        _appendLog(
+          'Unvorhergesehenes Ereignis: Ergebnis korrigiert '
+          '(${match.participantShortLabel}).',
+        );
+      });
+      actions.add(() {
+        final match = completed[_random.nextInt(completed.length)];
+        _resetSimulatedResult(match);
+        _runtime.advance(now: _simulationTime);
+        _appendLog(
+          'Unvorhergesehenes Ereignis: Ergebnis zurückgesetzt '
+          '(${match.participantShortLabel}).',
+        );
+      });
+    }
+
+    final availableBoards = [
+      for (var board = 1; board <= _tournament.boardCount; board++)
+        if (!_tournament.blockedBoards.contains(board) &&
+            !_currentSchedule().blockingRunning.any(
+              (entry) => entry.match.boardNumber == board,
+            ))
+          board,
+    ];
+    final playable = _orderOfPlay
+        .entries(_tournament)
+        .where(
+          (entry) =>
+              entry.stageIndex == stageIndex &&
+              entry.match.hasPlayers &&
+              !entry.match.isResolved &&
+              entry.match.startedAt == null,
+        )
+        .toList();
+    if (availableBoards.isNotEmpty && playable.isNotEmpty) {
+      actions.add(() {
+        final matchOffset = _random.nextInt(playable.length);
+        final boardOffset = _random.nextInt(availableBoards.length);
+        for (var matchIndex = 0; matchIndex < playable.length; matchIndex++) {
+          final entry = playable[(matchOffset + matchIndex) % playable.length];
+          for (
+            var boardIndex = 0;
+            boardIndex < availableBoards.length;
+            boardIndex++
+          ) {
+            final board =
+                availableBoards[(boardOffset + boardIndex) %
+                    availableBoards.length];
+            if (!_orderOfPlay.start(
+              _tournament,
+              stageIndex,
+              entry.match,
+              board,
+              startedAt: _simulationTime,
+            )) {
+              continue;
+            }
+            _boardAvailableAt.remove(board);
+            _durationByMatch[_keyForMatch(entry.match)] = _matchDurationSeconds(
+              stageIndex,
+              entry.match,
+            );
+            _appendLog(
+              'Unvorhergesehenes Ereignis: Partie vorgezogen '
+              '(${entry.match.participantShortLabel} auf '
+              '${_tournament.boardDisplayName(board)}).',
+            );
+            return;
+          }
+        }
+      });
+    }
+
+    final performanceEligible = completed
+        .where(
+          (match) =>
+              match.homePlayer?.isTeam != true &&
+              match.awayPlayer?.isTeam != true &&
+              match.homePlayer != null &&
+              match.awayPlayer != null,
+        )
+        .toList();
+    if (performanceEligible.isNotEmpty) {
+      actions.add(() {
+        final match =
+            performanceEligible[_random.nextInt(performanceEligible.length)];
+        final players = [match.homePlayer!, match.awayPlayer!];
+        final player = players[_random.nextInt(players.length)];
+        match.bestPerformances = [
+          ...match.bestPerformances,
+          BestPerformance(
+            type: BestPerformanceType.score180,
+            playerName: player.name,
+            playerProfileId: player.profileId,
+            participantId: player.tournamentIdentity,
+            value: 180,
+            details: 'Simuliert nachgetragen',
+          ),
+        ];
+        _appendLog(
+          'Unvorhergesehenes Ereignis: Bestleistung 180 für '
+          '${player.name} nachgetragen.',
+        );
+      });
+    }
+
+    if (actions.isEmpty) return;
+    actions[_random.nextInt(actions.length)]();
+  }
+
+  void _resetSimulatedResult(GroupMatch match) {
+    match
+      ..homeLegs = null
+      ..awayLegs = null
+      ..homeSets = null
+      ..awaySets = null
+      ..clearOutcome()
+      ..isAnnulled = false
+      ..startedAt = null
+      ..startedPlayers = null
+      ..boardNumber = null
+      ..finishedAt = null
+      ..bestPerformances = [];
   }
 
   WithdrawalResultMode _withdrawalResultMode(

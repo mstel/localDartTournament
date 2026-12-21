@@ -104,13 +104,13 @@ class LiveTournamentPublisher {
     if (existingBytes != null) {
       final existing = _decodePayload(existingBytes);
       final existingTournamentId = existing['tournamentId'] as String?;
-      final lastActivity = DateTime.tryParse(
-        (existing['lastResultAt'] ?? existing['generatedAt']) as String? ?? '',
+      final lastHeartbeat = DateTime.tryParse(
+        (existing['generatedAt'] ?? existing['lastResultAt']) as String? ?? '',
       );
       final expired =
-          lastActivity != null &&
+          lastHeartbeat != null &&
           !payload.generatedAt.toUtc().isBefore(
-            lastActivity.toUtc().add(idleTimeout),
+            lastHeartbeat.toUtc().add(idleTimeout),
           );
       if (expired) {
         await _uploader.deleteJson(_payloadPath(channel));
@@ -120,7 +120,8 @@ class LiveTournamentPublisher {
             status: LivePublishStatus.idleExpired,
             remoteCleared: true,
             message:
-                'Seit über zwei Stunden wurde kein Ergebnis eingetragen; '
+                'Seit über zwei Stunden wurde die Live-Ansicht nicht '
+                'aktualisiert; '
                 'die Live-Ansicht wurde deaktiviert.',
           );
         }

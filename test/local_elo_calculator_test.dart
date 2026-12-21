@@ -246,6 +246,11 @@ void main() {
         startedAt: DateTime.utc(2026, 2, 1, 12),
         startedPlayers: 'a|b',
       )..markForfeit(away);
+      final unstartedForfeit = GroupMatch(
+        round: 6,
+        homePlayer: home,
+        awayPlayer: away,
+      )..markForfeit(home);
       final disqualified = GroupMatch(
         round: 4,
         homePlayer: home,
@@ -261,7 +266,14 @@ void main() {
       final tournament = tournamentWithMatches(
         'outcome-ratings',
         DateTime.utc(2026, 2),
-        [regular, walkover, forfeit, disqualified, sharedDecider],
+        [
+          regular,
+          walkover,
+          forfeit,
+          disqualified,
+          sharedDecider,
+          unstartedForfeit,
+        ],
       );
 
       final snapshot = calculator.calculate(
@@ -282,6 +294,10 @@ void main() {
       expect(
         snapshot.matchDeltas[calculator.matchKey(tournament, forfeit)],
         isNotNull,
+      );
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, unstartedForfeit)],
+        isNull,
       );
       expect(
         snapshot.matchDeltas[calculator.matchKey(tournament, disqualified)],

@@ -289,11 +289,49 @@ void main() {
     );
   });
 
-  test('idle public tournaments expire after two hours', () async {
+  test(
+    'public tournaments expire after two hours without a heartbeat',
+    () async {
+      final tournament = _tournament();
+      final uploader = InMemoryLiveTournamentUploader()
+        ..currentUserId = 'operator';
+      final stalePayload = _fixedBuilder().build(tournament).toJson()
+        ..['generatedAt'] = DateTime(
+          2026,
+          11,
+          23,
+          17,
+          59,
+        ).toUtc().toIso8601String()
+        ..['lastResultAt'] = DateTime(
+          2026,
+          11,
+          23,
+          17,
+          59,
+        ).toUtc().toIso8601String();
+      uploader.json[LiveTournamentConfig.payloadObject] = utf8.encode(
+        jsonEncode(stalePayload),
+      );
+      final publisher = LiveTournamentPublisher(
+        uploader: uploader,
+        builder: _fixedBuilder(),
+        viewerHtml: '<html>live</html>',
+      );
+
+      final result = await publisher.publish(tournament);
+
+      expect(result.status, LivePublishStatus.idleExpired);
+      expect(result.remoteCleared, isTrue);
+      expect(uploader.json, isEmpty);
+    },
+  );
+
+  test('a fresh heartbeat keeps an idle tournament published', () async {
     final tournament = _tournament();
     final uploader = InMemoryLiveTournamentUploader()
       ..currentUserId = 'operator';
-    final stalePayload = _fixedBuilder().build(tournament).toJson()
+    final idlePayload = _fixedBuilder().build(tournament).toJson()
       ..['lastResultAt'] = DateTime(
         2026,
         11,
@@ -302,7 +340,7 @@ void main() {
         59,
       ).toUtc().toIso8601String();
     uploader.json[LiveTournamentConfig.payloadObject] = utf8.encode(
-      jsonEncode(stalePayload),
+      jsonEncode(idlePayload),
     );
     final publisher = LiveTournamentPublisher(
       uploader: uploader,
@@ -312,9 +350,9 @@ void main() {
 
     final result = await publisher.publish(tournament);
 
-    expect(result.status, LivePublishStatus.idleExpired);
-    expect(result.remoteCleared, isTrue);
-    expect(uploader.json, isEmpty);
+    expect(result.status, LivePublishStatus.published);
+    expect(result.remoteCleared, isFalse);
+    expect(uploader.json, isNotEmpty);
   });
 
   test('finished tournaments are unpublished immediately', () async {

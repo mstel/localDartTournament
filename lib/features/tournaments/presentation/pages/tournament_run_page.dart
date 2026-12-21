@@ -982,6 +982,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       );
       return;
     }
+    if (stage.participants.length + candidates.length >
+        KratzerEngine.maximumParticipants) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ein Kratzer-Turnier darf höchstens 500 Teilnehmer enthalten.',
+          ),
+        ),
+      );
+      return;
+    }
 
     final currentLives = stage.participants.isEmpty
         ? const <int>[]
@@ -2128,6 +2139,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   final _simulationDropoutPercentController = TextEditingController(
     text: '0.5',
   );
+  final _simulationUnexpectedEventPercentController = TextEditingController(
+    text: '1',
+  );
   TournamentRunSimulation? _simulation;
   TournamentSimulationMode _simulationMode = TournamentSimulationMode.fixedStep;
   TournamentSimulationDropoutMode _simulationDropoutMode =
@@ -2157,6 +2171,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     _simulationMinimumMinutesController.dispose();
     _simulationMaximumMinutesController.dispose();
     _simulationDropoutPercentController.dispose();
+    _simulationUnexpectedEventPercentController.dispose();
     _runningRulesDraft?.dispose();
     final audioAnnouncementService = _audioAnnouncementService;
     if (audioAnnouncementService != null) {
@@ -2687,8 +2702,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final dropoutPercent = double.tryParse(
       _simulationDropoutPercentController.text.trim().replaceAll(',', '.'),
     );
-    if (minimum == null || maximum == null || dropoutPercent == null) {
-      _showSimulationError('Bitte Spieldauer gültig eingeben.');
+    final unexpectedEventPercent = double.tryParse(
+      _simulationUnexpectedEventPercentController.text.trim().replaceAll(
+        ',',
+        '.',
+      ),
+    );
+    if (minimum == null ||
+        maximum == null ||
+        dropoutPercent == null ||
+        unexpectedEventPercent == null) {
+      _showSimulationError(
+        'Bitte Simulationswahrscheinlichkeiten gültig eingeben.',
+      );
       return;
     }
     try {
@@ -2702,6 +2728,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         maximumMinutes: maximum,
         dropoutProbabilityPercent: dropoutPercent,
         dropoutMode: _simulationDropoutMode,
+        unexpectedEventProbabilityPercent: unexpectedEventPercent,
         runtimeFactory: ProductionTournamentRuntime.new,
         stopAtStageBoundary: true,
       );
@@ -2797,12 +2824,19 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final dropoutPercent = double.tryParse(
       _simulationDropoutPercentController.text.trim().replaceAll(',', '.'),
     );
+    final unexpectedEventPercent = double.tryParse(
+      _simulationUnexpectedEventPercentController.text.trim().replaceAll(
+        ',',
+        '.',
+      ),
+    );
     if (seed == null ||
         minimum == null ||
         maximum == null ||
-        dropoutPercent == null) {
+        dropoutPercent == null ||
+        unexpectedEventPercent == null) {
       _showSimulationError(
-        'Bitte Seed, Spieldauer und Ausstiegswahrscheinlichkeit gültig eingeben.',
+        'Bitte Seed, Spieldauer und Simulationswahrscheinlichkeiten gültig eingeben.',
       );
       return;
     }
@@ -2813,6 +2847,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         minimumMinutes: minimum,
         maximumMinutes: maximum,
         dropoutProbabilityPercent: dropoutPercent,
+        unexpectedEventProbabilityPercent: unexpectedEventPercent,
         dropoutMode: dropoutMode ?? _simulationDropoutMode,
       );
       setState(() {
@@ -2965,6 +3000,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           minimumMinutesController: _simulationMinimumMinutesController,
           maximumMinutesController: _simulationMaximumMinutesController,
           dropoutPercentController: _simulationDropoutPercentController,
+          unexpectedEventPercentController:
+              _simulationUnexpectedEventPercentController,
+          onProbabilityFieldsSubmitted: _updateSimulationOptions,
           dropoutMode: simulation.dropoutMode,
           onDropoutModeChanged: (mode) =>
               _updateSimulationOptions(dropoutMode: mode),
@@ -10355,6 +10393,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           boardNumber: assignment.boardNumber,
         ),
     ];
+    if (current.matches.length + matches.length >
+        KratzerEngine.maximumMatchesPerPhase) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Eine Kratzer-Phase darf höchstens 500 Begegnungen enthalten.',
+          ),
+        ),
+      );
+      return;
+    }
     if (rounds.isNotEmpty && rounds.last.any((match) => !match.isResolved)) {
       rounds.last.addAll(matches);
     } else {
@@ -10400,6 +10449,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   ) async {
     if (_savingKratzerHandicapSettings ||
         _completedStageIndexes.contains(_activeStageIndex)) {
+      return;
+    }
+    if (stage.matches.length >= KratzerEngine.maximumMatchesPerPhase) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Eine Kratzer-Phase darf höchstens 500 Begegnungen enthalten.',
+          ),
+        ),
+      );
       return;
     }
     if (adjustment > 0 && stage.livesRemainingFor(player) <= 0) return;
@@ -10524,6 +10583,17 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           boardNumber: assignment.boardNumber,
         ),
     ];
+    if (stage.matches.length + nextRound.length >
+        KratzerEngine.maximumMatchesPerPhase) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Eine Kratzer-Phase darf höchstens 500 Begegnungen enthalten.',
+          ),
+        ),
+      );
+      return;
+    }
     if (lastRound.isEmpty) {
       stage.rounds[stage.rounds.length - 1] = nextRound;
     } else {

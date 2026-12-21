@@ -2787,6 +2787,16 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     if (kratzerStages.isNotEmpty) {
       final stage = kratzerStages.single;
       final participantCount = _players.length;
+      if (participantCount > KratzerEngine.maximumParticipants) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Ein Kratzer-Turnier darf höchstens 500 Teilnehmer enthalten.',
+            ),
+          ),
+        );
+        return;
+      }
       final activeParticipantCount = _players
           .take(participantCount)
           .where((player) => player.kratzerStartingScratches < stage.lossLimit)

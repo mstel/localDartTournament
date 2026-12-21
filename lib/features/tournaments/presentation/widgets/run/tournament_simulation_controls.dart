@@ -11,7 +11,9 @@ class TournamentSimulationControls extends StatelessWidget {
     required this.seedController,
     required this.minimumMinutesController,
     required this.maximumMinutesController,
-    TextEditingController? dropoutPercentController,
+    required this.dropoutPercentController,
+    required this.unexpectedEventPercentController,
+    required this.onProbabilityFieldsSubmitted,
     this.dropoutMode = TournamentSimulationDropoutMode.loseOpen,
     ValueChanged<TournamentSimulationDropoutMode>? onDropoutModeChanged,
     required this.autoStartMatches,
@@ -31,11 +33,7 @@ class TournamentSimulationControls extends StatelessWidget {
     required this.onStop,
     required this.onReset,
     required this.onAdoptResults,
-  }) : dropoutPercentController =
-            dropoutPercentController ??
-            TextEditingController(text: '0.5'),
-       onDropoutModeChanged =
-           onDropoutModeChanged ?? ((_) {});
+  }) : onDropoutModeChanged = onDropoutModeChanged ?? ((_) {});
 
   final TournamentSimulationMode mode;
   final ValueChanged<TournamentSimulationMode> onModeChanged;
@@ -43,6 +41,8 @@ class TournamentSimulationControls extends StatelessWidget {
   final TextEditingController minimumMinutesController;
   final TextEditingController maximumMinutesController;
   final TextEditingController dropoutPercentController;
+  final TextEditingController unexpectedEventPercentController;
+  final VoidCallback onProbabilityFieldsSubmitted;
   final TournamentSimulationDropoutMode dropoutMode;
   final ValueChanged<TournamentSimulationDropoutMode> onDropoutModeChanged;
   final bool autoStartMatches;
@@ -125,6 +125,24 @@ class TournamentSimulationControls extends StatelessWidget {
         labelText: 'Ausstiege je Begegnung (%)',
         border: OutlineInputBorder(),
       ),
+      onEditingComplete: onProbabilityFieldsSubmitted,
+    ),
+  );
+
+  Widget _unexpectedEventPercentField() => SizedBox(
+    width: 150,
+    child: TextField(
+      controller: unexpectedEventPercentController,
+      enabled: optionsEnabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*([,.]\d*)?$')),
+      ],
+      decoration: const InputDecoration(
+        labelText: 'Unvorhergesehene Ereignisse (%)',
+        border: OutlineInputBorder(),
+      ),
+      onEditingComplete: onProbabilityFieldsSubmitted,
     ),
   );
 
@@ -271,11 +289,21 @@ class TournamentSimulationControls extends StatelessWidget {
         builder: (context, constraints) => Wrap(
           spacing: 12,
           runSpacing: 12,
-          children: [_dropoutPercentField(), _dropoutModeField()].map((field) {
-            if (constraints.maxWidth >= 500) return field;
-            return SizedBox(width: constraints.maxWidth, child: field);
-          }).toList(),
+          children:
+              [
+                _dropoutPercentField(),
+                _dropoutModeField(),
+                _unexpectedEventPercentField(),
+              ].map((field) {
+                if (constraints.maxWidth >= 500) return field;
+                return SizedBox(width: constraints.maxWidth, child: field);
+              }).toList(),
         ),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Zufällige Ereignisse können Ergebnisse korrigieren oder '
+        'zurücksetzen, Partien vorziehen oder Bestleistungen nachtragen.',
       ),
       const SizedBox(height: 4),
       Text(

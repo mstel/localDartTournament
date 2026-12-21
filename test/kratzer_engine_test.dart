@@ -6,6 +6,24 @@ import 'package:dart_tournament_manager/features/tournaments/modes/kratzer/kratz
 void main() {
   TournamentPlayer player(int number) => TournamentPlayer.generated(number);
 
+  test('Kratzer capacities reject oversized entries before allocation', () {
+    const engine = KratzerEngine();
+
+    expect(
+      () => engine.assignRound(
+        players: List.generate(KratzerEngine.maximumParticipants + 1, player),
+        availableBoards: const [1],
+        round: 1,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => KratzerEngine.ensureMatchCapacity(500, 1),
+      throwsArgumentError,
+    );
+    expect(() => KratzerEngine.ensureMatchCapacity(499, 1), returnsNormally);
+  });
+
   test('Kratzer matches do not count as player statistics', () {
     final player = TournamentPlayer(name: 'Testspieler', isGenerated: false);
     final match = GroupMatch(
@@ -966,10 +984,7 @@ void main() {
       round: 1,
     );
     expect(assignments.single.players, hasLength(2));
-    expect(assignments.single.scratchEligiblePlayers.toSet(), {
-      first,
-      second,
-    });
+    expect(assignments.single.scratchEligiblePlayers.toSet(), {first, second});
   });
 
   test('only scratched players lose lives and one remaining player wins', () {

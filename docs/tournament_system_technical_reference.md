@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.4.2+199`
+**Zielstand:** Release `v5.5.0+200`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.4.2+199,
+> Diese Referenz beschreibt den Stand für v5.5.0+200,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -674,6 +674,12 @@ offener Spiele. Die simulierten Ausstiege verwenden denselben
 Produktionsleitung. Undo und wiederholtes Anwenden stellen Match-Ergebnisse,
 Teilnehmerstatus und bestehende Bestleistungen kontrolliert wieder her.
 
+Unvorhersehbare Ereignisse sind unabhängig davon mit einer Wahrscheinlichkeit
+von standardmäßig `1 %` je simuliertem Match konfigurierbar. Die Ereignisse
+umfassen Ergebniskorrektur, Ergebniszurücksetzung, Vorziehen einer Partie und
+das nachträgliche Erfassen einer 180. Seed, Ereignisauswahl und Undo verwenden
+denselben reproduzierbaren Zufallszustand.
+
 Ergebnisarten werden getrennt ausgewertet:
 
 | Ergebnisart | Wettbewerbswertung | Wettbewerbsstatistik | Bestleistungen | Elo |
@@ -681,17 +687,30 @@ Ergebnisarten werden getrennt ausgewertet:
 | Regulär | Sieger/Niederlage | Vollständig | Tatsächlich erzielt | Normal |
 | Unentschieden | Je 1 Matchpunkt | Unentschieden | Tatsächlich erzielt | Unentschieden |
 | Walkover | 3:0 Matchpunkte | Walkover-Sieg/Niederlage | Keine neuen | Keine Änderung |
-| Aufgabe | 3:0 Matchpunkte | Aufgabe-Sieg/Niederlage | Bereits erzielt bleiben erhalten | Normal, wenn Match begonnen |
+| Aufgabe | 3:0 Matchpunkte | Aufgabe-Sieg/Niederlage | Bereits erzielt bleiben erhalten | Nur bei offiziell gestartetem Match und gültigem Sieger |
 | Disqualifiziert | 3:0 Matchpunkte | DQ-Sieg/Niederlage | Bereits erzielt bleiben erhalten | Keine Änderung |
-| Gemeinsames Stechen | Nur Gleichstandsentscheidung | Nicht regulär | Tatsächlich erzielt darf zählen | Keine Änderung |
-| Abgebrochen | Noch keine Wertung | Noch keine Wertung | Tatsächlich erzielte dürfen erhalten bleiben | Keine Änderung |
-| Annulliert | Keine Wertung | Keine Wertung | Nur nachvollziehbar tatsächlich gespielte Leistungen erhalten | Keine Änderung |
+| Abgebrochen · Wiederholung erforderlich | Noch keine Wertung | Noch keine Wertung | Nur nachweisbar erzielte, korrekt zugeordnete Leistungen bleiben erhalten | Keine Änderung |
+| Annulliert | Keine Wertung | Keine Wertung | Nur nachweisbar erzielte, korrekt zugeordnete Leistungen bleiben erhalten | Keine Änderung |
+
+**Gemeinsames Stechen ist eine Matchkennzeichnung, keine Ergebnisart.** Es
+beschreibt den Zweck einer Partie; ihr Ausgang kann regulär oder unentschieden
+sein. Ein Stechen fließt nicht in die reguläre Wettbewerbsstatistik ein,
+tatsächlich erzielte und korrekt zugeordnete Bestleistungen bleiben jedoch
+erhalten. Bei abgebrochenen und annullierten Partien werden Bestleistungen nur
+übernommen, wenn sie tatsächlich erzielt, dem richtigen Spieler zugeordnet und
+nachvollziehbar gespeichert wurden.
 
 Gewertete Begegnungen und tatsächlich gespielte Matches werden getrennt
 gezählt. Damit bleiben Walkover, Aufgabe und Disqualifikation als eigene
 Siege/Niederlagen auswertbar. Ergebnisänderungen löschen vorhandene manuelle
 monatliche Leistungswerte nicht automatisch; Bestleistungen werden aus einem
 gesicherten Matchbestand nachvollziehbar ergänzt.
+
+Für den aktuellen Betrieb ist die Anwendung für die zentrale Nutzung an
+einem Gerät ausgelegt, nicht für konkurrierende Änderungen von mehreren
+Geräten. Lokale Sperren und Revisionen verhindern viele Konflikte, ersetzen
+aber kein globales transaktionales Compare-and-Swap über sämtliche
+Remote-Speicher.
 
 ## 10. Zweitmonitor und Live-Präsentation
 
@@ -878,7 +897,7 @@ die ohne neue fachliche Semantik sicher möglich sind.
 | 6 | Double-/Triple-KO-Finale | `finalEndsTournament` steuert, ob nach einem Finale ein Reset-Finale erforderlich ist; Double-KO und Triple-KO führen die Flagge bis zur Fortschreibung. Ergänzt wurden ein Produktionslaufzeit-Test für das Double-KO-Reset-Finale und ein direkter Triple-KO-Test für beide Finalregeln. **Die entscheidenden Finalpfade sind regressionstest-abgedeckt; kein falscher Pfad reproduziert.** |
 | 7 | Transaktionen und konkurrierende Änderungen | Lokale Speicherzugriffe nutzen Dateisperren und SQLite-Transaktionen. Aktive Zwischenstände und abgeschlossene Archive erhalten bei jedem Speicherzugriff eine monoton steigende `syncRevision`. `TournamentConflictService` erkennt unterschiedliche Revisionen und Fassungen für Teilnehmer, Phasen, Laufzeitstände, Abschluss, Zweitmonitor-Layouts, Rückzüge und Entscheidungen; `detectTournamentConflicts()` liefert eine manuell prüfbare Konfliktliste statt stiller Überschreibung. Eine globale Remote-compare-and-swap-Strategie über JSON-Archiv, SQLite-Aktivkopie und Papierkorb bleibt serverseitig offen. |
 | 8 | Zeitprognose | Matchformat und konfigurierbare Minuten-pro-Leg beeinflussen die Schätzung; Kratzer verwendet eine variable Projektion. Abgeschlossene Turnierstände liefern gemessene Start-/Enddauern je Format. Erst ab fünf Stichproben wird der Median verwendet; weniger Daten behalten die konfigurierten Minuten. Ausreißer werden durch den Median statt arithmetischer Mittelbildung begrenzt. |
-| 9 | 500-Matches-Grenze | Round-Robin, Swiss, Gruppen-KO, einfache KO-Bäume, Doppel-KO samt möglichem Reset-Finale und Triple-KO prüfen die vorab materialisierten Slots; Gruppen addieren ihre Slots phasenweit. Das Creation-Limit und die Dauerschätzung verwenden dieselben Slot-Zähler, ungerade Swiss-Felder enthalten das Freilos. Zusätzliche dynamische Finals werden vor dem Anlegen ebenfalls geprüft. Bestehende importierte/restore-Turniere werden bewusst nicht beim Laden verworfen; Kratzer-Runden werden dynamisch erzeugt und nutzen eine Spielzahl-Schätzung statt eines Slotzählers. Die Grenze bleibt pro Phase; eine Gesamtgrenze über mehrere Phasen wäre eine separate Ressourcen-/Produktregel. **Erzeugungspfade abgesichert; Legacy-Daten und dynamisches Kratzer bleiben begrenzte Ausnahmen.** |
+| 9 | 500-Matches-Grenze | Round-Robin, Swiss, Gruppen-KO, einfache KO-Bäume, Doppel-KO samt möglichem Reset-Finale und Triple-KO prüfen die vorab materialisierten Slots; Gruppen addieren ihre Slots phasenweit. Das Creation-Limit und die Dauerschätzung verwenden dieselben Slot-Zähler, ungerade Swiss-Felder enthalten das Freilos. Zusätzliche dynamische Finals werden vor dem Anlegen ebenfalls geprüft. Backup-Prüfung und Restore lehnen Phasen mit mehr als 500 Matches ab; Challonge-Importe sind auf 500 Teilnehmer und 500 Matches begrenzt. Kratzer limitiert Teilnehmerzahl und dynamische Matchzahl pro Phase auf 500. Die Grenze bleibt pro Phase; eine Gesamtgrenze über mehrere Phasen wäre eine separate Ressourcen-/Produktregel. **Erzeugungs-, Import- und Restore-Pfade begrenzt.** |
 | 10 | Öffentliche Live-Webansicht | `LiveTournamentPayload` ist ein schmales explizites Read-Model; bestehende Tests prüfen Anonymisierung und schließen interne Schlüssel aus. Der Kanal ist jedoch fest (`verein-live`) und öffentlich. Widerruf benötigt eine angemeldete Betreiber-Sitzung zum Löschen; kann wegen fehlendem Login nicht gelöscht werden, zeigt die UI nun, dass die Löschung nicht bestätigt werden kann und ggf. veröffentlichte Daten öffentlich bleiben. Löschung/Widerruf aus einer anderen Konto- oder Geräteinstanz sowie Kanal-/Eigentümermodell brauchen eine separate Entscheidung. **Warnung umgesetzt; vollständiger Fernwiderruf bleibt vom Login/Backend abhängig.** |
 
 Die konkreten Codeänderungen dieses Reviews sind in

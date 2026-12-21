@@ -1,4 +1,23 @@
 
+# 5.5.0+200
+
+- **Windows-Updater:** Der Neustart beendet jetzt auch gleichnamige
+  App-Prozesse aus weiteren Installationspfaden, die denselben Datenordner
+  sperren. Die Aktivierung prüft weiterhin explizit den gemeinsamen
+  Betriebssystem-Dateibereichs-Lock.
+- **Simulation:** Eine einstellbare Wahrscheinlichkeit für unerwartete
+  Ereignisse (Standard 1 %) simuliert Ergebniskorrekturen, Ergebnis-Reset,
+  vorgezogene Partien und nachgetragene 180er reproduzierbar und undo-fähig.
+- **Live-Heartbeat:** Die Zwei-Stunden-Gültigkeit hängt an der letzten
+  erfolgreichen Aktualisierung statt an der letzten Ergebniseingabe.
+- **Ergebnisregeln:** Gemeinsames Stechen ist als Matchkennzeichnung
+  dokumentiert, getrennt vom Ergebnis. Elo bei Aufgabe setzt einen offiziellen
+  Matchstart und einen gültigen Sieger voraus; Bestleistungen bleiben nur bei
+  nachvollziehbarer Zuordnung erhalten.
+- **Ressourcenschutz:** Challonge-Importe und Backup-Wiederherstellungen
+  prüfen kontrollierte Match-/Teilnehmergrenzen; Kratzer-Partien werden auf
+  maximal 500 Matches pro Phase begrenzt.
+
 # 5.4.1+198
 
 - **Updater:** Windows aktualisiert die Prozessinformationen unmittelbar vor
