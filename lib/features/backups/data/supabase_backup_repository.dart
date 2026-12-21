@@ -9,6 +9,19 @@ import 'backup_service.dart';
 import 'incremental_workspace_archive.dart';
 import '../../website/application/website_read_model_service.dart';
 
+class WorkspaceSyncConflict implements Exception {
+  const WorkspaceSyncConflict([
+    this.message =
+        'Der Cloud-Datenstand wurde auf einem anderen Gerät geändert. '
+        'Bitte zuerst den aktuellen Stand laden.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class SupabaseBackupRepository {
   SupabaseBackupRepository({SupabaseClient? client}) : _injectedClient = client;
 
@@ -29,6 +42,9 @@ class SupabaseBackupRepository {
       '$_websiteUserId/$incrementalManifestName';
 
   String get _incrementalObjectPrefix => '$_websiteUserId/workspace-v3/objects';
+
+  String get _versionedManifestPrefix =>
+      '$_websiteUserId/workspace-v3/manifests';
 
   String get _websiteReadModelPath {
     final user = _client.auth.currentUser;
@@ -58,14 +74,28 @@ class SupabaseBackupRepository {
   Future<bool> hasIncrementalWorkspace() async {
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Bitte zuerst als Betreiber anmelden.');
-    final files = await _client.storage.from(bucket).list(path: user.id);
+    if (await _readWorkspaceHead() != null) return true;
+    return _hasLegacyIncrementalManifest(user.id);
+  }
+
+  Future<bool> _hasLegacyIncrementalManifest(String userId) async {
+    final files = await _client.storage.from(bucket).list(path: userId);
     return files.any((file) => file.name == incrementalManifestName);
+  }
+
+  Future<int> workspaceRevision() async {
+    final revision = (await _readWorkspaceHead())?['revision'];
+    return revision is num ? revision.toInt() : 0;
   }
 
   /// Returns the server-side timestamp without downloading the backup bytes.
   Future<DateTime?> backupUpdatedAt() async {
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Bitte zuerst als Betreiber anmelden.');
+    final head = await _readWorkspaceHead();
+    if (head != null) {
+      return DateTime.tryParse('${head['updated_at']}');
+    }
     final files = await _client.storage.from(bucket).list(path: user.id);
     for (final file in files) {
       if (file.name == incrementalManifestName) {
@@ -109,13 +139,19 @@ class SupabaseBackupRepository {
   /// Uploads only changed logical stores and tournament records. The new
   /// manifest is committed last, so an interrupted migration leaves the
   /// previous full backup as the active cloud copy.
-  Future<DateTime> uploadIncrementalWorkspace(
+  Future<({int revision, DateTime updatedAt})> uploadIncrementalWorkspace(
     Map<String, Uint8List?> storeFiles, {
     required BackupService backups,
+    required int expectedRevision,
   }) async {
     await backups.encodeStoreFiles(storeFiles);
     final archive = IncrementalWorkspaceArchive.fromStoreFiles(storeFiles);
-    final previous = await _readIncrementalManifestIfPresent();
+    final currentHead = await _readWorkspaceHead();
+    final currentRevision = (currentHead?['revision'] as num?)?.toInt() ?? 0;
+    if (currentRevision != expectedRevision) {
+      throw const WorkspaceSyncConflict();
+    }
+    final previous = await _readIncrementalManifestIfPresent(head: currentHead);
     final paths = <String, String>{};
     final changedObjectKeys = archive.changedObjectKeys(
       previous,
@@ -150,27 +186,79 @@ class SupabaseBackupRepository {
     final manifestBytes = Uint8List.fromList(
       utf8.encode(jsonEncode(archive.toManifest(paths))),
     );
+    final manifestDigest = sha256.convert(manifestBytes).toString();
+    final manifestPath = '$_versionedManifestPrefix/$manifestDigest.json';
     await _client.storage
         .from(bucket)
         .uploadBinary(
-          _incrementalManifestPath,
+          manifestPath,
           manifestBytes,
           fileOptions: const FileOptions(
             upsert: true,
             contentType: _bucketAllowedContentType,
           ),
         );
-    return await backupUpdatedAt() ?? DateTime.now().toUtc();
+    final committed = _decodeRpcRow(
+      await _client.rpc(
+        'commit_workspace_sync_head',
+        params: {
+          'p_expected_revision': expectedRevision,
+          'p_manifest_path': manifestPath,
+          'p_manifest_sha256': manifestDigest,
+        },
+      ),
+    );
+    if (committed == null) throw const WorkspaceSyncConflict();
+    final revision = (committed['revision'] as num).toInt();
+    final updatedAt = DateTime.parse('${committed['updated_at']}').toUtc();
+    return (revision: revision, updatedAt: updatedAt);
   }
 
-  Future<Map<String, dynamic>?> _readIncrementalManifestIfPresent() async {
-    if (!await hasIncrementalWorkspace()) return null;
+  Future<Map<String, dynamic>?> _readIncrementalManifestIfPresent({
+    Map<String, dynamic>? head,
+  }) async {
+    final currentHead = head ?? await _readWorkspaceHead();
+    if (currentHead != null) {
+      final path = currentHead['manifest_path'] as String;
+      final digest = currentHead['manifest_sha256'] as String;
+      if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ||
+          path != '$_versionedManifestPrefix/$digest.json') {
+        throw const FormatException('Ungültiger Cloud-Manifest-Verweis.');
+      }
+      final bytes = await _client.storage.from(bucket).download(path);
+      if (sha256.convert(bytes).toString() != digest) {
+        throw const FormatException('Cloud-Manifest-Prüfsumme stimmt nicht.');
+      }
+      return _decodeManifest(bytes);
+    }
+    if (!await _hasLegacyIncrementalManifest(_websiteUserId)) return null;
     final bytes = await _client.storage
         .from(bucket)
         .download(_incrementalManifestPath);
+    return _decodeManifest(bytes);
+  }
+
+  Map<String, dynamic> _decodeManifest(Uint8List bytes) {
     final decoded = jsonDecode(utf8.decode(bytes));
     IncrementalWorkspaceArchive.fromManifest(decoded);
     return Map<String, dynamic>.from(decoded as Map);
+  }
+
+  Future<Map<String, dynamic>?> _readWorkspaceHead() async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Bitte zuerst als Betreiber anmelden.');
+    return _decodeRpcRow(await _client.rpc('read_workspace_sync_head'));
+  }
+
+  Map<String, dynamic>? _decodeRpcRow(Object? response) {
+    final value = response is List
+        ? (response.isEmpty ? null : response.first)
+        : response;
+    if (value == null) return null;
+    if (value is! Map) {
+      throw const FormatException('Ungültige Cloud-Sync-Revision.');
+    }
+    return Map<String, dynamic>.from(value);
   }
 
   Future<bool> hasWebsiteReadModel() async {

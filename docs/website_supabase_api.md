@@ -151,11 +151,26 @@ authorization header.
   ID, name, type, and eligible catalog players. Each player record contains
   their level/experience progress and achievement definitions, values, status,
   completion state, experience value, and unlock timestamp. Only players
-  assigned to that ranking are included.
+  assigned to that ranking are included; do not display achievement data when
+  no ranking is selected.
 - `statistics`: `{ playerId, tournaments, matches, wins, losses, draws,
   tournamentWins, legsWon, legsLost, legsDrawn, setsWon, setsLost, currentForm }`.
   `currentForm` contains `weightedLegs`, `scoring`, `average`, and `checkoutQuote`
   for the most recent 100 weighted legs, limited to completed calendar months.
+- `playerStatisticsByFilter`: one record per player, year, and ranking filter.
+  `rankingId: null` means all completed tournaments in that year, including
+  friendlies and tournaments not assigned to a ranking. A non-null `rankingId`
+  includes only tournaments assigned to that ranking and eligible by its date
+  rules. Records include match/tournament results, win rates, and counts by
+  best-performance type.
+- `clubStatisticsByFilter`: one annual club recap per ranking filter. A null
+  `rankingId` covers all tournaments and imported monthly performance; a
+  non-null ID limits tournament-result totals to that ranking. These records
+  include tournament counts, monthly tournament counts, and player totals.
+  The independent `monthlyClubPerformance` and `monthlyPerformance` fields
+  remain year-based and are identical regardless of ranking selection.
+  `year` and `rankingId` are explicit, so consumers can expose independent
+  year/ranking selectors without inferring membership from current standings.
 - `currentForm`: one `{ playerId, weightedLegs, scoring, average, checkoutQuote }`
   record per player, also available independently in the version-2 performance
   resource.
@@ -163,8 +178,8 @@ authorization header.
   remains the actual total; `bestPerformanceRate` is the actual count divided
   by expected count at the cohort's average per participation, expressed as a
   percentage. The full read model's cohort covers completed tournaments across
-  all rankings; the in-app player comparison recalculates the same metric using
-  only tournaments assigned to the selected ranking. The chart maps 0% to the
+  all rankings; the in-app player comparison uses the selected year but does
+  not change when the ranking selector changes. The chart maps 0% to the
   center, 100% to the mean ring and clamps the plotted radius at 200%, while
   retaining the actual percentage as its value.
 - `bestPerformances`: best-performance records with the corresponding `playerId`.
@@ -216,7 +231,7 @@ Request one resource per call. `version=2` and `resource` are required;
 | `?version=2&resource=players` | `players` |
 | `?version=2&resource=calendar` | `calendarEvents` |
 | `?version=2&resource=rankings` | `rankings`, `rankingStandings` |
-| `?version=2&resource=statistics` | `statistics`, `bestPerformances`, `currentForm` |
+| `?version=2&resource=statistics` | `statistics`, `playerStatisticsByFilter`, `clubStatisticsByFilter`, `bestPerformances`, `currentForm` |
 | `?version=2&resource=performance` | `monthlyPerformance`, `monthlyClubPerformance`, `winRateSeries`, `clubWinRateSeries`, `importedMonthlyStatistics`, `currentForm` |
 | `?version=2&resource=achievements` | `rankingAchievements` |
 | `?version=2&resource=tournaments&page=N` | One page of `completedTournaments` and `tournamentPage` |

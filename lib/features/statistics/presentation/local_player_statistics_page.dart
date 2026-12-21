@@ -5,7 +5,6 @@ import '../../../shared/utils/png_image_export.dart';
 import '../../achievements/application/ranking_achievement_service.dart';
 import '../../achievements/presentation/ranking_achievement_section.dart';
 import '../../rankings/domain/local_ranking.dart';
-import '../../rankings/application/ranking_order.dart';
 import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
 
@@ -50,6 +49,8 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
   late final _database = widget._database ?? LocalAppDatabase();
   late final _tournamentStorage =
       widget._tournamentStorage ?? TournamentStorage();
+  late int? _selectedYear = widget.year;
+  String? _selectedRankingId;
   late Future<
     (
       LocalPlayerStatistics,
@@ -58,6 +59,7 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
       List<PlayerMonthlyPerformance>,
       List<RankingAchievementView>,
       PlayerSpiderComparison?,
+      List<LocalRanking>,
     )
   >
   _future = _load();
@@ -70,32 +72,51 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
       List<PlayerMonthlyPerformance>,
       List<RankingAchievementView>,
       PlayerSpiderComparison?,
+      List<LocalRanking>,
     )
   >
   _load() async {
+    final allRankings = await _database.loadLocalRankings();
+    final selectedRanking = allRankings
+        .where((ranking) => ranking.id == _selectedRankingId)
+        .firstOrNull;
     final service = LocalStatisticsService(
       database: _database,
       storage: _tournamentStorage,
     );
     final stats = await service.forPlayers(
       widget.profileIds,
-      year: widget.year,
+      year: _selectedYear,
+      rankingId: _selectedRankingId,
     );
     final rankings = await service.rankingsFor(widget.profileIds);
     final positions = await service.rankingPositionsFor(
       widget.profileIds,
       rankings,
     );
+    final tournaments = await _tournamentStorage.loadTournaments();
+    final performanceTournaments = _selectedYear == null
+        ? tournaments
+        : tournaments.where((tournament) {
+            final date =
+                tournament.tournamentDate ??
+                tournament.finishedAt ??
+                tournament.createdAt;
+            return date.toLocal().year == _selectedYear;
+          }).toList();
     final recordedPerformance = [
       for (final profileId in widget.profileIds)
-        ...await _database.loadPlayerMonthlyPerformance(profileId),
+        ...await _database.loadPlayerMonthlyPerformance(
+          profileId,
+          year: _selectedYear,
+        ),
     ];
     final importedPerformance = await _database.loadMonthlyPlayerPerformances(
       widget.profileIds,
+      year: _selectedYear,
     );
-    final tournaments = await _tournamentStorage.loadTournaments();
     final tournamentResults = const TournamentMonthlyResultCalculator()
-        .calculate(tournaments, playerIds: widget.profileIds);
+        .calculate(performanceTournaments, playerIds: widget.profileIds);
     final performance = aggregateMonthlyPlayerPerformances(
       combineMonthlyPlayerPerformances(
         recorded: recordedPerformance,
@@ -104,10 +125,12 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
       ),
     );
     final achievementViews = <RankingAchievementView>[];
-    final achievementRankings = sortRankings(
-      rankings.where((ranking) => ranking.achievementsEnabled),
-      await loadRankingSortMode(),
-    );
+    final achievementRankings =
+        selectedRanking != null &&
+            selectedRanking.achievementsEnabled &&
+            rankings.any((ranking) => ranking.id == selectedRanking.id)
+        ? [selectedRanking]
+        : const <LocalRanking>[];
     final achievementService = RankingAchievementService(
       database: _database,
       tournamentStorage: _tournamentStorage,
@@ -130,41 +153,49 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
       }
     }
 
-    return (stats, rankings, positions, performance, achievementViews, null);
+    return (
+      stats,
+      rankings,
+      positions,
+      performance,
+      achievementViews,
+      null,
+      allRankings,
+    );
   }
 
   Future<PlayerSpiderComparison> _buildSpiderComparison({
-    required LocalPlayerStatistics stats,
     required List<PlayerMonthlyPerformance> performance,
   }) async {
     final allTournaments = await _tournamentStorage.loadTournaments();
-    final years = performance.map((e) => e.year).toSet();
-    final filterYear = years.length == 1 ? years.first : null;
-    final tournaments = filterYear == null
+    final tournamentsInYear = _selectedYear == null
         ? allTournaments
         : allTournaments.where((t) {
             final date = t.tournamentDate ?? t.finishedAt ?? t.createdAt;
-            return date.year == filterYear;
+            return date.toLocal().year == _selectedYear;
           }).toList();
     final tournamentResults = const TournamentMonthlyResultCalculator()
-        .calculate(tournaments);
+        .calculate(tournamentsInYear);
     final profiles = await _database.loadPlayerProfiles();
     final cohortStats = <LocalPlayerStatistics>[];
     final cohortPerformance = <List<PlayerMonthlyPerformance>>[];
     for (final profile in profiles) {
-      final pStats = await LocalStatisticsService(
-        database: _database,
-        storage: _tournamentStorage,
-      ).forPlayersFromTournaments({profile.id}, tournaments);
-      final pRecorded = filterYear == null
-          ? await _database.loadPlayerMonthlyPerformance(profile.id)
-          : await _database.loadPlayerMonthlyPerformance(
-              profile.id,
-              year: filterYear,
-            );
+      final pStats =
+          await LocalStatisticsService(
+            database: _database,
+            storage: _tournamentStorage,
+          ).forPlayersFromTournaments(
+            {profile.id},
+            tournamentsInYear,
+            year: _selectedYear,
+          );
+      final pRecorded = await _database.loadPlayerMonthlyPerformance(
+        profile.id,
+        year: _selectedYear,
+      );
       final pImported = await _database.loadMonthlyPlayerPerformances({
         profile.id,
-      }, year: filterYear);
+      }, year: _selectedYear);
       final pPerformance = aggregateMonthlyPlayerPerformances(
         combineMonthlyPlayerPerformances(
           recorded: pRecorded,
@@ -188,12 +219,15 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
           ),
         ),
     ];
-    final playerStats = filterYear == null
-        ? stats
-        : await LocalStatisticsService(
-            database: _database,
-            storage: _tournamentStorage,
-          ).forPlayersFromTournaments(widget.profileIds, tournaments);
+    final playerStats =
+        await LocalStatisticsService(
+          database: _database,
+          storage: _tournamentStorage,
+        ).forPlayersFromTournaments(
+          widget.profileIds,
+          tournamentsInYear,
+          year: _selectedYear,
+        );
     return PlayerSpiderComparison.build(
       player: PlayerSpiderValues.fromStats(
         stats: playerStats,
@@ -273,13 +307,25 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
     );
   }
 
+  void _selectYear(int? year) {
+    setState(() {
+      _selectedYear = year;
+      _future = _load();
+    });
+  }
+
+  void _selectRanking(String? rankingId) {
+    setState(() {
+      _selectedRankingId = rankingId;
+      _future = _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.year == null
-            ? widget.name
-            : '${widget.name} · Jahresrückblick ${widget.year}',
+        _selectedYear == null ? widget.name : '${widget.name} · $_selectedYear',
       ),
       actions: [
         PopupMenuButton<PlayerStatisticsImageOrientation>(
@@ -315,6 +361,7 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
             List<PlayerMonthlyPerformance>,
             List<RankingAchievementView>,
             PlayerSpiderComparison?,
+            List<LocalRanking>,
           )
         >(
           future: _future,
@@ -338,10 +385,19 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
             final rankings = data.$2;
             final positions = data.$3;
             final performance = data.$4;
-            final profilePerformance = widget.year == null
+            final allRankings = data.$7;
+            final currentYear = DateTime.now().year;
+            final years = <int>{
+              for (var year = currentYear; year >= 2000; year--) year,
+              if (_selectedYear != null && _selectedYear! < 2000)
+                _selectedYear!,
+              if (_selectedYear != null && _selectedYear! > currentYear)
+                _selectedYear!,
+            }.toList()..sort((left, right) => right.compareTo(left));
+            final profilePerformance = _selectedYear == null
                 ? performance
                 : performance
-                      .where((entry) => entry.year == widget.year)
+                      .where((entry) => entry.year == _selectedYear)
                       .toList();
             final achievements = data.$5;
             final performanceCounts = {
@@ -358,6 +414,85 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
             };
             return AdaptiveContentList(
               children: [
+                Text(
+                  'Statistiken filtern',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth < 680
+                        ? constraints.maxWidth
+                        : (constraints.maxWidth - 12) / 2;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        SizedBox(
+                          width: width,
+                          child: DropdownButtonFormField<int?>(
+                            key: ValueKey(
+                              'player-statistics-year-$_selectedYear',
+                            ),
+                            initialValue: _selectedYear,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Jahr',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('Alle Jahre'),
+                              ),
+                              for (final year in years)
+                                DropdownMenuItem<int?>(
+                                  value: year,
+                                  child: Text('$year'),
+                                ),
+                            ],
+                            onChanged: _selectYear,
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: DropdownButtonFormField<String?>(
+                            key: ValueKey(
+                              'player-statistics-ranking-$_selectedRankingId',
+                            ),
+                            initialValue: _selectedRankingId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Rangliste',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('Alle Turniere'),
+                              ),
+                              for (final ranking in allRankings)
+                                DropdownMenuItem<String?>(
+                                  value: ranking.id,
+                                  child: Text(ranking.name),
+                                ),
+                            ],
+                            onChanged: _selectRanking,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                if (_selectedRankingId != null) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Der Ranglistenfilter wirkt sich auf Turnier- und Bestleistungszahlen '
+                    'sowie Errungenschaften aus. Monatswerte und Performance-Grafiken '
+                    'bleiben unabhängig davon gleich.',
+                  ),
+                ],
+                const SizedBox(height: 20),
                 Text(
                   widget.name,
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -510,14 +645,13 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                   occurrences: stats.bestPerformanceOccurrences,
                   onTournamentTap: _openTournament,
                 ),
-                RankingAchievementSection(achievements: achievements),
+                if (_selectedRankingId != null && achievements.isNotEmpty)
+                  RankingAchievementSection(achievements: achievements),
                 PerformanceStatisticsDetailSection(
                   entries: performance,
                   allEntries: performance,
-                  spiderBuilder: (entries) => _buildSpiderComparison(
-                    stats: stats,
-                    performance: entries,
-                  ),
+                  spiderBuilder: (entries) =>
+                      _buildSpiderComparison(performance: entries),
                 ),
               ],
             );

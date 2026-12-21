@@ -1,3 +1,31 @@
+# 5.4.1+198
+
+- **Updater:** Windows aktualisiert die Prozessinformationen unmittelbar vor
+  der Prüfung verbliebener App-Instanzen. Dadurch werden bereits beendete,
+  aber im Prozess-Snapshot veraltete Einträge nicht mehr als Neustartblocker
+  behandelt.
+- **Kratzer-Zweitmonitor:** Tabellen sortieren aktive Spieler nach Leben und
+  blenden Ausgeschiedene aus. Die Leben-Übersicht zeigt Ausgeschiedene zuletzt
+  und nutzt ein kompaktes Raster für bis zu 16 Teilnehmende.
+- **Jahresstatistiken:** Spieler- und Vereinsstatistiken sind getrennt.
+  Jahreswerte ohne Ranglistenfilter enthalten auch Freundschafts- und andere
+  nicht zugewiesene Turniere; ein Ranglistenfilter beschränkt Turnierwerte auf
+  zugewiesene Turniere. Monats-Performance und Spider-Charts bleiben
+  ranglistenunabhängig; Errungenschaften erscheinen nur bei gewählter
+  Rangliste.
+- **Website-API:** Statistikressourcen liefern Jahreswerte je Spieler und je
+  Vereins-/Ranglistenfilter. Die bisherigen Monats-Performance-Felder bleiben
+  unverändert und unabhängig von der Ranglistenauswahl.
+- **Cloud-Synchronisierung:** Ein serverseitiger, monotoner Revisionszeiger
+  verknüpft unveränderliche Workspace-Manifeste per Compare-and-Swap. Bei
+  parallelen Änderungen wird ein Konflikt gemeldet statt ein Stand still
+  überschrieben. Vor dem ersten Abgleich muss die Migration
+  `202611240001_workspace_sync_head_cas.sql` ausgeführt werden; vorab alle
+  Geräte aktualisieren.
+- **Architektur:** Gemeinsame KO-Modus-Hilfsfunktionen sind nun eine
+  eigenständige Dart-Library. Weitere `part`-Dateien bleiben als laufender
+  Refactor offen.
+
 # 5.4.0+197
 
 - **Gleichstandsauflösung:** Gleichstände lassen sich auch außerhalb der

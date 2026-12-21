@@ -244,13 +244,13 @@ class _TripleEliminationPreview extends StatelessWidget {
           )
             lossCount == 0 && roundNumber == 1
                 ? rounds.first
-                : _matchesWithLabel(
+                : matchesWithLabel(
                     rounds,
                     _lossLevelMatchLabel(lossCount, roundNumber),
                   ),
         ],
     ];
-    final finalMatches = _matchesWithLabel(rounds, _tripleFinalLabel);
+    final finalMatches = matchesWithLabel(rounds, _tripleFinalLabel);
 
     return TripleKoPreviewSections(
       phases: [
@@ -418,9 +418,9 @@ class _DoubleEliminationPreview extends StatelessWidget {
         roundNumber <= _doubleLosersRoundCount(rounds);
         roundNumber++
       )
-        _matchesWithLabel(rounds, _doubleLosersLabel(roundNumber)),
+        matchesWithLabel(rounds, _doubleLosersLabel(roundNumber)),
     ];
-    final finalMatches = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
+    final finalMatches = matchesWithLabel(rounds, _doubleGrandFinalLabel);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

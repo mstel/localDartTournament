@@ -49,7 +49,7 @@ List<List<GroupMatch>> _buildTripleEliminationRoundsFromSlots(
         awayPlayer: awaySeed == null ? null : players[awaySeed - 1],
         round: 1,
         allowsBye: true,
-        label: hasBye ? _autoAdvanceLabel : _lossLevelMatchLabel(0, 1),
+        label: hasBye ? autoAdvanceLabel : _lossLevelMatchLabel(0, 1),
       ),
     );
   }

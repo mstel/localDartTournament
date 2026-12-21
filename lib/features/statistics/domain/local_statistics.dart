@@ -152,14 +152,20 @@ class LocalStatisticsService {
     };
   }
 
-  Future<LocalPlayerStatistics> forPlayers(Set<String> ids, {int? year}) async {
+  Future<LocalPlayerStatistics> forPlayers(
+    Set<String> ids, {
+    int? year,
+    String? rankingId,
+  }) async {
     final database = this.database ?? LocalAppDatabase();
     final localProfiles = await database.loadPlayerProfiles();
+    final ranking = await _rankingById(database, rankingId);
     final tournaments = await (storage ?? TournamentStorage())
         .loadTournaments();
     return _forPlayers(
       ids,
       year: year,
+      ranking: ranking,
       localProfiles: localProfiles,
       tournaments: tournaments,
     );
@@ -169,20 +175,36 @@ class LocalStatisticsService {
     Set<String> ids,
     Iterable<CreatedTournament> tournaments, {
     int? year,
+    String? rankingId,
   }) async {
-    final localProfiles = await (database ?? LocalAppDatabase())
-        .loadPlayerProfiles();
+    final database = this.database ?? LocalAppDatabase();
+    final localProfiles = await database.loadPlayerProfiles();
+    final ranking = await _rankingById(database, rankingId);
     return _forPlayers(
       ids,
       year: year,
+      ranking: ranking,
       localProfiles: localProfiles,
       tournaments: tournaments,
     );
   }
 
+  Future<LocalRanking?> _rankingById(
+    LocalAppDatabase database,
+    String? rankingId,
+  ) async {
+    if (rankingId == null) return null;
+    final rankings = await database.loadLocalRankings();
+    for (final ranking in rankings) {
+      if (ranking.id == rankingId) return ranking;
+    }
+    throw StateError('Die ausgewählte Rangliste ist nicht mehr verfügbar.');
+  }
+
   Future<LocalPlayerStatistics> _forPlayers(
     Set<String> ids, {
     required int? year,
+    required LocalRanking? ranking,
     required List<PlayerProfile> localProfiles,
     required Iterable<CreatedTournament> tournaments,
   }) async {
@@ -204,6 +226,17 @@ class LocalStatisticsService {
                     tournament.createdAt)
                 .toLocal();
         if (tDate.year != year) continue;
+      }
+      final tournamentDate =
+          (tournament.tournamentDate ??
+                  tournament.finishedAt ??
+                  tournament.createdAt)
+              .toLocal();
+      if (ranking != null &&
+          (!tournament.countsForRanking ||
+              !tournament.rankingIds.contains(ranking.id) ||
+              !ranking.includesTournamentDate(tournamentDate))) {
+        continue;
       }
       if (tournament.players.any(
         (p) => p.profileId != null && ids.contains(p.profileId),
@@ -326,8 +359,10 @@ class LocalStatisticsService {
       setsLost: setsLost,
       bestPerformances: performances,
       bestPerformanceOccurrences: performanceOccurrences,
-      monthlyPerformances: await (database ?? LocalAppDatabase())
-          .loadMonthlyPlayerPerformances(ids, year: year),
+      monthlyPerformances: ranking == null
+          ? await (database ?? LocalAppDatabase())
+                .loadMonthlyPlayerPerformances(ids, year: year)
+          : const [],
     );
   }
 

@@ -24,9 +24,13 @@ Betriebssystem Netzwerkzugriffe beim Beenden nicht zuverlässig abwartet.
 
 1. Im eigenen Supabase-Projekt unter **SQL Editor** den Inhalt von
    [`fresh_sync_schema.sql`](../supabase/fresh_sync_schema.sql) ausführen.
-2. Unter **Authentication → Users** ein Betreiberkonto anlegen und die
+2. Danach die Migration
+   [`202611240001_workspace_sync_head_cas.sql`](../supabase/migrations/202611240001_workspace_sync_head_cas.sql)
+   ausführen. Bestehende Installationen führen nur diese Migration aus; sie
+   ändert weder lokale Daten noch vorhandene Backup-Objekte.
+3. Unter **Authentication → Users** ein Betreiberkonto anlegen und die
    E-Mail-Adresse bestätigen.
-3. Beim Flutter-Start die URL und den Publishable Key des eigenen Projekts
+4. Beim Flutter-Start die URL und den Publishable Key des eigenen Projekts
    übergeben. Der Key ist ein öffentlicher Client-Key und darf nicht mit einem
    Secret-/Service-Role-Key verwechselt werden:
 
@@ -49,10 +53,14 @@ EXE kann sich über das Internet mit genau dem Supabase-Projekt verbinden, für
 das sie gebaut wurde. Dafür muss dort ein Betreiberkonto unter
 **Authentication → Users** manuell angelegt und bestätigt sein; angemeldet wird
 sich mit dessen E-Mail-Adresse und Passwort, nicht mit dem Passwort für das
-Supabase-Dashboard oder einem API-Key. Die Synchronisierung funktioniert erst,
-wenn auch das Schema aus `fresh_sync_schema.sql` samt Storage-Regeln im selben
-Projekt eingerichtet ist. Ohne ein dort angelegtes Benutzerkonto gibt es keine
-Selbstregistrierung über die App.
+Supabase-Dashboard oder einem API-Key. Die Synchronisierung funktioniert erst, wenn das Basisschema samt
+Storage-Regeln und die CAS-Migration im selben Projekt eingerichtet sind. Vor
+dem ersten Abgleich mit dieser Version alle Geräte auf den neuen Stand
+aktualisieren. Der Server führt eine monoton steigende Revision und nimmt einen
+Manifestwechsel nur an, wenn die erwartete Revision noch aktuell ist. Bei
+gleichzeitigen Änderungen gewinnt kein stiller letzter Upload; das zweite
+Gerät muss den Konflikt zuerst auflösen. Ohne ein dort angelegtes Benutzerkonto
+gibt es keine Selbstregistrierung über die App.
 
 Die Windows-App schreibt bei jedem Anmeldeversuch ein datensparsames
 Diagnoseprotokoll nach

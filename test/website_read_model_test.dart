@@ -459,6 +459,8 @@ void main() {
         'resource',
         'generatedAt',
         'statistics',
+        'playerStatisticsByFilter',
+        'clubStatisticsByFilter',
         'bestPerformances',
         'currentForm',
         'playerSpider',
@@ -643,6 +645,116 @@ void main() {
         isNot(contains('private-id')),
       );
       expect(serialized, isNot(contains('dartsSetupJson')));
+    },
+  );
+
+  test(
+    'publishes year statistics across all tournaments and ranking-only slices',
+    () async {
+      final player = await database.createPlayerProfile(
+        id: 'player',
+        firstName: 'Ada',
+        lastName: 'Dart',
+      );
+      const ranking = LocalRanking(
+        id: 'ranking',
+        name: '2026',
+        type: RankingType.series,
+        participationPoints: 1,
+        firstPlacePoints: 0,
+        bestPerformancePoints: 0,
+      );
+      await database.saveLocalRanking(ranking);
+      await database.setRankingPlayers(ranking.id, [player.id]);
+
+      CreatedTournament tournament(String id, {required bool ranked}) {
+        final participant = TournamentPlayer(
+          profileId: player.id,
+          name: player.displayName,
+          isGenerated: false,
+        );
+        final opponent = TournamentPlayer(name: 'Opponent', isGenerated: true);
+        final match = GroupMatch(
+          homePlayer: participant,
+          awayPlayer: opponent,
+          round: 1,
+          homeLegs: 3,
+          awayLegs: 1,
+          finishedAt: DateTime.utc(2026, 8, 1),
+          bestPerformances: [
+            BestPerformance(
+              type: BestPerformanceType.score180,
+              playerName: player.displayName,
+              playerProfileId: player.id,
+              value: 180,
+            ),
+          ],
+        );
+        return CreatedTournament(
+          id: id,
+          name: id,
+          players: [participant, opponent],
+          stages: const [],
+          runStages: [
+            GroupTournamentRunStage(
+              name: 'Groups',
+              groupPlayType: 'round_robin',
+              groups: [
+                TournamentGroup(
+                  name: 'A',
+                  playType: 'round_robin',
+                  players: [participant, opponent],
+                  matches: [match],
+                ),
+              ],
+              qualificationPlan: null,
+              tieBreakers: const [],
+            ),
+          ],
+          rankingIds: ranked ? [ranking.id] : const [],
+          finishedAt: DateTime.utc(2026, 8, 1),
+        );
+      }
+
+      await tournamentStorage.saveTournament(
+        tournament('ranked', ranked: true),
+      );
+      await tournamentStorage.saveTournament(
+        tournament('friendly', ranked: false),
+      );
+
+      final model = await WebsiteReadModelService(
+        database: database,
+        tournamentStorage: tournamentStorage,
+      ).create();
+      final playerRows = (model['playerStatisticsByFilter'] as List)
+          .cast<Map<String, dynamic>>();
+      final allTournaments = playerRows.singleWhere(
+        (row) => row['playerId'] == player.id && row['rankingId'] == null,
+      );
+      final selectedRanking = playerRows.singleWhere(
+        (row) => row['playerId'] == player.id && row['rankingId'] == ranking.id,
+      );
+      final clubRows = (model['clubStatisticsByFilter'] as List)
+          .cast<Map<String, dynamic>>();
+
+      expect(allTournaments['year'], 2026);
+      expect(allTournaments['tournaments'], 2);
+      expect(allTournaments['matches'], 2);
+      expect(allTournaments['bestPerformances'], {'score180': 2});
+      expect(selectedRanking['tournaments'], 1);
+      expect(selectedRanking['matches'], 1);
+      expect(selectedRanking['bestPerformances'], {'score180': 1});
+      expect(
+        clubRows.singleWhere((row) => row['rankingId'] == null)['tournaments'],
+        2,
+      );
+      expect(
+        clubRows.singleWhere(
+          (row) => row['rankingId'] == ranking.id,
+        )['tournaments'],
+        1,
+      );
     },
   );
 

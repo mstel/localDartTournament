@@ -310,6 +310,44 @@ class WebsiteReadModelService {
       profiles.map((profile) => profile.id),
       completed,
     );
+    final years = <int>{
+      for (final tournament in completed)
+        (tournament.tournamentDate ??
+                tournament.finishedAt ??
+                tournament.createdAt)
+            .toLocal()
+            .year,
+      for (final item in monthlyPerformanceData['monthlyPerformance'] as List)
+        (item as Map<String, dynamic>)['year'] as int,
+    }.toList()..sort();
+    final playerStatisticsByFilter = <Map<String, dynamic>>[];
+    final clubStatisticsByFilter = <Map<String, dynamic>>[];
+    final rankingsByFilter = <LocalRanking?>[null, ...rankings];
+    for (final year in years) {
+      for (final ranking in rankingsByFilter) {
+        final review = await RankingYearReviewService(
+          database: _database,
+          tournamentStorage: _tournamentStorage,
+        ).calculate(ranking, year);
+        clubStatisticsByFilter.add(
+          _clubStatisticsFilterJson(review, ranking?.id),
+        );
+        for (final profile in profiles) {
+          final result = await statistics.forPlayersFromTournaments(
+            {profile.id},
+            completed,
+            year: year,
+            rankingId: ranking?.id,
+          );
+          playerStatisticsByFilter.add({
+            'playerId': profile.id,
+            'year': year,
+            'rankingId': ranking?.id,
+            ..._playerStatisticsFilterJson(result),
+          });
+        }
+      }
+    }
 
     return {
       'schemaVersion': schemaVersion,
@@ -353,6 +391,8 @@ class WebsiteReadModelService {
       'eloHistory': eloHistory,
       'rankingAchievements': achievementStandings,
       'statistics': playerStatistics,
+      'playerStatisticsByFilter': playerStatisticsByFilter,
+      'clubStatisticsByFilter': clubStatisticsByFilter,
       'currentForm': currentForms,
       'playerSpider': playerSpider,
       'bestPerformances': bestPerformances,
@@ -362,6 +402,67 @@ class WebsiteReadModelService {
       ],
     };
   }
+
+  static Map<String, dynamic> _playerStatisticsFilterJson(
+    LocalPlayerStatistics statistics,
+  ) {
+    final performanceCounts = <String, int>{};
+    for (final performance in statistics.bestPerformances) {
+      final type = performance.normalizedType.name;
+      performanceCounts.update(type, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return {
+      'tournaments': statistics.tournaments,
+      'matches': statistics.matches,
+      'wins': statistics.wins,
+      'losses': statistics.losses,
+      'draws': statistics.draws,
+      'tournamentWins': statistics.tournamentWins,
+      'legsWon': statistics.legsWon,
+      'legsLost': statistics.legsLost,
+      'legsDrawn': statistics.legsDrawn,
+      'setsWon': statistics.setsWon,
+      'setsLost': statistics.setsLost,
+      'matchWinRate': statistics.matchWinRate,
+      'tournamentWinRate': statistics.tournamentWinRate,
+      'legWinRate': statistics.legWinRate,
+      'setWinRate': statistics.setWinRate,
+      'bestPerformances': performanceCounts,
+    };
+  }
+
+  static Map<String, dynamic> _clubStatisticsFilterJson(
+    RankingYearReview review,
+    String? rankingId,
+  ) => {
+    'year': review.year,
+    'rankingId': rankingId,
+    'tournaments': review.tournaments,
+    'monthlyTournaments': review.monthlyTournaments,
+    'yearlyTournaments': {
+      for (final entry in review.yearlyTournaments.entries)
+        '${entry.key}': entry.value,
+    },
+    'players': {
+      for (final entry in review.players.entries)
+        entry.key: {
+          'participations': entry.value.participations,
+          'tournamentWins': entry.value.tournamentWins,
+          'legsWon': entry.value.legsWon,
+          'legsLost': entry.value.legsLost,
+          'bestPerformances': entry.value.bestPerformances,
+          'scores180': entry.value.scores180,
+          'scores170': entry.value.scores170,
+          'scores171Plus': entry.value.scores171Plus,
+          'shortLegs': entry.value.shortLegs,
+          'highFinishes': entry.value.highFinishes,
+          'bullseyeFinishes': entry.value.bullseyeFinishes,
+          'highestAverage': entry.value.highestAverage,
+          'highestScoring': entry.value.highestScoring,
+          'highestCheckoutRate': entry.value.highestCheckoutRate,
+        },
+    },
+  };
 
   static Map<String, dynamic> _completedTournamentJson(
     CreatedTournament tournament,
@@ -552,6 +653,10 @@ class WebsiteReadModelService {
       }),
       'statistics': _version2Resource('statistics', generatedAt, {
         'statistics': readModel['statistics'],
+        'playerStatisticsByFilter':
+            readModel['playerStatisticsByFilter'] ?? const [],
+        'clubStatisticsByFilter':
+            readModel['clubStatisticsByFilter'] ?? const [],
         'bestPerformances': readModel['bestPerformances'],
         'currentForm': readModel['currentForm'],
         'playerSpider': readModel['playerSpider'] ?? const [],

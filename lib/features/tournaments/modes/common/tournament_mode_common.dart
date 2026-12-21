@@ -1,8 +1,8 @@
-part of '../../../../tournament_workspace.dart';
+import '../../domain/tournament_models.dart';
 
-const String _autoAdvanceLabel = 'Automatisch gesetzt';
+const String autoAdvanceLabel = 'Automatisch gesetzt';
 
-int _log2PowerOfTwo(int value) {
+int log2PowerOfTwo(int value) {
   var size = value;
   var exponent = 0;
   while (size > 1) {
@@ -12,7 +12,7 @@ int _log2PowerOfTwo(int value) {
   return exponent;
 }
 
-List<GroupMatch> _matchesWithLabel(
+List<GroupMatch> matchesWithLabel(
   List<List<GroupMatch>> rounds,
   String label,
 ) {

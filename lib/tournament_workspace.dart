@@ -43,6 +43,7 @@ import 'features/tournaments/domain/engines/placement_engine.dart';
 import 'features/tournaments/domain/knockout_round_names.dart';
 import 'features/tournaments/domain/group_size_rules.dart';
 import 'features/tournaments/modes/triple_ko/triple_ko_engine.dart';
+import 'features/tournaments/modes/common/tournament_mode_common.dart';
 import 'features/tournaments/modes/kratzer/kratzer_engine.dart';
 import 'features/tournaments/modes/kratzer/kratzer_duration_preview.dart';
 import 'dart:async';
@@ -60,6 +61,7 @@ import 'features/settings/data/director_mode_defaults.dart';
 import 'features/settings/data/kratzer_defaults_storage.dart';
 
 import 'features/players/presentation/players_page.dart';
+import 'features/statistics/presentation/player_statistics_page.dart';
 import 'features/rankings/presentation/rankings_page.dart';
 import 'features/calendar/presentation/calendar_page.dart';
 import 'features/rankings/domain/local_ranking.dart';
@@ -139,7 +141,6 @@ import 'features/tournaments/presentation/widgets/run/stage_results_split_view.d
 part 'features/home/presentation/home_page.dart';
 part 'features/dev_tools/application/production_tournament_runtime.dart';
 part 'features/tournaments/domain/rules/tournament_rules.dart';
-part 'features/tournaments/modes/common/tournament_mode_common.dart';
 part 'features/tournaments/modes/groups/tournament_mode_groups.dart';
 part 'features/tournaments/modes/double_ko/tournament_mode_double_ko.dart';
 part 'features/tournaments/modes/triple_ko/tournament_mode_triple_ko.dart';

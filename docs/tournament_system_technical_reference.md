@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.4.0+197`
+**Zielstand:** Release `v5.4.1+198`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.4.0+197,
+> Diese Referenz beschreibt den Stand für v5.4.1+198,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -51,6 +51,10 @@ Die Architektur ist noch nicht vollständig in unabhängige Dart-Libraries
 aufgeteilt. Ein Teil der Seiten, Mode-Builder und Hilfsfunktionen ist über
 `lib/tournament_workspace.dart` als `part` gekoppelt. Die Domain-Modelle,
 mehrere Engines und ein Teil der Widgets sind bereits eigenständige Libraries.
+Die gemeinsamen KO-Modus-Hilfsfunktionen liegen inzwischen als echte Library
+unter `features/tournaments/modes/common/tournament_mode_common.dart` und
+werden explizit importiert. Die übrigen `part`-Abhängigkeiten sind nicht
+aufgelöst; der Refactor bleibt schrittweise.
 Für ein Audit deshalb bei privaten Helfern im Workspace auch die aufrufenden
 Pages untersuchen.
 
@@ -520,6 +524,13 @@ für beliebig lange Turniere dokumentieren. Eine Zeit-/Fortschrittsvorschau
 weist Minimum und Maximum aus, weil die tatsächliche Partieanzahl vom Verlauf
 abhängt.
 
+Die Zweitmonitor-Leben-Übersicht sortiert aktive Spieler nach verbleibenden
+Leben, zeigt Ausgeschiedene am Ende und begrenzt die Eintragsbreite responsiv.
+Die Kratzer-Tabelle sortiert dieselben aktiven Spieler und blendet
+Ausgeschiedene dort aus. Handicap-Zuordnungen werden anhand der stabilen
+Teilnehmerliste gelesen; fehlt ein passender Index, wird kein Handicap
+angezeigt.
+
 ### Handicap-Regel (für v5.2.0+186 bestätigt)
 
 Handicap-Bezeichnungen und Teilnehmerzuordnungen sind gespeichert und auf
@@ -705,9 +716,22 @@ Separate Einstellungen haben eigene Versionsstände; etwa
 Laden mit Defaults ergänzt. Die ausführliche Historie und bekannte
 Migrationslücken stehen in [tournament_storage_schema.md](tournament_storage_schema.md).
 
+Der private Supabase-Workspace-Stand verwendet neben content-addressed
+Objekten einen serverseitigen aktiven Manifest-Zeiger. Jedes erfolgreiche
+Commit erhöht dessen Revision; eine Postgres-Compare-and-Swap-Funktion
+veröffentlicht den neuen Zeiger nur bei passender erwarteter Revision.
+Objekt-Uploads vor einem fehlgeschlagenen Commit bleiben inaktiv. Der Client
+speichert die letzte bestätigte Revision lokal und prüft beim Download, dass
+sie während des Ladens unverändert bleibt. Die Migration
+`supabase/migrations/202611240001_workspace_sync_head_cas.sql` ist für den
+Cloud-Betrieb erforderlich und wurde in dieser Entwicklungsumgebung nicht
+serverseitig angewendet; ein Mehrgeräte-Live-Test steht aus. Vor der ersten
+Nutzung müssen alle Geräte aktualisiert und die Migration im passenden
+Supabase-Projekt ausgeführt werden.
+
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.4.0+197`.
+- `pubspec.yaml` Release-Version: `5.4.1+198`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

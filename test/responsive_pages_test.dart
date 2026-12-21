@@ -97,7 +97,8 @@ void main() {
           'Turniere',
           'Freundschafts- & Ligaspiele',
           'Spielerkatalog',
-          'Statistiken',
+          'Vereinsstatistiken',
+          'Spielerstatistiken',
           'Ranglisten',
         ]) {
           expect(find.text(label), findsWidgets);

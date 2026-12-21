@@ -8402,7 +8402,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final losersRoundCount = _doubleLosersRoundCount(rounds);
     if (winnersRoundCount == 1 && losersRoundCount == 0) {
       final opening = rounds.first.single;
-      final finalMatch = _matchesWithLabel(
+      final finalMatch = matchesWithLabel(
         rounds,
         _doubleGrandFinalLabel,
       ).single;
@@ -8412,7 +8412,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         openingSettled ? opening.winner : null,
         openingSettled ? opening.loser : null,
       );
-      final resets = _matchesWithLabel(rounds, _doubleResetFinalLabel);
+      final resets = matchesWithLabel(rounds, _doubleResetFinalLabel);
       if (!finalEndsTournament &&
           finalMatch.hasResult &&
           finalMatch.winner == finalMatch.awayPlayer) {
@@ -8473,7 +8473,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           : roundNumber == winnersRoundCount
           ? losersRoundCount
           : roundNumber * 2 - 2;
-      final targetLosersRound = _matchesWithLabel(
+      final targetLosersRound = matchesWithLabel(
         rounds,
         _doubleLosersLabel(targetLosersRoundNumber),
       );
@@ -8493,11 +8493,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
 
     for (var roundNumber = 1; roundNumber < losersRoundCount; roundNumber++) {
-      final currentLosersRound = _matchesWithLabel(
+      final currentLosersRound = matchesWithLabel(
         rounds,
         _doubleLosersLabel(roundNumber),
       );
-      final nextLosersRound = _matchesWithLabel(
+      final nextLosersRound = matchesWithLabel(
         rounds,
         _doubleLosersLabel(roundNumber + 1),
       );
@@ -8522,16 +8522,16 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
     }
 
-    final grandFinal = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
+    final grandFinal = matchesWithLabel(rounds, _doubleGrandFinalLabel);
     if (grandFinal.isEmpty) {
       return settled;
     }
 
-    final winnersFinal = _matchesWithLabel(
+    final winnersFinal = matchesWithLabel(
       rounds,
       _doubleWinnersLabel(winnersRoundCount),
     );
-    final losersFinal = _matchesWithLabel(
+    final losersFinal = matchesWithLabel(
       rounds,
       _doubleLosersLabel(losersRoundCount),
     );
@@ -8553,7 +8553,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (!finalEndsTournament &&
         grandFinal.first.hasResult &&
         grandFinal.first.winner == grandFinal.first.awayPlayer &&
-        _matchesWithLabel(rounds, _doubleResetFinalLabel).isEmpty) {
+        matchesWithLabel(rounds, _doubleResetFinalLabel).isEmpty) {
       rounds.add([
         GroupMatch(
           round: rounds.length + 1,

@@ -220,6 +220,15 @@ function Get-OriginalAppProcesses {
     foreach (\$process in Get-Process -Name \$processName -ErrorAction SilentlyContinue) {
       if (\$process.Id -eq \$PID) { continue }
       try {
+        \$process.Refresh()
+        if (\$process.HasExited) { continue }
+      } catch {
+        try {
+          if (\$process.HasExited) { continue }
+        } catch {}
+        throw "Der Status einer laufenden App-Instanz konnte nicht geprüft werden (PID: \$(\$process.Id)): \$(\$_.Exception.Message)"
+      }
+      try {
         \$processPath = [System.IO.Path]::GetFullPath(\$process.Path)
       } catch {
         # A process can exit between Get-Process and reading its path. That is
