@@ -71,6 +71,10 @@ void main() {
     int maximumMinutes = 5,
     bool autoStartMatches = true,
     bool stopAtStageBoundary = false,
+    double dropoutProbabilityPercent = 0.5,
+    TournamentSimulationDropoutMode dropoutMode =
+        TournamentSimulationDropoutMode.loseOpen,
+    double unexpectedEventProbabilityPercent = 1,
   }) => TournamentRunSimulation(
     source: source,
     planningParameters: planningParameters,
@@ -78,6 +82,9 @@ void main() {
     mode: mode,
     minimumMinutes: minimumMinutes,
     maximumMinutes: maximumMinutes,
+    dropoutProbabilityPercent: dropoutProbabilityPercent,
+    dropoutMode: dropoutMode,
+    unexpectedEventProbabilityPercent: unexpectedEventProbabilityPercent,
     autoStartMatches: autoStartMatches,
     runtimeFactory: ProductionTournamentRuntime.new,
     stopAtStageBoundary: stopAtStageBoundary,
@@ -103,6 +110,53 @@ void main() {
       everyElement(predicate<GroupMatch>((match) => match.hasResult)),
     );
   });
+
+  test(
+    'simulated disqualification uses production withdrawal results and undo',
+    () {
+      final source = fixture();
+      final group =
+          (source.runStages.single as GroupTournamentRunStage).groups.single;
+      group.matches
+        ..clear()
+        ..addAll([
+          for (var home = 0; home < group.players.length; home++)
+            for (var away = home + 1; away < group.players.length; away++)
+              GroupMatch(
+                homePlayer: group.players[home],
+                awayPlayer: group.players[away],
+                round: 1,
+              ),
+        ]);
+      final run = simulation(
+        source,
+        42,
+        dropoutProbabilityPercent: 100,
+        dropoutMode: TournamentSimulationDropoutMode.disqualified,
+        stopAtStageBoundary: true,
+      );
+
+      expect(run.nextStep(), isTrue);
+      expect(run.tournament.withdrawals, hasLength(1));
+      expect(run.tournament.withdrawals.single.isDisqualified, isTrue);
+      final simulatedGroup =
+          (run.tournament.runStages.single as GroupTournamentRunStage)
+              .groups
+              .single;
+      expect(
+        simulatedGroup.matches.where(
+          (match) => match.matchOutcome == MatchOutcome.disqualified,
+        ),
+        isNotEmpty,
+      );
+      final afterStep = jsonEncode(run.tournament.toJson());
+
+      expect(run.undoLastStep(), isTrue);
+      expect(run.tournament.withdrawals, isEmpty);
+      expect(run.nextStep(), isTrue);
+      expect(jsonEncode(run.tournament.toJson()), afterStep);
+    },
+  );
 
   test('simulating a whole phase is undoable as one operation', () async {
     final run = simulation(
@@ -414,5 +468,66 @@ void main() {
     expect(run.seed, seed);
     expect(run.stepCount, 0);
     expect(run.canUndo, isFalse);
+  });
+
+  test(
+    'unexpected simulation events are seeded, configurable and undoable',
+    () {
+      final events = <String>{};
+      for (var seed = 1; seed <= 120; seed++) {
+        final run = simulation(
+          fixture(),
+          seed,
+          dropoutProbabilityPercent: 0,
+          unexpectedEventProbabilityPercent: 100,
+        );
+        expect(run.nextStep(), isTrue);
+        events.addAll(
+          run.eventLog.where(
+            (line) => line.contains('Unvorhergesehenes Ereignis'),
+          ),
+        );
+        final firstState = jsonEncode(run.tournament.toJson());
+        final firstUnexpectedEvents = run.eventLog
+            .where((line) => line.contains('Unvorhergesehenes Ereignis'))
+            .toList();
+        expect(run.undoLastStep(), isTrue);
+        expect(run.nextStep(), isTrue);
+        expect(jsonEncode(run.tournament.toJson()), firstState);
+        expect(
+          run.eventLog.where(
+            (line) => line.contains('Unvorhergesehenes Ereignis'),
+          ),
+          firstUnexpectedEvents,
+        );
+      }
+
+      expect(
+        events.any((line) => line.contains('Ergebnis korrigiert')),
+        isTrue,
+      );
+      expect(
+        events.any((line) => line.contains('Ergebnis zurückgesetzt')),
+        isTrue,
+      );
+      expect(events.any((line) => line.contains('Partie vorgezogen')), isTrue);
+      expect(events.any((line) => line.contains('Bestleistung 180')), isTrue);
+    },
+  );
+
+  test('zero unexpected event probability suppresses injected events', () {
+    final run = simulation(
+      fixture(),
+      42,
+      dropoutProbabilityPercent: 0,
+      unexpectedEventProbabilityPercent: 0,
+    );
+
+    expect(run.nextStep(), isTrue);
+    expect(
+      run.eventLog.any((line) => line.contains('Unvorhergesehenes Ereignis')),
+      isFalse,
+    );
+    expect(run.unexpectedEventProbabilityPercent, 0);
   });
 }

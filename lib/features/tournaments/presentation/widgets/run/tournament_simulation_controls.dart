@@ -4,13 +4,18 @@ import 'package:flutter/services.dart';
 import '../../../application/tournament_run_simulation.dart';
 
 class TournamentSimulationControls extends StatelessWidget {
-  const TournamentSimulationControls({
+  TournamentSimulationControls({
     super.key,
     required this.mode,
     required this.onModeChanged,
     required this.seedController,
     required this.minimumMinutesController,
     required this.maximumMinutesController,
+    required this.dropoutPercentController,
+    required this.unexpectedEventPercentController,
+    required this.onProbabilityFieldsSubmitted,
+    this.dropoutMode = TournamentSimulationDropoutMode.loseOpen,
+    ValueChanged<TournamentSimulationDropoutMode>? onDropoutModeChanged,
     required this.autoStartMatches,
     required this.onAutoStartMatchesChanged,
     required this.optionsEnabled,
@@ -28,13 +33,18 @@ class TournamentSimulationControls extends StatelessWidget {
     required this.onStop,
     required this.onReset,
     required this.onAdoptResults,
-  });
+  }) : onDropoutModeChanged = onDropoutModeChanged ?? ((_) {});
 
   final TournamentSimulationMode mode;
   final ValueChanged<TournamentSimulationMode> onModeChanged;
   final TextEditingController seedController;
   final TextEditingController minimumMinutesController;
   final TextEditingController maximumMinutesController;
+  final TextEditingController dropoutPercentController;
+  final TextEditingController unexpectedEventPercentController;
+  final VoidCallback onProbabilityFieldsSubmitted;
+  final TournamentSimulationDropoutMode dropoutMode;
+  final ValueChanged<TournamentSimulationDropoutMode> onDropoutModeChanged;
   final bool autoStartMatches;
   final ValueChanged<bool> onAutoStartMatchesChanged;
   final bool optionsEnabled;
@@ -85,6 +95,83 @@ class TournamentSimulationControls extends StatelessWidget {
         labelText: label,
         border: const OutlineInputBorder(),
       ),
+    ),
+  );
+
+  String _withdrawalModeLabel(TournamentSimulationDropoutMode mode) =>
+      switch (mode) {
+        TournamentSimulationDropoutMode.loseOpen =>
+          'Rückzug: offene Spiele als Niederlage',
+        TournamentSimulationDropoutMode.loseAll =>
+          'Rückzug: alle Spiele als Niederlage',
+        TournamentSimulationDropoutMode.ignoreOpen =>
+          'Rückzug: offene Spiele ohne Wertung',
+        TournamentSimulationDropoutMode.ignoreAll =>
+          'Rückzug: alle Spiele ohne Wertung',
+        TournamentSimulationDropoutMode.disqualified =>
+          'Disqualifikation: offene Spiele als 3:0-Sieg',
+      };
+
+  Widget _dropoutPercentField() => SizedBox(
+    width: 150,
+    child: TextField(
+      controller: dropoutPercentController,
+      enabled: optionsEnabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*([,.]\d*)?$')),
+      ],
+      decoration: const InputDecoration(
+        labelText: 'Ausstiege je Begegnung (%)',
+        border: OutlineInputBorder(),
+      ),
+      onEditingComplete: onProbabilityFieldsSubmitted,
+    ),
+  );
+
+  Widget _unexpectedEventPercentField() => SizedBox(
+    width: 150,
+    child: TextField(
+      controller: unexpectedEventPercentController,
+      enabled: optionsEnabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*([,.]\d*)?$')),
+      ],
+      decoration: const InputDecoration(
+        labelText: 'Unvorhergesehene Ereignisse (%)',
+        border: OutlineInputBorder(),
+      ),
+      onEditingComplete: onProbabilityFieldsSubmitted,
+    ),
+  );
+
+  Widget _dropoutModeField() => SizedBox(
+    width: 360,
+    child: DropdownButtonFormField<TournamentSimulationDropoutMode>(
+      initialValue: dropoutMode,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Folgen des Ausstiegs',
+        border: OutlineInputBorder(),
+      ),
+      items: TournamentSimulationDropoutMode.values
+          .map(
+            (mode) => DropdownMenuItem(
+              value: mode,
+              child: Text(
+                _withdrawalModeLabel(mode),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: optionsEnabled
+          ? (value) {
+              if (value != null) onDropoutModeChanged(value);
+            }
+          : null,
     ),
   );
 
@@ -192,6 +279,39 @@ class TournamentSimulationControls extends StatelessWidget {
           allowNegative: true,
         ),
       ],
+      const SizedBox(height: 12),
+      Text(
+        'Ausstiege simulieren',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      const SizedBox(height: 8),
+      LayoutBuilder(
+        builder: (context, constraints) => Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children:
+              [
+                _dropoutPercentField(),
+                _dropoutModeField(),
+                _unexpectedEventPercentField(),
+              ].map((field) {
+                if (constraints.maxWidth >= 500) return field;
+                return SizedBox(width: constraints.maxWidth, child: field);
+              }).toList(),
+        ),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Zufällige Ereignisse können Ergebnisse korrigieren oder '
+        'zurücksetzen, Partien vorziehen oder Bestleistungen nachtragen.',
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Voreinstellung 0,5 %: im Mittel ein Ausstieg je 200 Begegnungen. '
+        'Der gewählte Leitungsmodus wird auf offene und frühere Ergebnisse '
+        'angewendet.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       const SizedBox(height: 12),
       SwitchListTile(
         key: const ValueKey('simulation-auto-start-toggle'),

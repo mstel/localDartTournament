@@ -68,6 +68,33 @@ class ChallongeNativeComparisonPreview extends StatelessWidget {
 }
 
 void main() {
+  test(
+    'Challonge imports reject participant and match counts above limits',
+    () {
+      final tooManyParticipants = fixture(
+        'round robin',
+        const [],
+        ranks: List.generate(
+          ChallongeTournament.maximumParticipants + 1,
+          (index) => index + 1,
+        ),
+      );
+      expect(
+        () => ChallongeTournament(tooManyParticipants),
+        throwsFormatException,
+      );
+
+      final tooManyMatches = fixture(
+        'round robin',
+        List.generate(
+          ChallongeTournament.maximumMatches + 1,
+          (_) => [1, 1, 2, 1, 0],
+        ),
+      );
+      expect(() => ChallongeTournament(tooManyMatches), throwsFormatException);
+    },
+  );
+
   for (final size in [
     const Size(360, 800),
     const Size(800, 600),

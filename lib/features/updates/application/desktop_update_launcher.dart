@@ -239,24 +239,28 @@ function Get-OriginalAppProcesses {
         } catch {}
         throw "Der Pfad einer laufenden App-Instanz konnte nicht geprüft werden (PID: \$(\$process.Id)): \$(\$_.Exception.Message)"
       }
-      if ([string]::Equals(\$processPath, \$expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
-        \$process
-      }
+      # All installations share the same application data lock. Any process
+      # with this exact executable name can therefore block this handoff.
+      \$process
     }
   )
 }
 function Test-AppStorageAvailable {
+  \$handle = \$null
   try {
     \$handle = [System.IO.File]::Open(
       ${quote(appLockPath)},
       [System.IO.FileMode]::OpenOrCreate,
       [System.IO.FileAccess]::ReadWrite,
-      [System.IO.FileShare]::None
+      [System.IO.FileShare]::ReadWrite
     )
-    \$handle.Dispose()
+    \$handle.Lock(0, 1)
+    \$handle.Unlock(0, 1)
     return \$true
   } catch [System.IO.IOException] {
     return \$false
+  } finally {
+    if (\$null -ne \$handle) { \$handle.Dispose() }
   }
 }
 try {

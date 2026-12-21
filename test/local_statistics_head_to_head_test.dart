@@ -199,4 +199,99 @@ void main() {
     expect(summary.encounters.first.leftScore, 0);
     expect(summary.encounters.first.rightScore, 2);
   });
+
+  test(
+    'statistics distinguish played matches from administrative outcomes',
+    () async {
+      final left = TournamentPlayer(
+        profileId: 'left',
+        name: 'Anna Lang',
+        isGenerated: false,
+      );
+      final right = TournamentPlayer(
+        profileId: 'right',
+        name: 'Ben Kurz',
+        isGenerated: false,
+      );
+      const performance = BestPerformance(
+        type: BestPerformanceType.score180,
+        playerName: 'Anna Lang',
+        playerProfileId: 'left',
+        value: 180,
+      );
+      final matches = [
+        GroupMatch(
+          homePlayer: left,
+          awayPlayer: right,
+          round: 1,
+          homeLegs: 3,
+          awayLegs: 1,
+        ),
+        GroupMatch(homePlayer: left, awayPlayer: right, round: 2)
+          ..markWalkover(right),
+        GroupMatch(
+          homePlayer: left,
+          awayPlayer: right,
+          round: 3,
+          startedAt: DateTime.utc(2026, 1, 1, 12),
+          startedPlayers: 'left|right',
+          bestPerformances: const [performance],
+        )..markForfeit(right),
+        GroupMatch(homePlayer: left, awayPlayer: right, round: 4)
+          ..markDisqualified(right),
+        GroupMatch(
+          players: [left, right],
+          isDecider: true,
+          round: 5,
+          startedAt: DateTime.utc(2026, 1, 1, 13),
+          bestPerformances: const [performance],
+        )..markSharedDecider(right),
+        GroupMatch(
+          homePlayer: left,
+          awayPlayer: right,
+          round: 6,
+          startedAt: DateTime.utc(2026, 1, 1, 14),
+          bestPerformances: const [performance],
+        )..markAbandoned(),
+      ];
+      final tournament = CreatedTournament(
+        id: 'outcome-statistics',
+        name: 'Ergebnisarten',
+        players: [left, right],
+        stages: const [],
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Gruppe',
+            groupPlayType: 'round_robin',
+            groups: [
+              TournamentGroup(
+                name: 'A',
+                playType: 'round_robin',
+                players: [left, right],
+                matches: matches,
+              ),
+            ],
+            qualificationPlan: null,
+            tieBreakers: const [],
+          ),
+        ],
+      );
+
+      final stats = await LocalStatisticsService(
+        database: _FakeDatabase(),
+        storage: _FakeTournamentStorage([tournament]),
+      ).forPlayers({'left'});
+
+      expect(stats.matches, 4);
+      expect(stats.playedMatches, 4);
+      expect(stats.wins, 1);
+      expect(stats.losses, 3);
+      expect(stats.walkoverLosses, 1);
+      expect(stats.forfeitLosses, 1);
+      expect(stats.disqualificationLosses, 1);
+      expect(stats.bestPerformances, hasLength(3));
+      expect(stats.legsWon, 3);
+      expect(stats.legsLost, 1);
+    },
+  );
 }

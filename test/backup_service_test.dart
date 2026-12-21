@@ -114,6 +114,43 @@ void main() {
     expect(created.backupDirectory.path, endsWith('backups'));
   });
 
+  test('backup inspection rejects phases above the match limit', () async {
+    final home = TournamentPlayer.generated(1);
+    final away = TournamentPlayer.generated(2);
+    await tournaments.saveTournament(
+      CreatedTournament(
+        name: 'Zu groß',
+        players: [home, away],
+        stages: const [],
+        runStages: [
+          GroupTournamentRunStage(
+            name: 'Vorrunde',
+            groupPlayType: 'round_robin',
+            qualificationPlan: null,
+            tieBreakers: const [],
+            groups: [
+              TournamentGroup(
+                name: 'Gruppe A',
+                playType: 'round_robin',
+                players: [home, away],
+                matches: [
+                  for (var index = 0; index < 501; index++)
+                    GroupMatch(
+                      round: index + 1,
+                      homePlayer: home,
+                      awayPlayer: away,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await expectLater(service.exportBytes(), throwsFormatException);
+  });
+
   test('worker export creates an inspectable consistent backup', () async {
     await seed();
 

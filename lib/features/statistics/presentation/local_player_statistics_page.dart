@@ -520,8 +520,12 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                   runSpacing: 12,
                   children: [
                     _StatCard(
-                      label: 'Begegnungen gespielt',
+                      label: 'Gewertete Begegnungen',
                       value: '${stats.matches}',
+                    ),
+                    _StatCard(
+                      label: 'Tatsächlich gespielte Begegnungen',
+                      value: '${stats.playedMatches}',
                     ),
                     _StatCard(
                       label: 'Begegnungen gewonnen',
@@ -534,6 +538,30 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                     _StatCard(
                       label: 'Begegnungen unentschieden',
                       value: '${stats.draws}',
+                    ),
+                    _StatCard(
+                      label: 'Walkover-Siege',
+                      value: '${stats.walkoverWins}',
+                    ),
+                    _StatCard(
+                      label: 'Walkover-Niederlagen',
+                      value: '${stats.walkoverLosses}',
+                    ),
+                    _StatCard(
+                      label: 'Siege durch Aufgabe',
+                      value: '${stats.forfeitWins}',
+                    ),
+                    _StatCard(
+                      label: 'Niederlagen durch Aufgabe',
+                      value: '${stats.forfeitLosses}',
+                    ),
+                    _StatCard(
+                      label: 'Siege durch Disqualifikation',
+                      value: '${stats.disqualificationWins}',
+                    ),
+                    _StatCard(
+                      label: 'Niederlagen durch Disqualifikation',
+                      value: '${stats.disqualificationLosses}',
                     ),
                     _StatCard(
                       label: 'Siegquote Begegnungen',

@@ -11,6 +11,8 @@ import '../../../shared/persistence/storage_access.dart';
 import '../../settings/data/planning_settings_storage.dart';
 import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
+import '../../tournaments/domain/engines/tournament_engine.dart';
+import '../../tournaments/domain/tournament_models.dart';
 
 class BackupPreview {
   BackupPreview({
@@ -361,6 +363,27 @@ class BackupService {
             final tournaments = await TournamentStorage(
               file: file,
             ).loadTournaments();
+            for (final tournament in tournaments) {
+              for (final stage in tournament.runStages) {
+                final matchCount = switch (stage) {
+                  GroupTournamentRunStage(:final groups) => groups.fold<int>(
+                    0,
+                    (total, group) => total + group.matches.length,
+                  ),
+                  KnockoutTournamentRunStage() => stage.matches.length,
+                  _ => throw FormatException(
+                    'Unbekannter Phasentyp im Turnier "${tournament.name}".',
+                  ),
+                };
+                if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
+                  throw FormatException(
+                    'Turnier "${tournament.name}", Phase "${stage.name}" '
+                    'überschreitet die Grenze von '
+                    '${TournamentEngine.maximumMatchesPerPhase} Begegnungen.',
+                  );
+                }
+              }
+            }
             count = tournaments.length;
             inventory = BackupInventory(
               players: inventory.players,

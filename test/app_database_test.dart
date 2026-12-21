@@ -151,7 +151,7 @@ void main() {
       );
       for (
         var attempt = 0;
-        attempt < 20 && find.text('Begegnungen gespielt').evaluate().isEmpty;
+        attempt < 20 && find.text('Gewertete Begegnungen').evaluate().isEmpty;
         attempt++
       ) {
         await tester.runAsync(
@@ -163,7 +163,7 @@ void main() {
         find.text('Statistiken konnten nicht geladen werden.'),
         findsNothing,
       );
-      expect(find.text('Begegnungen gespielt'), findsOneWidget);
+      expect(find.text('Gewertete Begegnungen'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       final (

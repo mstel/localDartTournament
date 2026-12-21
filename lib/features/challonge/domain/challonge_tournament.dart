@@ -2,6 +2,9 @@ import '../../tournaments/domain/imported_tournament_archive.dart';
 import '../../tournaments/domain/tournament_models.dart';
 
 class ChallongeTournament {
+  static const maximumParticipants = 500;
+  static const maximumMatches = 500;
+
   ChallongeTournament(Map<String, dynamic> data)
     : data = Map.unmodifiable(data) {
     if (data['id'] == null || data['state'] != 'complete') {
@@ -24,6 +27,12 @@ class ChallongeTournament {
     if (data['participants'] is! List || data['matches'] is! List) {
       throw const FormatException(
         'Teilnehmer und Begegnungen fehlen. Vollständigen JSON-Export verwenden.',
+      );
+    }
+    if ((data['participants'] as List).length > maximumParticipants ||
+        (data['matches'] as List).length > maximumMatches) {
+      throw const FormatException(
+        'Challonge-Importe sind auf 500 Teilnehmer und 500 Begegnungen begrenzt.',
       );
     }
     final ids = participants.map((p) => '${p['id']}').toSet();

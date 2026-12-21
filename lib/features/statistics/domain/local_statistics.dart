@@ -53,9 +53,19 @@ class LocalPlayerStatistics {
     required this.bestPerformances,
     this.bestPerformanceOccurrences = const [],
     this.monthlyPerformances = const [],
+    this.playedMatches = 0,
+    this.walkoverWins = 0,
+    this.walkoverLosses = 0,
+    this.forfeitWins = 0,
+    this.forfeitLosses = 0,
+    this.disqualificationWins = 0,
+    this.disqualificationLosses = 0,
   });
   final int tournaments, matches, wins, losses, draws, tournamentWins;
   final int legsWon, legsLost, legsDrawn, setsWon, setsLost;
+  final int playedMatches;
+  final int walkoverWins, walkoverLosses, forfeitWins, forfeitLosses;
+  final int disqualificationWins, disqualificationLosses;
   final List<BestPerformance> bestPerformances;
   final List<BestPerformanceOccurrence> bestPerformanceOccurrences;
   final List<MonthlyPlayerPerformance> monthlyPerformances;
@@ -93,9 +103,10 @@ class LocalStatisticsService {
     for (final tournament in tournaments) {
       final tournamentMatches = _matches(tournament).toSet().toList();
       for (final match in tournamentMatches) {
-        if (!match.hasResult ||
-            match.withdrawalIgnored ||
-            match.hasTeamParticipant) {
+        if (!match.countsForStatistics ||
+            match.hasTeamParticipant ||
+            match.homeScore == null ||
+            match.awayScore == null) {
           continue;
         }
         final homeIds = _profileIds(match.homePlayer, profileByName);
@@ -213,7 +224,18 @@ class LocalStatisticsService {
         profile.displayName.trim().toLowerCase(): profile.id,
     };
     final playedTournamentIds = <String>{};
-    var matches = 0, wins = 0, losses = 0, draws = 0, tournamentWins = 0;
+    var matches = 0,
+        playedMatches = 0,
+        wins = 0,
+        losses = 0,
+        draws = 0,
+        tournamentWins = 0,
+        walkoverWins = 0,
+        walkoverLosses = 0,
+        forfeitWins = 0,
+        forfeitLosses = 0,
+        disqualificationWins = 0,
+        disqualificationLosses = 0;
     var legsWon = 0, legsLost = 0, legsDrawn = 0, setsWon = 0, setsLost = 0;
     final performances = <BestPerformance>[];
     final performanceOccurrences = <BestPerformanceOccurrence>[];
@@ -249,33 +271,31 @@ class LocalStatisticsService {
       }
       final tournamentMatches = _matches(tournament).toSet().toList();
       for (final match in tournamentMatches) {
-        if (!match.hasResult || match.withdrawalIgnored) continue;
         final home = match.homePlayer?.profileId;
         final away = match.awayPlayer?.profileId;
         final homeIn = home != null && ids.contains(home);
         final awayIn = away != null && ids.contains(away);
-        if (homeIn == awayIn) continue;
-        matches++;
+        final matchingParticipants =
+            [
+              match.homePlayer,
+              match.awayPlayer,
+              ...match.players,
+            ].whereType<TournamentPlayer>().where(
+              (player) =>
+                  player.profileId != null && ids.contains(player.profileId),
+            );
+        if (!homeIn && !awayIn && matchingParticipants.isEmpty) continue;
         final isHome = homeIn;
-        if (match.homeScore == match.awayScore) {
-          draws++;
-        } else if ((isHome && match.homeScore! > match.awayScore!) ||
-            (!isHome && match.awayScore! > match.homeScore!)) {
-          wins++;
-        } else {
-          losses++;
-        }
-        legsWon += isHome ? match.homeLegs ?? 0 : match.awayLegs ?? 0;
-        legsLost += isHome ? match.awayLegs ?? 0 : match.homeLegs ?? 0;
-        if (match.homeLegs == match.awayLegs) legsDrawn++;
-        setsWon += isHome ? match.homeSets ?? 0 : match.awaySets ?? 0;
-        setsLost += isHome ? match.awaySets ?? 0 : match.homeSets ?? 0;
+        final actualPlay = _wasActuallyPlayed(match);
+        if (actualPlay) playedMatches++;
+        final participantNames = matchingParticipants
+            .map((player) => player.name)
+            .toSet();
         for (final performance in match.bestPerformances.where(
           (p) =>
               (p.playerProfileId != null && ids.contains(p.playerProfileId)) ||
               (p.playerProfileId == null &&
-                  (isHome ? match.homePlayer?.name : match.awayPlayer?.name) ==
-                      p.playerName),
+                  participantNames.contains(p.playerName)),
         )) {
           performances.add(performance);
           performanceOccurrences.add(
@@ -285,6 +305,53 @@ class LocalStatisticsService {
               tournamentName: tournament.name,
             ),
           );
+        }
+        if (!match.countsForStatistics) continue;
+        matches++;
+        final won =
+            match.winner == (isHome ? match.homePlayer : match.awayPlayer);
+        final lost = match.winner != null && !won;
+        if (match.matchOutcome == MatchOutcome.draw ||
+            (match.homeScore != null &&
+                match.awayScore != null &&
+                match.homeScore == match.awayScore)) {
+          draws++;
+        } else if (won) {
+          wins++;
+        } else if (lost) {
+          losses++;
+        }
+        switch (match.matchOutcome) {
+          case MatchOutcome.walkover:
+            if (won) {
+              walkoverWins++;
+            } else if (lost) {
+              walkoverLosses++;
+            }
+            break;
+          case MatchOutcome.forfeit:
+            if (won) {
+              forfeitWins++;
+            } else if (lost) {
+              forfeitLosses++;
+            }
+            break;
+          case MatchOutcome.disqualified:
+            if (won) {
+              disqualificationWins++;
+            } else if (lost) {
+              disqualificationLosses++;
+            }
+            break;
+          default:
+            break;
+        }
+        if (actualPlay) {
+          legsWon += isHome ? match.homeLegs ?? 0 : match.awayLegs ?? 0;
+          legsLost += isHome ? match.awayLegs ?? 0 : match.homeLegs ?? 0;
+          if (match.homeLegs == match.awayLegs) legsDrawn++;
+          setsWon += isHome ? match.homeSets ?? 0 : match.awaySets ?? 0;
+          setsLost += isHome ? match.awaySets ?? 0 : match.homeSets ?? 0;
         }
       }
       final archive = tournament.importedArchive;
@@ -357,6 +424,13 @@ class LocalStatisticsService {
       legsDrawn: legsDrawn,
       setsWon: setsWon,
       setsLost: setsLost,
+      playedMatches: playedMatches,
+      walkoverWins: walkoverWins,
+      walkoverLosses: walkoverLosses,
+      forfeitWins: forfeitWins,
+      forfeitLosses: forfeitLosses,
+      disqualificationWins: disqualificationWins,
+      disqualificationLosses: disqualificationLosses,
       bestPerformances: performances,
       bestPerformanceOccurrences: performanceOccurrences,
       monthlyPerformances: ranking == null
@@ -364,6 +438,17 @@ class LocalStatisticsService {
                 .loadMonthlyPlayerPerformances(ids, year: year)
           : const [],
     );
+  }
+
+  bool _wasActuallyPlayed(GroupMatch match) {
+    if (match.matchOutcome == MatchOutcome.walkover) return false;
+    if (match.matchOutcome == MatchOutcome.regular ||
+        match.matchOutcome == MatchOutcome.draw) {
+      return match.hasScore;
+    }
+    return match.startedAt != null ||
+        match.startedPlayers != null ||
+        match.bestPerformances.isNotEmpty;
   }
 
   Future<List<LocalRanking>> rankingsFor(Set<String> playerIds) async {

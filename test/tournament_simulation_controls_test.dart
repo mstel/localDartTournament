@@ -22,9 +22,13 @@ void main() {
         final seed = TextEditingController(text: '42');
         final minimum = TextEditingController(text: '4');
         final maximum = TextEditingController(text: '15');
+        final dropout = TextEditingController(text: '0.5');
+        final unexpected = TextEditingController(text: '1');
         addTearDown(seed.dispose);
         addTearDown(minimum.dispose);
         addTearDown(maximum.dispose);
+        addTearDown(dropout.dispose);
+        addTearDown(unexpected.dispose);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -43,6 +47,11 @@ void main() {
                     seedController: seed,
                     minimumMinutesController: minimum,
                     maximumMinutesController: maximum,
+                    dropoutPercentController: dropout,
+                    dropoutMode: TournamentSimulationDropoutMode.loseOpen,
+                    onDropoutModeChanged: (_) {},
+                    unexpectedEventPercentController: unexpected,
+                    onProbabilityFieldsSubmitted: () {},
                     autoStartMatches: true,
                     onAutoStartMatchesChanged: (_) {},
                     optionsEnabled: true,
@@ -80,6 +89,7 @@ void main() {
         );
         expect(find.text('Simulations-Log'), findsOneWidget);
         expect(find.text('Simulation zurücksetzen'), findsOneWidget);
+        expect(find.text('Unvorhergesehene Ereignisse (%)'), findsOneWidget);
         final logContainer = tester.widget<Container>(
           find.byKey(const ValueKey('tournament-simulation-log')),
         );
@@ -118,9 +128,13 @@ void main() {
     final seed = TextEditingController(text: '42');
     final minimum = TextEditingController(text: '4');
     final maximum = TextEditingController(text: '15');
+    final dropout = TextEditingController(text: '0.5');
+    final unexpected = TextEditingController(text: '1');
     addTearDown(seed.dispose);
     addTearDown(minimum.dispose);
     addTearDown(maximum.dispose);
+    addTearDown(dropout.dispose);
+    addTearDown(unexpected.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -133,6 +147,9 @@ void main() {
                 seedController: seed,
                 minimumMinutesController: minimum,
                 maximumMinutesController: maximum,
+                dropoutPercentController: dropout,
+                unexpectedEventPercentController: unexpected,
+                onProbabilityFieldsSubmitted: () {},
                 autoStartMatches: autoStart,
                 onAutoStartMatchesChanged: (value) => autoStart = value,
                 optionsEnabled: true,
@@ -179,9 +196,13 @@ void main() {
     final seed = TextEditingController(text: '42');
     final minimum = TextEditingController(text: '4');
     final maximum = TextEditingController(text: '15');
+    final dropout = TextEditingController(text: '0.5');
+    final unexpected = TextEditingController(text: '1');
     addTearDown(seed.dispose);
     addTearDown(minimum.dispose);
     addTearDown(maximum.dispose);
+    addTearDown(dropout.dispose);
+    addTearDown(unexpected.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -194,6 +215,9 @@ void main() {
                 seedController: seed,
                 minimumMinutesController: minimum,
                 maximumMinutesController: maximum,
+                dropoutPercentController: dropout,
+                unexpectedEventPercentController: unexpected,
+                onProbabilityFieldsSubmitted: () {},
                 autoStartMatches: true,
                 onAutoStartMatchesChanged: (_) {},
                 optionsEnabled: true,
@@ -233,9 +257,13 @@ void main() {
     final seed = TextEditingController(text: '42');
     final minimum = TextEditingController(text: '4');
     final maximum = TextEditingController(text: '15');
+    final dropout = TextEditingController(text: '0.5');
+    final unexpected = TextEditingController(text: '1');
     addTearDown(seed.dispose);
     addTearDown(minimum.dispose);
     addTearDown(maximum.dispose);
+    addTearDown(dropout.dispose);
+    addTearDown(unexpected.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -248,6 +276,9 @@ void main() {
                 seedController: seed,
                 minimumMinutesController: minimum,
                 maximumMinutesController: maximum,
+                dropoutPercentController: dropout,
+                unexpectedEventPercentController: unexpected,
+                onProbabilityFieldsSubmitted: () {},
                 autoStartMatches: true,
                 onAutoStartMatchesChanged: (_) {},
                 optionsEnabled: false,
@@ -298,9 +329,13 @@ void main() {
         final seed = TextEditingController(text: '42');
         final minimum = TextEditingController(text: '4');
         final maximum = TextEditingController(text: '15');
+        final dropout = TextEditingController(text: '0.5');
+        final unexpected = TextEditingController(text: '1');
         addTearDown(seed.dispose);
         addTearDown(minimum.dispose);
         addTearDown(maximum.dispose);
+        addTearDown(dropout.dispose);
+        addTearDown(unexpected.dispose);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -319,6 +354,9 @@ void main() {
                     seedController: seed,
                     minimumMinutesController: minimum,
                     maximumMinutesController: maximum,
+                    dropoutPercentController: dropout,
+                    unexpectedEventPercentController: unexpected,
+                    onProbabilityFieldsSubmitted: () {},
                     autoStartMatches: true,
                     onAutoStartMatchesChanged: (_) {},
                     optionsEnabled: false,

@@ -50,8 +50,30 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
           fileOptions: const FileOptions(
             upsert: true,
             contentType: 'application/json',
+            cacheControl: '0',
           ),
         );
+  }
+
+  @override
+  Future<List<int>?> readJson(String path) async {
+    final client = _requiredClient;
+    final bucket = LiveTournamentConfig.bucket;
+    final encodedPath = path.split('/').map(Uri.encodeComponent).join('/');
+    final uri = Uri.parse(
+      '${client.storage.url}/object/public/$bucket/$encodedPath',
+    );
+    final response = _viewerHttpClient == null
+        ? await http.get(uri, headers: client.storage.headers)
+        : await _viewerHttpClient.get(uri, headers: client.storage.headers);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(
+        'Live-Daten konnten nicht gelesen werden (${response.statusCode}): '
+        '${response.body}',
+      );
+    }
+    return response.bodyBytes;
   }
 
   @override

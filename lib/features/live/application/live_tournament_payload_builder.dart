@@ -29,12 +29,23 @@ class LiveTournamentPayloadBuilder {
         ? source
         : LeagueBoardRuntime(source).tournament;
     final timing = TournamentTiming.snapshot(source, now);
-    final resultMatches = TournamentTiming.matches(effective)
-        .where((match) => !match.isAnnulled)
+    final allMatches = TournamentTiming.matches(effective).toList();
+    final resultActivity = TournamentTiming.matches(effective)
+        .where((match) => match.hasResult || match.isAnnulled)
+        .map(
+          (match) =>
+              match.finishedAt ??
+              match.startedAt ??
+              source.startedAt ??
+              source.createdAt,
+        )
         .toList();
-    final scheduled = TournamentTiming.scheduledMatches(effective)
-        .where((match) => !match.isAnnulled)
-        .toList();
+    final lastResultAt = resultActivity.isEmpty
+        ? source.startedAt ?? source.createdAt
+        : resultActivity.reduce((a, b) => a.isAfter(b) ? a : b);
+    final scheduled = TournamentTiming.scheduledMatches(
+      effective,
+    ).where((match) => !match.isAnnulled).toList();
 
     final playerIds = <TournamentPlayer, String>{};
     for (var i = 0; i < effective.players.length; i++) {
@@ -157,7 +168,7 @@ class LiveTournamentPayloadBuilder {
 
     final bestPerformances = <LiveBestPerformance>[];
     final seenPerformances = <String>{};
-    for (final match in resultMatches) {
+    for (final match in allMatches) {
       for (final performance in match.bestPerformances) {
         final performer = performance.playerProfileId == null
             ? anonymizeText(performance.playerName)
@@ -193,7 +204,7 @@ class LiveTournamentPayloadBuilder {
             resultLine: finalMatch == null
                 ? null
                 : '${finalMatch.home} ${finalMatch.homeLegs ?? '–'} : '
-                    '${finalMatch.awayLegs ?? '–'} ${finalMatch.away}',
+                      '${finalMatch.awayLegs ?? '–'} ${finalMatch.away}',
             finishedAt: source.finishedAt,
           )
         : null;
@@ -201,6 +212,8 @@ class LiveTournamentPayloadBuilder {
     return LiveTournamentPayload(
       channel: channel,
       generatedAt: now,
+      tournamentId: source.id,
+      lastResultAt: lastResultAt,
       tournamentName: source.name,
       tournamentDate: source.tournamentDate,
       status: finished ? 'finished' : 'running',

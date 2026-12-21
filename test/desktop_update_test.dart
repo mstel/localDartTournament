@@ -514,7 +514,7 @@ void main() {
       await executable.resolveSymbolicLinks(),
     );
   });
-  test('restart scripts quote spaces, apostrophes and shell expansion', () {
+  test('restart scripts quote paths and select same-name app instances', () {
     final windows = DesktopUpdateLauncher.windowsScript(
       r"C:\O'Brien\$app\dart.exe",
       'build-12-123',
@@ -530,6 +530,11 @@ void main() {
     expect(windows, contains('GetFileNameWithoutExtension'));
     expect(windows, contains('OrdinalIgnoreCase'));
     expect(windows, contains(r'$process.Refresh()'));
+    expect(
+      windows,
+      contains('All installations share the same application data lock.'),
+    );
+    expect(windows, isNot(contains(r'[string]::Equals($processPath')));
     expect(windows, contains('CloseMainWindow()'));
     expect(windows, contains(r'$process.Kill()'));
     expect(windows, contains(r'$process.WaitForExit(10000)'));
@@ -680,18 +685,22 @@ void main() {
   );
 
   test(
-    'Windows restart closes the original app before activating update',
+    'Windows restart closes same-name app instances across install paths',
     () async {
       if (!Platform.isWindows) return;
 
       final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
       final originalExe = p.join(temp.path, 'original-app.exe');
       await File(p.join(systemRoot, 'System32', 'cmd.exe')).copy(originalExe);
+      final alternateDirectory = Directory(p.join(temp.path, 'alternate'))
+        ..createSync();
+      final alternateExe = p.join(alternateDirectory.path, 'original-app.exe');
+      await File(p.join(systemRoot, 'System32', 'cmd.exe')).copy(alternateExe);
       final parent = await Process.start(originalExe, [
         '/c',
         'ping -n 60 127.0.0.1 >nul',
       ]);
-      final otherInstance = await Process.start(originalExe, [
+      final otherInstance = await Process.start(alternateExe, [
         '/c',
         'ping -n 60 127.0.0.1 >nul',
       ]);

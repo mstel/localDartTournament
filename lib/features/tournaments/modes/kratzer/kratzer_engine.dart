@@ -53,6 +53,31 @@ class KratzerProgressEstimate {
 class KratzerEngine {
   const KratzerEngine();
 
+  static const maximumParticipants = 500;
+  static const maximumMatchesPerPhase = 500;
+
+  static void ensureParticipantCapacity(int participantCount) {
+    if (participantCount > maximumParticipants) {
+      throw ArgumentError.value(
+        participantCount,
+        'participantCount',
+        'Ein Kratzer-Turnier darf höchstens $maximumParticipants '
+            'Teilnehmer enthalten.',
+      );
+    }
+  }
+
+  static void ensureMatchCapacity(int existingMatches, int additionalMatches) {
+    if (existingMatches + additionalMatches > maximumMatchesPerPhase) {
+      throw ArgumentError.value(
+        existingMatches + additionalMatches,
+        'matchCount',
+        'Eine Kratzer-Phase darf höchstens $maximumMatchesPerPhase '
+            'Begegnungen enthalten.',
+      );
+    }
+  }
+
   void resetMatchResult(GroupMatch match) {
     if (!match.isKratzer) return;
     match
@@ -201,6 +226,7 @@ class KratzerEngine {
     bool avoidRepeatedEncounters = true,
     Iterable<GroupMatch> completedMatches = const [],
   }) {
+    ensureParticipantCapacity(players.length);
     if (playersPerBoard != null &&
         (playersPerBoard < 2 || playersPerBoard > 6)) {
       throw ArgumentError.value(playersPerBoard, 'playersPerBoard');

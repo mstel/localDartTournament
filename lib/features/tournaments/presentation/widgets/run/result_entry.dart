@@ -9,6 +9,7 @@ import '../../../domain/set_result_validation.dart';
 import '../../../domain/match_result_policy.dart';
 import '../../models/match_result.dart';
 import 'set_result_dialog.dart';
+import 'match_outcome_matrix_info.dart';
 import 'kratzer_life_indicator.dart';
 import 'best_performance_editor.dart';
 import '../../../../statistics/domain/best_performance.dart';
@@ -872,6 +873,7 @@ class _ResultDialogState extends State<ResultDialog> {
                   _error = null;
                 }),
               ),
+            if (widget.allowAdministration) const MatchOutcomeMatrixInfo(),
             if (_isSharedDecider)
               const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
             if (_isSharedDecider ||

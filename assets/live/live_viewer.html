@@ -235,6 +235,14 @@
         content.append(el('p', 'error', 'Live-Daten sind derzeit nicht verfügbar.'));
         return;
       }
+      const lastHeartbeat = Date.parse(
+        payload.generatedAt || payload.lastResultAt || ''
+      );
+      if (!Number.isFinite(lastHeartbeat) ||
+          Date.now() - lastHeartbeat >= 2 * 60 * 60 * 1000) {
+        content.append(el('p', 'empty', 'Dieses Turnier ist nicht mehr live.'));
+        return;
+      }
       const info = payload.tournament || {};
       const clock = info.clock || {};
       const top = el('div', 'top');

@@ -7,6 +7,8 @@ class LiveTournamentPayload {
   const LiveTournamentPayload({
     required this.channel,
     required this.generatedAt,
+    required this.tournamentId,
+    required this.lastResultAt,
     required this.tournamentName,
     required this.tournamentDate,
     required this.status,
@@ -24,6 +26,8 @@ class LiveTournamentPayload {
 
   final String channel;
   final DateTime generatedAt;
+  final String tournamentId;
+  final DateTime lastResultAt;
   final String tournamentName;
   final DateTime? tournamentDate;
   final String status;
@@ -40,6 +44,8 @@ class LiveTournamentPayload {
     'schemaVersion': schemaVersion,
     'channel': channel,
     'generatedAt': generatedAt.toUtc().toIso8601String(),
+    'tournamentId': tournamentId,
+    'lastResultAt': lastResultAt.toUtc().toIso8601String(),
     'tournament': {
       'name': tournamentName,
       'date': tournamentDate?.toIso8601String(),
