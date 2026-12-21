@@ -745,139 +745,136 @@ void main() {
     },
   );
 
-  testWidgets('four boards show three suggestions without scrolling at 1080p', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1920, 1080);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'four boards show available suggestions without scrolling at 1080p',
+    (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final groups = [
-      for (var groupIndex = 0; groupIndex < 4; groupIndex++)
-        () {
-          final players = [
-            for (var playerIndex = 0; playerIndex < 4; playerIndex++)
-              TournamentPlayer.generated(
-                groupIndex * 4 + playerIndex + 1,
-              ).copyWith(name: 'Spieler ${groupIndex * 4 + playerIndex + 1}'),
-          ];
-          return TournamentGroup(
-            name: 'Gruppe ${String.fromCharCode(65 + groupIndex)}',
-            playType: 'round_robin',
-            players: players,
-            matches: [
-              for (var home = 0; home < players.length; home++)
-                for (var away = home + 1; away < players.length; away++)
-                  GroupMatch(
-                    homePlayer: players[home],
-                    awayPlayer: players[away],
-                    round: home + away + 1,
-                  ),
-            ],
-          );
-        }(),
-    ];
-    final tournament =
-        CreatedTournament(
-            name: 'Vier Boards mit Vorschlägen',
-            players: groups.expand((group) => group.players).toList(),
-            stages: const [
-              TournamentStage(
-                name: 'Gruppenphase',
-                type: 'groups',
-                groupSizes: [4, 4, 4, 4],
-              ),
-            ],
-            boardCount: 4,
-            directorModeEnabled: true,
-            directorSchedulingStrategy: 'group',
-            directorPlayOrderMode: 'fixed_schedule',
-            runStages: [
-              GroupTournamentRunStage(
-                name: 'Gruppenphase',
-                groupPlayType: 'round_robin',
-                groups: groups,
-                qualificationPlan: null,
-                tieBreakers: defaultGroupTieBreakers,
-              ),
-            ],
-          )
-          ..directorGroupBoardAssignments.addAll({
-            for (var groupIndex = 0; groupIndex < 4; groupIndex++)
-              '0:Gruppe ${String.fromCharCode(65 + groupIndex)}': [
-                groupIndex + 1,
+      final groups = [
+        for (var groupIndex = 0; groupIndex < 4; groupIndex++)
+          () {
+            final players = [
+              for (var playerIndex = 0; playerIndex < 4; playerIndex++)
+                TournamentPlayer.generated(
+                  groupIndex * 4 + playerIndex + 1,
+                ).copyWith(name: 'Spieler ${groupIndex * 4 + playerIndex + 1}'),
+            ];
+            return TournamentGroup(
+              name: 'Gruppe ${String.fromCharCode(65 + groupIndex)}',
+              playType: 'round_robin',
+              players: players,
+              matches: [
+                for (var home = 0; home < players.length; home++)
+                  for (var away = home + 1; away < players.length; away++)
+                    GroupMatch(
+                      homePlayer: players[home],
+                      awayPlayer: players[away],
+                      round: home + away + 1,
+                    ),
               ],
-          });
-    const OrderOfPlayController().initializeFixedSchedule(tournament);
-    final orderOfPlay = const OrderOfPlayController();
-    for (var board = 1; board <= 4; board++) {
-      final assignment = orderOfPlay
-          .plan(tournament, 0)
-          .planned
-          .firstWhere((assignment) => assignment.board == board);
-      expect(
-        orderOfPlay.start(tournament, 0, assignment.entry.match, board),
-        isTrue,
-      );
-    }
+            );
+          }(),
+      ];
+      final tournament =
+          CreatedTournament(
+              name: 'Vier Boards mit Vorschlägen',
+              players: groups.expand((group) => group.players).toList(),
+              stages: const [
+                TournamentStage(
+                  name: 'Gruppenphase',
+                  type: 'groups',
+                  groupSizes: [4, 4, 4, 4],
+                ),
+              ],
+              boardCount: 4,
+              directorModeEnabled: true,
+              directorSchedulingStrategy: 'group',
+              directorPlayOrderMode: 'fixed_schedule',
+              runStages: [
+                GroupTournamentRunStage(
+                  name: 'Gruppenphase',
+                  groupPlayType: 'round_robin',
+                  groups: groups,
+                  qualificationPlan: null,
+                  tieBreakers: defaultGroupTieBreakers,
+                ),
+              ],
+            )
+            ..directorGroupBoardAssignments.addAll({
+              for (var groupIndex = 0; groupIndex < 4; groupIndex++)
+                '0:Gruppe ${String.fromCharCode(65 + groupIndex)}': [
+                  groupIndex + 1,
+                ],
+            });
+      const OrderOfPlayController().initializeFixedSchedule(tournament);
+      final orderOfPlay = const OrderOfPlayController();
+      for (var board = 1; board <= 4; board++) {
+        final assignment = orderOfPlay
+            .plan(tournament, 0)
+            .planned
+            .firstWhere((assignment) => assignment.board == board);
+        expect(
+          orderOfPlay.start(tournament, 0, assignment.entry.match, board),
+          isTrue,
+        );
+      }
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: TournamentSecondScreenView(
-            tournament: tournament,
-            isStandaloneWindow: true,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TournamentSecondScreenView(
+              tournament: tournament,
+              isStandaloneWindow: true,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('LIVE'), findsNWidgets(4));
-    for (final player in tournament.players) {
-      expect(find.text(player.shortDisplayName), findsAtLeastNWidgets(1));
-    }
-    for (var board = 1; board <= 4; board++) {
-      for (var suggestion = 0; suggestion < 3; suggestion++) {
+      expect(find.text('LIVE'), findsNWidgets(4));
+      for (final player in tournament.players) {
+        expect(find.text(player.shortDisplayName), findsAtLeastNWidgets(1));
+      }
+      for (var board = 1; board <= 4; board++) {
         expect(
           find.byKey(
-            ValueKey(
-              'second-screen-director-recommendation-$board-$suggestion',
-            ),
+            ValueKey('second-screen-director-recommendation-$board-0'),
           ),
           findsOneWidget,
         );
       }
-    }
-    final activeTiles = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith(
-            'second-screen-running-match-',
-          ),
-    );
-    expect(activeTiles, findsNWidgets(4));
-    expect(
-      [
-        for (final tile in tester.widgetList(activeTiles))
-          tester.getRect(find.byWidget(tile)),
-      ].every((rect) => rect.bottom <= 1080),
-      isTrue,
-    );
-    final queueScroll = find.byKey(
-      const ValueKey('second-screen-director-queue-scroll'),
-    );
-    final scrollable = find.descendant(
-      of: queueScroll,
-      matching: find.byType(Scrollable),
-    );
-    expect(
-      tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
-      0,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      final activeTiles = find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'second-screen-running-match-',
+            ),
+      );
+      expect(activeTiles, findsNWidgets(4));
+      expect(
+        [
+          for (final tile in tester.widgetList(activeTiles))
+            tester.getRect(find.byWidget(tile)),
+        ].every((rect) => rect.bottom <= 1080),
+        isTrue,
+      );
+      final queueScroll = find.byKey(
+        const ValueKey('second-screen-director-queue-scroll'),
+      );
+      final scrollable = find.descendant(
+        of: queueScroll,
+        matching: find.byType(Scrollable),
+      );
+      expect(
+        tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+        0,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('completed tournament overview stays open with all placements', (
     tester,
@@ -1194,7 +1191,16 @@ void main() {
 
     expect(find.text('Board Belegung & aktive Partien'), findsOneWidget);
     expect(find.text('BESETZT'), findsNothing);
-    expect(find.textContaining('Empfohlene Partien'), findsNWidgets(4));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            (widget.textSpan?.toPlainText() ?? widget.data ?? '').contains(
+              'Empfohlene Partien',
+            ),
+      ),
+      findsNWidgets(4),
+    );
     expect(find.text('BELEGT'), findsNothing);
     expect(find.text('LIVE'), findsOneWidget);
     expect(find.textContaining('Partie läuft seit '), findsNothing);
@@ -1240,7 +1246,16 @@ void main() {
     );
     expect(find.textContaining('EMPFOHLENE PARTIEN FÜR BOARD 1'), findsNothing);
     expect(find.textContaining('JETZT ZUWEISEN'), findsNothing);
-    expect(find.textContaining('Empfohlene Partien · Gruppe A'), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            (widget.textSpan?.toPlainText() ?? widget.data ?? '').contains(
+              'Empfohlene Partien · Gruppe A',
+            ),
+      ),
+      findsWidgets,
+    );
     final firstBoardQueueFinder = find.byKey(
       const ValueKey('second-screen-director-board-1'),
     );

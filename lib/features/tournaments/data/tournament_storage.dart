@@ -11,6 +11,7 @@ import 'tournament_trash.dart';
 import '../domain/second_screen_widget_placement.dart';
 import '../domain/tournament_models.dart';
 import '../application/result_entry_performance_trace.dart';
+import '../application/tournament_conflict_service.dart';
 
 class _TournamentStorageCacheEntry {
   _TournamentStorageCacheEntry({
@@ -344,6 +345,37 @@ class TournamentStorage {
 
   Future<List<CreatedTournament>> loadTournaments() =>
       _locked(_loadTournamentsUnlocked);
+
+  Future<List<TournamentConflict>> detectTournamentConflicts() =>
+      _locked(() async {
+        final document = await _readDocument();
+        if (_migrateLegacyBestPerformances(document)) {
+          document.remove('archiveGeneration');
+          await _writeDocument(document);
+        }
+        final archived = document['archiveGeneration'] is String
+            ? await _ensureRankingYearArchives(document)
+            : [
+                for (final item in document['tournaments'] as List? ?? const [])
+                  if (item is Map<String, dynamic>)
+                    CreatedTournament.fromJson(item),
+              ];
+        final activeCopies = await _activeDatabase.loadActiveTournamentCopies();
+        final result = <TournamentConflict>[];
+        const conflictService = TournamentConflictService();
+        for (final active in activeCopies) {
+          final archivedTournament = archived
+              .where((item) => item.id == active.id)
+              .firstOrNull;
+          if (archivedTournament == null) continue;
+          final conflict = conflictService.detect(
+            local: active,
+            remote: archivedTournament,
+          );
+          if (conflict != null) result.add(conflict);
+        }
+        return result;
+      });
 
   Future<List<CreatedTournament>> loadTournamentsForRanking(
     String rankingId, {
@@ -867,6 +899,8 @@ class TournamentStorage {
       tournament.updatedAt = DateTime.now();
       final index = tournaments.indexWhere((item) => item.id == tournament.id);
       final trash = await _trashForCurrentFile();
+      tournament.syncRevision =
+          (tournament.syncRevision < 0 ? 0 : tournament.syncRevision) + 1;
       final previous = index < 0 ? null : tournaments[index];
       if (previous != null &&
           previous.finishedAt != null &&

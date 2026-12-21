@@ -1,4 +1,5 @@
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_plan_engine.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_tie_boundary_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/qualification_playoff_pairing_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,90 @@ const _engine = QualificationPlanEngine();
 
 void main() {
   group('QualificationPlanEngine', () {
+    test('only tied qualification-boundary clusters create deciders', () {
+      const engine = QualificationTieBoundaryEngine();
+      final statuses = <String, QualificationPlaceStatus>{
+        for (var place = 9; place <= 20; place++)
+          qualificationPlaceKey(1, place): QualificationPlaceStatus.eliminated,
+      };
+      final plan = QualificationPlan.immutable(
+        totalQualifiers: 8,
+        fixedPerGroup: 8,
+        extraCount: 0,
+        extraRank: 0,
+        eligibleGroupSize: 20,
+        extraGroups: const [],
+        fixedByGroup: const [8],
+        placeStatuses: statuses,
+      );
+      final players = [
+        for (var index = 1; index <= 20; index++)
+          TournamentPlayer.generated(index),
+      ];
+      final standings = [
+        for (var index = 0; index < players.length; index++)
+          PlayerStanding(players[index])
+            ..points = index == 7 || index == 8 ? 6 : 20 - index,
+      ];
+
+      final clusters = engine.clusters(
+        plan: plan,
+        groupNumber: 1,
+        groupSize: standings.length,
+        standings: standings,
+        isTie: (a, b) => a.points == b.points,
+      );
+
+      expect(clusters, [
+        [7, 8],
+      ]);
+    });
+    test(
+      'tied players across adjacent qualification boundaries stay together',
+      () {
+        const engine = QualificationTieBoundaryEngine();
+        final plan = QualificationPlan.immutable(
+          totalQualifiers: 2,
+          fixedPerGroup: 2,
+          extraCount: 0,
+          extraRank: 0,
+          eligibleGroupSize: 5,
+          extraGroups: const [],
+          fixedByGroup: const [2],
+          placeStatuses: {
+            qualificationPlaceKey(1, 1): QualificationPlaceStatus.fixed,
+            qualificationPlaceKey(1, 2): QualificationPlaceStatus.fixed,
+            qualificationPlaceKey(1, 3): QualificationPlaceStatus.playoff,
+            qualificationPlaceKey(1, 4): QualificationPlaceStatus.eliminated,
+            qualificationPlaceKey(1, 5): QualificationPlaceStatus.eliminated,
+          },
+        );
+        final players = [
+          for (var index = 1; index <= 5; index++)
+            TournamentPlayer.generated(index),
+        ];
+        final standings = [
+          PlayerStanding(players[0])..points = 10,
+          for (var index = 1; index <= 3; index++)
+            PlayerStanding(players[index])..points = 6,
+          PlayerStanding(players[4])..points = 1,
+        ];
+
+        expect(
+          engine.clusters(
+            plan: plan,
+            groupNumber: 1,
+            groupSize: standings.length,
+            standings: standings,
+            isTie: (a, b) => a.points == b.points,
+          ),
+          [
+            [1, 2, 3],
+          ],
+        );
+      },
+    );
+
     test('built qualification plans are immutable snapshots', () {
       final extraGroups = [1];
       final fixedByGroup = [1, 0];
@@ -30,9 +115,7 @@ void main() {
 
       expect(plan.extraGroups, [1]);
       expect(plan.fixedByGroup, [1, 0]);
-      expect(plan.placeStatuses, {
-        '1:2': QualificationPlaceStatus.comparison,
-      });
+      expect(plan.placeStatuses, {'1:2': QualificationPlaceStatus.comparison});
       expect(() => plan.extraGroups.add(2), throwsUnsupportedError);
       expect(() => plan.placeStatuses.clear(), throwsUnsupportedError);
 

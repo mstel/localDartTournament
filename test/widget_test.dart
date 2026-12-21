@@ -698,7 +698,9 @@ void main() {
     expect(find.text('Gleichstand an der Weiterkommensgrenze'), findsOneWidget);
     expect(find.textContaining('Punkte'), findsWidgets);
     expect(find.textContaining('Ergebnisse:'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
+    await tester.tap(
+      find.byKey(const ValueKey('qualification-tie-round-robin')),
+    );
     await tester.pumpAndSettle();
     expect(group.matches.where((match) => match.isDecider), isNotEmpty);
     await tester.tap(find.text('Verstanden'));
@@ -1122,7 +1124,9 @@ void main() {
       await tester.ensureVisible(find.text('Phase abschließen'));
       await tester.tap(find.text('Phase abschließen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('qualification-tie-decider')));
+      await tester.tap(
+        find.byKey(const ValueKey('qualification-tie-round-robin')),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

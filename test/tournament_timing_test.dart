@@ -7,6 +7,45 @@ import 'package:dart_tournament_manager/features/league/domain/league_match.dart
 void main() {
   final start = DateTime.utc(2026, 10, 3, 12);
   final a = TournamentPlayer.generated(1), b = TournamentPlayer.generated(2);
+  test('historical match durations require five samples and use median', () {
+    final tournaments = <CreatedTournament>[];
+    for (var index = 0; index < 5; index++) {
+      final match = GroupMatch(
+        homePlayer: TournamentPlayer.generated(index * 2 + 1),
+        awayPlayer: TournamentPlayer.generated(index * 2 + 2),
+        round: 1,
+        homeLegs: 2,
+        awayLegs: 0,
+        startedAt: start,
+        finishedAt: start.add(Duration(minutes: 8 + index)),
+      );
+      tournaments.add(
+        CreatedTournament(
+          name: 'Historic $index',
+          players: [match.homePlayer!, match.awayPlayer!],
+          stages: const [
+            TournamentStage(
+              name: 'Finale',
+              type: 'single_knockout',
+              knockoutParticipantCount: 2,
+              gameFormat: TournamentGameFormat(x01Score: 501, bestOfLegs: 3),
+            ),
+          ],
+          runStages: [
+            KnockoutTournamentRunStage(
+              name: 'Finale',
+              rounds: [
+                [match],
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    final result = TournamentTiming.historicalMatchMinutesByFormat(tournaments);
+    const format = TournamentGameFormat(x01Score: 501, bestOfLegs: 3);
+    expect(result[TournamentTiming.formatDurationKey(format)], 10);
+  });
   CreatedTournament fixture() => CreatedTournament(
     name: 'Test',
     players: [a, b],

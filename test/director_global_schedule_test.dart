@@ -255,7 +255,7 @@ void main() {
   );
 
   test(
-    'fixed group schedule replaces three blocked suggestions with a playable fallback',
+    'fixed group schedule offers playable recommendations beside a running match',
     () {
       final players = [
         for (var index = 1; index <= 8; index++)
@@ -308,30 +308,16 @@ void main() {
       final scheduleEntries = snapshot.upcomingForBoard(1);
       expect(scheduleEntries, hasLength(greaterThanOrEqualTo(3)));
       expect(
-        scheduleEntries
-            .take(3)
-            .every(
-              (assignment) =>
-                  assignment.entry.match.homePlayer == players[0] ||
-                  assignment.entry.match.awayPlayer == players[0],
-            ),
-        isTrue,
-      );
-      expect(
         snapshot.schedule.blockingRunning.single.match,
         same(runningMatch),
       );
 
       final suggestions = snapshot.suggestionsForBoard(1);
       expect(suggestions, hasLength(3));
-      for (var index = 0; index < 2; index++) {
-        expect(
-          suggestions[index].entry.match,
-          same(scheduleEntries[index].entry.match),
-        );
-      }
-      expect(suggestions.last.isPlayabilityFallback, isTrue);
-      expect(snapshot.canStart(suggestions.last.entry), isTrue);
+      expect(
+        suggestions.every((entry) => snapshot.canStart(entry.entry)),
+        isTrue,
+      );
     },
   );
 

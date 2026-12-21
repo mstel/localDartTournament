@@ -8,7 +8,8 @@ Swiss über die Modus-Auswahl, der Entwicklungstester nutzt dieselbe Laufzeit.
 ## Regeln
 
 - Die Rundenzahl wird vor Beginn festgelegt. Alle bleiben bis zum Ende dabei.
-- Gegner mit möglichst ähnlicher Punktzahl; keine Wiederholungspaarungen.
+- Gegner mit möglichst ähnlicher Punktzahl; Wiederholungen werden vermieden,
+  solange eine vollständige Paarung ohne Wiederholung möglich ist.
 - Bei ungerader Teilnehmerzahl erhält ein möglichst niedrig platzierter Spieler
   ohne bisheriges Freilos ein Freilos. Dafür gibt es 3 Punkte, aber kein
   gespieltes Match und keine Legs.
@@ -59,13 +60,24 @@ kein vollständiges oder zertifiziertes FIDE-Dutch-System. Schach-Farbregeln
 und FIDE-spezifische Regeln für virtuelle Gegner werden nicht abgebildet; die
 oben beschriebene Freiloswertung ist die eigene Turnierregel der App.
 
-Die App begrenzt die Rundenzahl auf `ceil(Teilnehmer / 2)`. Diese konservative
-Grenze erhält die Möglichkeit wiederholungsfreier vollständiger Paarungen
-unabhängig von bisherigen Ergebnissen; bei ungeraden Feldern wird das Freilos
-als zusätzlicher virtueller Gegner betrachtet. Gruppenübergreifende Vergleiche verwenden die oben beschriebenen
+Die Rundenzahl kann bis zu einer Begegnung mit jedem möglichen Gegner reichen:
+bei gerader Teilnehmerzahl höchstens `Teilnehmer - 1`, bei ungerader
+Teilnehmerzahl höchstens `Teilnehmer` (damit jede Person höchstens ein Freilos
+erhält). Zusätzlich gilt die Grenze von 500 vorab angelegten Match-Slots pro
+Phase; ein Freilos belegt dabei ebenfalls einen Slot. Für jede Runde sucht die
+App zunächst eine vollständige Paarung ohne Wiederholung. Ist nachweislich
+keine möglich, sucht sie eine Paarung mit möglichst wenigen Wiederholungen,
+bevorzugt dabei punktnahe Gegner und verwendet Rückwärtssuche statt einer
+reinen Greedy-Zuteilung. Die Suche ist begrenzt; wird das Suchlimit schon bei
+der Prüfung wiederholungsfreier Paarungen erreicht, wird die Runde nicht
+angelegt, weil die App nicht sicher feststellen kann, ob eine Wiederholung
+wirklich nötig ist. Beim Rematch-Fallback wird innerhalb desselben Limits die
+beste bis dahin gefundene Paarung verwendet; ohne gefundene Lösung bleibt die
+Runde offen und die Suche meldet einen Fehler.
+
+Gruppenübergreifende Vergleiche verwenden die oben beschriebenen
 kriterienspezifischen Nenner; Elo wird nicht normalisiert und direkter Vergleich
-ist zwischen getrennten Gruppen nicht anwendbar. Die Paarungssuche bevorzugt
-punktnahe Gegner und nutzt Rückwärtssuche statt einer reinen Greedy-Zuteilung.
+ist zwischen getrennten Gruppen nicht anwendbar.
 
 ## Zeitplanung und Speicherung
 

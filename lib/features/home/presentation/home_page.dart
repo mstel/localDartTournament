@@ -40,19 +40,24 @@ class _HomePageState extends State<HomePage> {
       () => _open(const PlayersPage(), 3),
     ),
     SportDestination(
-      'Statistiken',
-      Icons.bar_chart_outlined,
-      () => _open(const PlayersPage(statisticsOnly: true), 4),
+      'Vereinsstatistiken',
+      Icons.query_stats_outlined,
+      () => _open(const RankingYearReviewPage(), 4),
+    ),
+    SportDestination(
+      'Spielerstatistiken',
+      Icons.person_search_outlined,
+      () => _open(const PlayerStatisticsPage(), 5),
     ),
     SportDestination(
       'Ranglisten',
       Icons.leaderboard_outlined,
-      () => _open(RankingsPage(onOpenTournament: _openTournamentById), 5),
+      () => _open(RankingsPage(onOpenTournament: _openTournamentById), 6),
     ),
     SportDestination(
       'Kalender',
       Icons.calendar_month_outlined,
-      () => _open(CalendarPage(onOpenTournament: _openTournamentById), 6),
+      () => _open(CalendarPage(onOpenTournament: _openTournamentById), 7),
     ),
   ];
 

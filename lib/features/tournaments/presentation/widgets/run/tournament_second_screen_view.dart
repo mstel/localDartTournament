@@ -3599,33 +3599,67 @@ class _TournamentSecondScreenViewState
         : kratzerStages.first;
     if (stage == null) return const SizedBox.shrink();
 
-    final players = stage.participants.isNotEmpty
-        ? stage.participants
-        : tournament.players;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final player in players)
-          ListTile(
-            key: ValueKey('kratzer-life-${player.name}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(player.name, style: TextStyle(color: colors.text)),
-            trailing: KratzerLifeIndicator(
-              lives: stage.livesRemainingFor(player),
-              maximumLives: stage.eliminationLossLimit,
-              style: stage.kratzerLifeDisplayStyle,
-            ),
-            leading: Icon(
-              stage.livesRemainingFor(player) == 0
-                  ? Icons.person_off_outlined
-                  : Icons.favorite_outline,
-              color: stage.livesRemainingFor(player) == 0
-                  ? colors.mutedText
-                  : colors.accent,
-            ),
-          ),
-      ],
+    final players = _sortKratzerPlayers(
+      stage,
+      stage.participants.isNotEmpty ? stage.participants : tournament.players,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columnCount = (constraints.maxWidth / 220).floor().clamp(1, 8);
+        final itemWidth =
+            (constraints.maxWidth - (columnCount - 1) * 8) / columnCount;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final player in players)
+              SizedBox(
+                key: ValueKey('kratzer-life-${player.name}'),
+                width: itemWidth,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        stage.livesRemainingFor(player) == 0
+                            ? Icons.person_off_outlined
+                            : Icons.favorite_outline,
+                        size: 18,
+                        color: stage.livesRemainingFor(player) == 0
+                            ? colors.mutedText
+                            : colors.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Tooltip(
+                          message: player.name,
+                          child: Text(
+                            player.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: colors.text),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (stage.livesRemainingFor(player) > 0)
+                        KratzerLifeIndicator(
+                          lives: stage.livesRemainingFor(player),
+                          maximumLives: stage.eliminationLossLimit,
+                          style: KratzerLifeDisplayStyle.minimalist,
+                        )
+                      else
+                        Tooltip(
+                          message: 'Ausgeschieden · 0 Leben',
+                          child: const Text('0 Leben'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -5332,6 +5366,27 @@ class _TournamentSecondScreenViewState
     return total + (match.scratchedPlayer == player ? 1 : 0);
   });
 
+  List<TournamentPlayer> _sortKratzerPlayers(
+    KnockoutTournamentRunStage stage,
+    Iterable<TournamentPlayer> players, {
+    bool hideEliminated = false,
+  }) {
+    final visiblePlayers = players
+        .where(
+          (player) => !hideEliminated || stage.livesRemainingFor(player) > 0,
+        )
+        .toList();
+    visiblePlayers.sort((left, right) {
+      final byLives = stage
+          .livesRemainingFor(right)
+          .compareTo(stage.livesRemainingFor(left));
+      return byLives != 0
+          ? byLives
+          : left.name.toLowerCase().compareTo(right.name.toLowerCase());
+    });
+    return visiblePlayers;
+  }
+
   Widget _buildKratzerStandingsPanel(
     BuildContext context,
     CreatedTournament tournament,
@@ -5341,9 +5396,19 @@ class _TournamentSecondScreenViewState
     required bool showHeader,
   }) {
     final colors = _displayColors(context);
-    final players = stage.participants.isNotEmpty
-        ? stage.participants
-        : tournament.players;
+    final assignments = stage.kratzerHandicapAssignments;
+    String handicapFor(TournamentPlayer player) {
+      if (!stage.kratzerHandicapsEnabled) return '–';
+      final index = stage.participants.indexOf(player);
+      if (index < 0 || index >= assignments.length) return '–';
+      return assignments[index] ?? '–';
+    }
+
+    final players = _sortKratzerPlayers(
+      stage,
+      stage.participants.isNotEmpty ? stage.participants : tournament.players,
+      hideEliminated: true,
+    );
     final table = LayoutBuilder(
       builder: (context, constraints) {
         final dataTable = DataTable(
@@ -5359,45 +5424,39 @@ class _TournamentSecondScreenViewState
             DataColumn(label: Text('Handicap')),
           ],
           rows: [
-            for (var index = 0; index < players.length; index++)
+            for (final player in players)
               DataRow(
                 cells: [
-                  DataCell(Text(players[index].name)),
+                  DataCell(Text(player.name)),
                   DataCell(
                     stage.kratzerLifeDisplayStyle ==
                             KratzerLifeDisplayStyle.minimalist
                         ? Text(
-                            '${stage.livesRemainingFor(players[index])} Leben / '
-                            '${stage.scratchesFor(players[index])} Kratzer',
+                            '${stage.livesRemainingFor(player)} Leben / '
+                            '${stage.scratchesFor(player)} Kratzer',
                           )
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               KratzerLifeIndicator(
-                                lives: stage.livesRemainingFor(players[index]),
+                                lives: stage.livesRemainingFor(player),
                                 maximumLives: stage.eliminationLossLimit,
                                 style: stage.kratzerLifeDisplayStyle,
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '${stage.livesRemainingFor(players[index])} Leben / '
-                                '${stage.scratchesFor(players[index])} Kratzer',
+                                '${stage.livesRemainingFor(player)} Leben / '
+                                '${stage.scratchesFor(player)} Kratzer',
                               ),
                             ],
                           ),
                   ),
                   DataCell(
                     Text(
-                      '${stage.matches.where((match) => match.hasResult && match.manualScratchAdjustment == 0 && match.scratchEligiblePlayers.contains(players[index])).length}',
+                      '${stage.matches.where((match) => match.hasResult && match.manualScratchAdjustment == 0 && match.scratchEligiblePlayers.contains(player)).length}',
                     ),
                   ),
-                  DataCell(
-                    Text(
-                      stage.kratzerHandicapsEnabled
-                          ? stage.kratzerHandicapAssignments[index] ?? '–'
-                          : '–',
-                    ),
-                  ),
+                  DataCell(Text(handicapFor(player))),
                 ],
               ),
           ],
@@ -7173,6 +7232,7 @@ class _TournamentSecondScreenViewState
       for (final entry in mergedGroupBoards.entries)
         MapEntry(entry.value, entry.key),
     ]..sort((a, b) => a.key.first.compareTo(b.key.first));
+    final configuredGroupLabelsByBoard = snapshot.configuredGroupsByBoard();
     final fixedGlobalSchedule =
         tournament.directorPlayOrderMode == 'fixed_schedule' &&
         tournament.directorSchedulingStrategy == 'global';
@@ -7371,21 +7431,33 @@ class _TournamentSecondScreenViewState
                                   final assignedGroupLabels =
                                       tournament.directorSchedulingStrategy ==
                                           'group'
-                                      ? upcoming
-                                            .map(
-                                              (assignment) =>
-                                                  assignment.entry.groupKey,
-                                            )
-                                            .whereType<String>()
-                                            .toSet()
-                                            .map((key) {
-                                              final prefix = '$activeIndex:';
-                                              return key.startsWith(prefix)
-                                                  ? key.substring(prefix.length)
-                                                  : key;
-                                            })
-                                            .where((name) => name.isNotEmpty)
-                                            .toList()
+                                      ? {
+                                          for (final boardNumber in boards)
+                                            ...(configuredGroupLabelsByBoard[boardNumber] ??
+                                                const <String>[]),
+                                          if (mergedGroupKey != null)
+                                            mergedGroupKey.startsWith(
+                                                  '$activeIndex:',
+                                                )
+                                                ? mergedGroupKey.substring(
+                                                    '$activeIndex:'.length,
+                                                  )
+                                                : mergedGroupKey,
+                                          ...upcoming
+                                              .map(
+                                                (assignment) =>
+                                                    assignment.entry.groupKey,
+                                              )
+                                              .whereType<String>()
+                                              .map((key) {
+                                                final prefix = '$activeIndex:';
+                                                return key.startsWith(prefix)
+                                                    ? key.substring(
+                                                        prefix.length,
+                                                      )
+                                                    : key;
+                                              }),
+                                        }.where((name) => name.isNotEmpty).toList()
                                       : const <String>[];
                                   final statuses = [
                                     for (final boardNumber in boards)
@@ -7532,7 +7604,8 @@ class _TournamentSecondScreenViewState
                                                           Padding(
                                                             key: ValueKey(
                                                               'second-screen-director-recommendation-'
-                                                              '${boards.join('-')}-$index',
+                                                              '${boards[boardIndex]}-'
+                                                              '${index - boardIndex * 3}',
                                                             ),
                                                             padding:
                                                                 const EdgeInsets.only(
@@ -7924,8 +7997,12 @@ class _TournamentSecondScreenViewState
       final matches = pending
           .map((match) {
             final participants = [
-              match.homePlayer?.name,
-              match.awayPlayer?.name,
+              if (match.players.isNotEmpty)
+                ...match.players.map((player) => player.name)
+              else ...[
+                match.homePlayer?.name,
+                match.awayPlayer?.name,
+              ],
             ].whereType<String>().toList();
             return participants.join(' vs. ');
           })

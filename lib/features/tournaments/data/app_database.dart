@@ -797,6 +797,8 @@ class LocalAppDatabase {
     try {
       final now = DateTime.now();
       tournament.updatedAt = now;
+      tournament.syncRevision =
+          (tournament.syncRevision < 0 ? 0 : tournament.syncRevision) + 1;
       final json = ResultEntryPerformanceTrace.measureSync(
         'tournament_json_encode',
         () => jsonEncode(tournament.toJson()),

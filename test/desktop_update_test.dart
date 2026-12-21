@@ -529,6 +529,7 @@ void main() {
     expect(windows, contains('Get-OriginalAppProcesses'));
     expect(windows, contains('GetFileNameWithoutExtension'));
     expect(windows, contains('OrdinalIgnoreCase'));
+    expect(windows, contains(r'$process.Refresh()'));
     expect(windows, contains('CloseMainWindow()'));
     expect(windows, contains(r'$process.Kill()'));
     expect(windows, contains(r'$process.WaitForExit(10000)'));

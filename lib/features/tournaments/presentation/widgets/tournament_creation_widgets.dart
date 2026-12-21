@@ -244,13 +244,13 @@ class _TripleEliminationPreview extends StatelessWidget {
           )
             lossCount == 0 && roundNumber == 1
                 ? rounds.first
-                : _matchesWithLabel(
+                : matchesWithLabel(
                     rounds,
                     _lossLevelMatchLabel(lossCount, roundNumber),
                   ),
         ],
     ];
-    final finalMatches = _matchesWithLabel(rounds, _tripleFinalLabel);
+    final finalMatches = matchesWithLabel(rounds, _tripleFinalLabel);
 
     return TripleKoPreviewSections(
       phases: [
@@ -418,9 +418,9 @@ class _DoubleEliminationPreview extends StatelessWidget {
         roundNumber <= _doubleLosersRoundCount(rounds);
         roundNumber++
       )
-        _matchesWithLabel(rounds, _doubleLosersLabel(roundNumber)),
+        matchesWithLabel(rounds, _doubleLosersLabel(roundNumber)),
     ];
-    final finalMatches = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
+    final finalMatches = matchesWithLabel(rounds, _doubleGrandFinalLabel);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1389,13 +1389,22 @@ class _StageList extends StatelessWidget {
       );
     }
     if (_isKnockoutStageType(stage.type)) {
-      return _eliminationMatchEstimate(
-            stage.knockoutParticipantCount ?? 0,
-            stage.lossLimit,
-          ) +
+      final participantCount = stage.knockoutParticipantCount ?? 0;
+      final capacitySlots = switch (stage.lossLimit) {
+        1 => tournamentEngine.knockoutMatchSlotCount(participantCount),
+        2 => tournamentEngine.doubleEliminationMatchSlotCount(participantCount),
+        _ => TripleKoEngine.materializedMatchSlotCount(
+          participantCount,
+          lossLimit: stage.lossLimit,
+        ),
+      };
+      if (capacitySlots > TournamentEngine.maximumMatchesPerPhase) {
+        return _eliminationMatchEstimate(participantCount, stage.lossLimit);
+      }
+      return _eliminationMatchEstimate(participantCount, stage.lossLimit) +
           (stage.lossLimit == 1
               ? _optionalPlacementMatchCount(
-                  stage.knockoutParticipantCount ?? 0,
+                  participantCount,
                   stage.placementPlaces,
                 )
               : 0);

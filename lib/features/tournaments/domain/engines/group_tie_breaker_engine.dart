@@ -599,51 +599,65 @@ class GroupTieBreakerEngine {
     PlayerStanding second,
     List<GroupMatch> matches,
   ) {
+    final completed = matches
+        .where(
+          (match) =>
+              match.isDecider &&
+              match.hasResult &&
+              _deciderParticipants(match).any(
+                (player) =>
+                    player.tournamentIdentity ==
+                    first.player.tournamentIdentity,
+              ) &&
+              _deciderParticipants(match).any(
+                (player) =>
+                    player.tournamentIdentity ==
+                    second.player.tournamentIdentity,
+              ),
+        )
+        .toList();
+    if (completed.isEmpty) return 0;
+
     var firstPoints = 0;
     var secondPoints = 0;
     var firstLegsFor = 0;
     var secondLegsFor = 0;
     var firstLegsAgainst = 0;
     var secondLegsAgainst = 0;
-    for (final match in matches.where(
-      (match) => match.isDecider && match.hasResult,
-    )) {
-      final home = match.homePlayer;
-      final away = match.awayPlayer;
-      if (home == null || away == null) continue;
-      final isDirectDecisionMatch =
-          (home == first.player && away == second.player) ||
-          (home == second.player && away == first.player);
-      if (!isDirectDecisionMatch) continue;
-      final firstIsHome =
-          home.tournamentIdentity == first.player.tournamentIdentity;
-      final firstIsAway =
-          away.tournamentIdentity == first.player.tournamentIdentity;
-      final secondIsHome =
-          home.tournamentIdentity == second.player.tournamentIdentity;
-      final secondIsAway =
-          away.tournamentIdentity == second.player.tournamentIdentity;
+    for (final match in completed) {
+      final participants = _deciderParticipants(match);
+      final firstIsPlaying = participants.any(
+        (player) =>
+            player.tournamentIdentity == first.player.tournamentIdentity,
+      );
+      final secondIsPlaying = participants.any(
+        (player) =>
+            player.tournamentIdentity == second.player.tournamentIdentity,
+      );
+      if (!firstIsPlaying && !secondIsPlaying) continue;
       final homeLegs = match.homeLegs ?? 0;
       final awayLegs = match.awayLegs ?? 0;
-      if (firstIsHome || firstIsAway) {
-        if (firstIsHome) {
-          firstLegsFor += homeLegs;
-          firstLegsAgainst += awayLegs;
-        } else {
-          firstLegsFor += awayLegs;
-          firstLegsAgainst += homeLegs;
-        }
+      final homeIsFirst =
+          match.homePlayer?.tournamentIdentity ==
+          first.player.tournamentIdentity;
+      final homeIsSecond =
+          match.homePlayer?.tournamentIdentity ==
+          second.player.tournamentIdentity;
+      final awayIsFirst =
+          match.awayPlayer?.tournamentIdentity ==
+          first.player.tournamentIdentity;
+      final awayIsSecond =
+          match.awayPlayer?.tournamentIdentity ==
+          second.player.tournamentIdentity;
+      if (homeIsFirst || awayIsFirst) {
+        firstLegsFor += homeIsFirst ? homeLegs : awayLegs;
+        firstLegsAgainst += homeIsFirst ? awayLegs : homeLegs;
       }
-      if (secondIsHome || secondIsAway) {
-        if (secondIsHome) {
-          secondLegsFor += homeLegs;
-          secondLegsAgainst += awayLegs;
-        } else {
-          secondLegsFor += awayLegs;
-          secondLegsAgainst += homeLegs;
-        }
+      if (homeIsSecond || awayIsSecond) {
+        secondLegsFor += homeIsSecond ? homeLegs : awayLegs;
+        secondLegsAgainst += homeIsSecond ? awayLegs : homeLegs;
       }
-      if (firstIsHome || firstIsAway) {
+      if (firstIsPlaying) {
         firstPoints +=
             match.winner?.tournamentIdentity == first.player.tournamentIdentity
             ? 3
@@ -651,7 +665,7 @@ class GroupTieBreakerEngine {
             ? 1
             : 0;
       }
-      if (secondIsHome || secondIsAway) {
+      if (secondIsPlaying) {
         secondPoints +=
             match.winner?.tournamentIdentity == second.player.tournamentIdentity
             ? 3
@@ -668,4 +682,12 @@ class GroupTieBreakerEngine {
     if (legDifference != 0) return legDifference;
     return secondLegsFor.compareTo(firstLegsFor);
   }
+
+  List<TournamentPlayer> _deciderParticipants(GroupMatch match) =>
+      match.players.isNotEmpty
+      ? match.players
+      : [
+          if (match.homePlayer != null) match.homePlayer!,
+          if (match.awayPlayer != null) match.awayPlayer!,
+        ];
 }

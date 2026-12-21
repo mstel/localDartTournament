@@ -532,6 +532,7 @@ class TournamentDirectorSnapshot {
 
     BoardAssignment? fallback;
     for (final assignment in _selectableAssignments()) {
+      if (!canStart(assignment.entry)) continue;
       if (visible.any(
         (shown) => identical(shown.entry.match, assignment.entry.match),
       )) {

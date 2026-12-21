@@ -6,6 +6,8 @@ import '../domain/tournament_format_planner.dart';
 import '../domain/tournament_planning_parameters.dart';
 import '../domain/engines/board_scheduling_engine.dart';
 import '../domain/engines/tournament_engine.dart';
+import '../modes/swiss/swiss_engine.dart';
+import '../modes/triple_ko/triple_ko_engine.dart';
 
 class ConfigurationEstimate {
   const ConfigurationEstimate(
@@ -33,14 +35,21 @@ class ConfigurationDurationEstimator {
   int? estimate(
     List<TournamentStage> stages,
     int boards,
-    TournamentPlanningParameters parameters,
-  ) => preview(stages, boards, parameters)?.minutes;
+    TournamentPlanningParameters parameters, {
+    Map<String, double> historicalMatchMinutesByFormat = const {},
+  }) => preview(
+    stages,
+    boards,
+    parameters,
+    historicalMatchMinutesByFormat: historicalMatchMinutesByFormat,
+  )?.minutes;
 
   ConfigurationEstimate? preview(
     List<TournamentStage> stages,
     int boards,
     TournamentPlanningParameters parameters, {
     int? finalQualifiers,
+    Map<String, double> historicalMatchMinutesByFormat = const {},
   }) {
     if (stages.isEmpty || boards < 1) return null;
     if (exceedsAutomaticEstimateLimit(stages)) return null;
@@ -69,6 +78,15 @@ class ConfigurationDurationEstimator {
     var allParticipantsReachStage = true;
     var variableMatches = false;
     var hasScheduledBlocks = false;
+    double historicalOrConfiguredMatchMinutes(TournamentGameFormat format) {
+      final key =
+          '${format.x01Score}|${format.checkoutType}|'
+          '${format.bestOfLegs}|${format.bestOfSets}';
+      final empirical = historicalMatchMinutesByFormat[key];
+      if (empirical != null && empirical >= 1) return empirical;
+      return planner.estimatedMatchMinutes(format);
+    }
+
     for (var index = 0; index < stages.length; index++) {
       final config = stages[index];
       final count = config.isGroupStage
@@ -86,7 +104,7 @@ class ConfigurationDurationEstimator {
       if (minimumStageMatches > 0) {
         minimumDurationMinutes +=
             (minimumStageMatches / boards).ceil() *
-            planner.estimatedMatchMinutes(config.gameFormat);
+            historicalOrConfiguredMatchMinutes(config.gameFormat);
       }
       tournament.runStages.add(stage);
       runtime.activate(index);
@@ -119,7 +137,9 @@ class ConfigurationDurationEstimator {
                 .toSet()
                 .toList()
               ..sort();
-        final matchMinutes = planner.estimatedMatchMinutes(config.gameFormat);
+        final matchMinutes = historicalOrConfiguredMatchMinutes(
+          config.gameFormat,
+        );
         for (final round in rounds) {
           final matchesPerRound = stage.groups
               .where(
@@ -177,7 +197,9 @@ class ConfigurationDurationEstimator {
           boardCount: boards,
         );
         final slots = schedule.isEmpty ? 0 : schedule.last.block + 1;
-        final matchMinutes = planner.estimatedMatchMinutes(config.gameFormat);
+        final matchMinutes = historicalOrConfiguredMatchMinutes(
+          config.gameFormat,
+        );
         if (slots > 0 && hasScheduledBlocks) {
           minutes += parameters.boardIdleMinutes;
           waitMinutes += parameters.boardIdleMinutes;
@@ -240,7 +262,9 @@ class ConfigurationDurationEstimator {
             : 0;
         minutes += boardWait;
         waitMinutes += boardWait;
-        final matchMinutes = planner.estimatedMatchMinutes(config.gameFormat);
+        final matchMinutes = historicalOrConfiguredMatchMinutes(
+          config.gameFormat,
+        );
         minutes += matchMinutes;
         for (final assignment in batch) {
           matchEndSeconds.add((minutes * 60).round());
@@ -288,22 +312,46 @@ class ConfigurationDurationEstimator {
               ? config.groupRoundRobinRepeats[index]
               : 1;
           matchCount += switch (playType) {
-            'swiss' => (groupSize ~/ 2) * repeats,
+            'swiss' =>
+              ((groupSize + 1) ~/ 2) *
+                  repeats.clamp(
+                    1,
+                    SwissEngine.maximumRounds(groupSize) < 1
+                        ? 1
+                        : SwissEngine.maximumRounds(groupSize),
+                  ),
             'round_robin' => tournamentEngine.roundRobinMatchCount(
               groupSize,
               repeats,
               maxGamesPerPlayer: config.maxGamesForGroup(index),
             ),
-            _ => groupSize * (config.knockoutLives ?? 1),
+            'mini_knockout' => tournamentEngine.knockoutMatchSlotCount(
+              groupSize,
+            ),
+            'double_knockout' =>
+              tournamentEngine.doubleEliminationMatchSlotCount(groupSize),
+            'triple_knockout' => TripleKoEngine.materializedMatchSlotCount(
+              groupSize,
+            ),
+            _ => tournamentEngine.knockoutMatchSlotCount(groupSize),
           };
           if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
             return true;
           }
         }
       } else {
-        matchCount +=
-            (config.knockoutParticipantCount ?? 0) *
-            (config.knockoutLives ?? 1);
+        final participantCount = config.knockoutParticipantCount ?? 0;
+        matchCount = switch (config.type) {
+          'double_knockout' => tournamentEngine.doubleEliminationMatchSlotCount(
+            participantCount,
+          ),
+          'triple_knockout' => TripleKoEngine.materializedMatchSlotCount(
+            participantCount,
+            lossLimit: config.lossLimit,
+          ),
+          'kratzer' => participantCount * config.lossLimit,
+          _ => tournamentEngine.knockoutMatchSlotCount(participantCount),
+        };
         if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
           return true;
         }

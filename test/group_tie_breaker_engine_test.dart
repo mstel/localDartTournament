@@ -85,8 +85,8 @@ void main() {
       round: 1,
       homePlayer: second,
       awayPlayer: secondOpponent,
-      homeLegs: 3,
-      awayLegs: 0,
+      homeLegs: 0,
+      awayLegs: 3,
       isDecider: true,
     );
 
@@ -101,6 +101,136 @@ void main() {
       0,
     );
   });
+
+  test('mini round-robin deciders rank the full tied cohort', () {
+    final first = _player('First');
+    final second = _player('Second');
+    final third = _player('Third');
+    final outside = _player('Outside the tie');
+    final standings = [
+      _standing(first, 6),
+      _standing(second, 6),
+      _standing(third, 6),
+      _standing(outside, 2),
+    ];
+    final deciders = [
+      GroupMatch(
+        round: 1,
+        homePlayer: first,
+        awayPlayer: second,
+        homeLegs: 3,
+        awayLegs: 0,
+        isDecider: true,
+      ),
+      GroupMatch(
+        round: 1,
+        homePlayer: first,
+        awayPlayer: third,
+        homeLegs: 3,
+        awayLegs: 0,
+        isDecider: true,
+      ),
+      GroupMatch(
+        round: 1,
+        homePlayer: second,
+        awayPlayer: third,
+        homeLegs: 3,
+        awayLegs: 0,
+        isDecider: true,
+      ),
+    ];
+
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[0],
+        standings[1],
+        const [],
+        matches: deciders,
+        includeDeciders: true,
+      ),
+      lessThan(0),
+    );
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[1],
+        standings[2],
+        const [],
+        matches: deciders,
+        includeDeciders: true,
+      ),
+      lessThan(0),
+    );
+  });
+
+  test('shared decider ranks its selected winner above other participants', () {
+    final first = _player('First');
+    final second = _player('Second');
+    final third = _player('Third');
+    final outside = _player('Outside the tie');
+    final standings = [
+      _standing(first, 6),
+      _standing(second, 6),
+      _standing(third, 6),
+      _standing(outside, 2),
+    ];
+    final match = GroupMatch(
+      players: [first, second, third],
+      round: 1,
+      isDecider: true,
+    )..markSharedDecider(second);
+
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[1],
+        standings[0],
+        const [],
+        matches: [match],
+        includeDeciders: true,
+      ),
+      lessThan(0),
+    );
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[0],
+        standings[2],
+        const [],
+        matches: [match],
+        includeDeciders: true,
+      ),
+      0,
+    );
+    expect(
+      const GroupTieBreakerEngine().compare(
+        standings[1],
+        standings[3],
+        const [],
+        matches: [match],
+        includeDeciders: true,
+      ),
+      0,
+    );
+  });
+
+  test(
+    'manual general tie order controls equal standings deterministically',
+    () {
+      final first = _player('First');
+      final second = _player('Second');
+      final group = TournamentGroup(
+        name: 'A',
+        playType: 'round_robin',
+        players: [first, second],
+        matches: const [],
+        tieResolutionMode: 'manual',
+        tieManualOrder: [second.tournamentIdentity, first.tournamentIdentity],
+      );
+      final standings = const GroupStandingsEngine().calculate(group, const [
+        'points',
+      ]);
+
+      expect(standings.map((standing) => standing.player), [second, first]);
+    },
+  );
 
   test('random tie resolution choice and seed survive persistence', () {
     final player = _player('Player');
@@ -123,6 +253,7 @@ void main() {
           qualificationPlan: null,
           tieBreakers: const ['points'],
           tieResolutionMode: 'random',
+          tieDeciderMode: 'shared',
         ),
       ],
     );
@@ -131,6 +262,7 @@ void main() {
     final restoredStage = restored.runStages.single as GroupTournamentRunStage;
 
     expect(restoredStage.tieResolutionMode, 'random');
+    expect(restoredStage.tieDeciderMode, 'shared');
     expect(restoredStage.groups.single.tieResolutionSeed, 12345);
   });
 

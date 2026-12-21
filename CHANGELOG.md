@@ -1,3 +1,68 @@
+# 5.4.1+198
+
+- **Updater:** Windows aktualisiert die Prozessinformationen unmittelbar vor
+  der Prüfung verbliebener App-Instanzen. Dadurch werden bereits beendete,
+  aber im Prozess-Snapshot veraltete Einträge nicht mehr als Neustartblocker
+  behandelt.
+- **Kratzer-Zweitmonitor:** Tabellen sortieren aktive Spieler nach Leben und
+  blenden Ausgeschiedene aus. Die Leben-Übersicht zeigt Ausgeschiedene zuletzt
+  und nutzt ein kompaktes Raster für bis zu 16 Teilnehmende.
+- **Jahresstatistiken:** Spieler- und Vereinsstatistiken sind getrennt.
+  Jahreswerte ohne Ranglistenfilter enthalten auch Freundschafts- und andere
+  nicht zugewiesene Turniere; ein Ranglistenfilter beschränkt Turnierwerte auf
+  zugewiesene Turniere. Monats-Performance und Spider-Charts bleiben
+  ranglistenunabhängig; Errungenschaften erscheinen nur bei gewählter
+  Rangliste.
+- **Website-API:** Statistikressourcen liefern Jahreswerte je Spieler und je
+  Vereins-/Ranglistenfilter. Die bisherigen Monats-Performance-Felder bleiben
+  unverändert und unabhängig von der Ranglistenauswahl.
+- **Cloud-Synchronisierung:** Ein serverseitiger, monotoner Revisionszeiger
+  verknüpft unveränderliche Workspace-Manifeste per Compare-and-Swap. Bei
+  parallelen Änderungen wird ein Konflikt gemeldet statt ein Stand still
+  überschrieben. Vor dem ersten Abgleich muss die Migration
+  `202611240001_workspace_sync_head_cas.sql` ausgeführt werden; vorab alle
+  Geräte aktualisieren.
+- **Architektur:** Gemeinsame KO-Modus-Hilfsfunktionen sind nun eine
+  eigenständige Dart-Library. Weitere `part`-Dateien bleiben als laufender
+  Refactor offen.
+
+# 5.4.0+197
+
+- **Gleichstandsauflösung:** Gleichstände lassen sich auch außerhalb der
+  Qualifikationsgrenzen für Gruppenvergleiche, Setzung, Freilose, Platzierungen
+  und Endränge manuell, reproduzierbar per Zufall oder per Entscheidungsspiel
+  lösen. Mehrpersonengleichstände unterstützen Mini-Round-Robin oder – bei bis
+  zu vier Spielern – ein gemeinsames Stechen. Entscheidungen werden mit
+  Teilnehmer-IDs protokolliert und bei geänderten Eingaben invalidiert.
+- **Laufende Turniere:** Weiterkommenszahlen und optionale Platzierungsspiele
+  lassen sich zu den unterstützten Zeitpunkten anpassen. Neue Platzierungs-
+  und Entscheidungs-Matches werden in die laufende Phase übernommen.
+- **Zweitmonitor:** Phasenbezogene Standardlayouts zeigen für KO-Bäume eine
+  fokussierte Bracket-Ansicht und für Kratzer eine passende Übersicht aus
+  Boards, zuletzt beendeten Matches, Prognosen, Leben, Phasenfortschritt und
+  Highlights. Vorschauen passen ihre Höhe an den Inhalt an.
+- **Turnierereignisse:** Gruppenzuweisung, Turnierstart, Phasenabschluss,
+  Turnierende und Bestleistungen erhalten eigene zeitweilige Hinweise und
+  Animationen. Bestleistungsnamen werden ausgeschrieben.
+- **Kratzer-Handicaps und Fortschritt:** Handicap-Steuerung und
+  Bonusleben-Einstellungen bleiben im laufenden Turnier bedienbar.
+  Fortschrittsanzeigen nennen bei variabler Matchzahl die Spanne und zeigen
+  zusätzlich einen Prozentbereich.
+- **Swiss und Kapazität:** Höhere Rundenzahlen bis zu allen möglichen Gegnern
+  sind möglich; Wiederholungen werden nur verwendet, wenn eine vollständige
+  Paarung ohne Wiederholung nachweislich nicht möglich ist. Höchstens 500
+  vorab angelegte Match-Slots pro Phase werden vor dem Aufbau geprüft und
+  konsistent in Creation sowie Zeitschätzung berücksichtigt.
+- **Ergebnisse und Integrität:** Disqualifikation ist ein eigenständiges
+  Match-Outcome. Boardplanung und Ergebnisregeln werden zentral validiert;
+  Speicherrevisionen und Konflikterkennung machen parallele Änderungen
+  sichtbar. Ein Live-Widerruf ohne Betreiber-Login wird nicht als erfolgreich
+  ausgegeben.
+- **Regressionstests:** Ergänzt wurden Szenarien für Gleichstandsauflösung,
+  Entscheidungsspiele, laufende Platzierungsregeln, Swiss-Runden und
+  Kapazitätsgrenzen, Teamüberschneidungen, KO-Finalregeln, Ergebnisarten sowie
+  responsive Ansichten.
+
 # 5.3.0+195
 
 - **Kratzer-Boards:** Die Board-Belegung im Zweitmonitor zeigt bei Kratzer-

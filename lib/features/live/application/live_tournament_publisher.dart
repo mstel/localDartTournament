@@ -49,8 +49,14 @@ class LiveTournamentPublisher {
     Map<String, PlayerProfile> profiles = const {},
   }) async {
     if (!tournament.tournamentSettings.liveVisible) {
-      await _deleteIfNeeded(channel);
-      return const LivePublishResult(status: LivePublishStatus.disabled);
+      final deleted = await _deleteIfNeeded(channel);
+      return LivePublishResult(
+        status: LivePublishStatus.disabled,
+        message: deleted
+            ? null
+            : 'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
+                  'bleiben sie öffentlich; bitte anmelden.',
+      );
     }
     _payloadCleared = false;
     if (_uploader.currentUserId == null) {
@@ -79,17 +85,16 @@ class LiveTournamentPublisher {
     );
   }
 
-  Future<void> unpublish({
-    String channel = LiveTournamentConfig.channel,
-  }) async {
-    await _deleteIfNeeded(channel);
-  }
+  Future<bool> unpublish({String channel = LiveTournamentConfig.channel}) =>
+      _deleteIfNeeded(channel);
 
-  Future<void> _deleteIfNeeded(String channel) async {
-    if (_payloadCleared || _uploader.currentUserId == null) return;
+  Future<bool> _deleteIfNeeded(String channel) async {
+    if (_payloadCleared) return true;
+    if (_uploader.currentUserId == null) return false;
     await _uploader.deleteJson(_payloadPath(channel));
     _lastPayloadHash = null;
     _payloadCleared = true;
+    return true;
   }
 
   Future<void> _ensureViewer(String channel) async {

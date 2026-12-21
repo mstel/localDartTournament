@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
+import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/pages/tournament_results_page.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/results/tournament_results_statistics.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
@@ -37,6 +38,87 @@ class ResultsStatisticsPreview extends StatelessWidget {
 }
 
 void main() {
+  testWidgets(
+    'manually resolves tied knockout end places and saves the order',
+    (tester) async {
+      final first = TournamentPlayer(name: 'Anna', isGenerated: true);
+      final second = TournamentPlayer(name: 'Berta', isGenerated: true);
+      final third = TournamentPlayer(name: 'Chris', isGenerated: true);
+      final fourth = TournamentPlayer(name: 'Dora', isGenerated: true);
+      GroupMatch result(
+        TournamentPlayer winner,
+        TournamentPlayer loser,
+        int round,
+      ) => GroupMatch(
+        homePlayer: winner,
+        awayPlayer: loser,
+        round: round,
+        homeLegs: 2,
+        awayLegs: 0,
+      );
+      final tournament = CreatedTournament(
+        name: 'Finale',
+        players: [first, second, third, fourth],
+        stages: const [
+          TournamentStage(
+            name: 'KO',
+            type: 'single_knockout',
+            knockoutParticipantCount: 4,
+            generalTieResolutionMode: 'manual',
+          ),
+        ],
+        runStages: [
+          KnockoutTournamentRunStage(
+            name: 'KO',
+            rounds: [
+              [result(first, second, 1), result(third, fourth, 1)],
+              [result(first, third, 2)],
+            ],
+          ),
+        ],
+        completedStageIndexes: const {0},
+        finishedAt: DateTime(2026, 1, 1, 12),
+      );
+      final storage = _MemoryResultStorage();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentResultsPage(
+            tournament: tournament,
+            database: _EmptyRankingDatabase(),
+            storage: storage,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Gleichstand manuell ordnen: Berta · Dora'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Gleichstand manuell ordnen: Berta · Dora'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nach unten').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reihenfolge übernehmen'));
+      await tester.pumpAndSettle();
+
+      expect(storage.savedTournament, isNotNull);
+      final saved = CreatedTournament.fromJson(storage.savedTournament!);
+      expect(saved.qualificationDecisionLog.last.resolvedOrder, [
+        fourth.tournamentIdentity,
+        second.tournamentIdentity,
+      ]);
+      expect(
+        find.text('Offene Gleichstände in der Endplatzierung'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('results statistics show zero and recorded best performances', (
     tester,
   ) async {
@@ -320,4 +402,13 @@ void main() {
 class _EmptyRankingDatabase extends LocalAppDatabase {
   @override
   Future<List<LocalRanking>> loadLocalRankings() async => const [];
+}
+
+class _MemoryResultStorage extends TournamentStorage {
+  Map<String, dynamic>? savedTournament;
+
+  @override
+  Future<void> saveTournament(CreatedTournament tournament) async {
+    savedTournament = tournament.toJson();
+  }
 }

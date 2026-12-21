@@ -56,13 +56,19 @@ class _LiveTournamentSettingsPanelState
               'Veröffentlicht · ${_formatTime(result.generatedAt)}',
             LivePublishStatus.notSignedIn =>
               result.message ?? 'Nicht angemeldet.',
-            LivePublishStatus.disabled => 'Nicht veröffentlicht.',
+            LivePublishStatus.disabled =>
+              result.message ?? 'Nicht veröffentlicht.',
           };
         });
       } else {
-        await widget.publisher.unpublish();
+        final deleted = await widget.publisher.unpublish();
         if (!mounted) return;
-        setState(() => _status = 'Live-Ansicht deaktiviert.');
+        setState(
+          () => _status = deleted
+              ? 'Live-Ansicht deaktiviert.'
+              : 'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
+                    'bleiben sie öffentlich; bitte anmelden.',
+        );
       }
     } catch (error) {
       if (!mounted) return;
@@ -87,8 +93,10 @@ class _LiveTournamentSettingsPanelState
         _status = switch (result.status) {
           LivePublishStatus.published =>
             'Aktualisiert · ${_formatTime(result.generatedAt)}',
-          LivePublishStatus.notSignedIn => result.message ?? 'Nicht angemeldet.',
-          LivePublishStatus.disabled => 'Nicht veröffentlicht.',
+          LivePublishStatus.notSignedIn =>
+            result.message ?? 'Nicht angemeldet.',
+          LivePublishStatus.disabled =>
+            result.message ?? 'Nicht veröffentlicht.',
         };
       });
     } catch (error) {
@@ -184,7 +192,11 @@ class _LiveTournamentSettingsPanelState
               return wide
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [qr, const SizedBox(width: 20), Expanded(child: details)],
+                      children: [
+                        qr,
+                        const SizedBox(width: 20),
+                        Expanded(child: details),
+                      ],
                     )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,29 +204,29 @@ class _LiveTournamentSettingsPanelState
                     );
             },
           ),
-          if (_status != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _status!,
-              key: const ValueKey('live-status'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _error!,
-              key: const ValueKey('live-error'),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ],
           const SizedBox(height: 6),
           Text(
             'Nur Tabellen, KO-Baum, Zwischenstände, Bestleistungen, Partien, '
             'Format und Uhrzeit. Namen erscheinen als Vorname + Nachnameinitial.',
             style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (_status != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _status!,
+            key: const ValueKey('live-status'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _error!,
+            key: const ValueKey('live-error'),
+            style: TextStyle(color: theme.colorScheme.error),
           ),
         ],
       ],

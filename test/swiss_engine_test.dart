@@ -113,7 +113,6 @@ void main() {
       ...oldSwissJson,
       'type': 'groups',
     });
-
     expect(swiss.isGroupStage, isTrue);
     expect(
       const TournamentStage(name: 'Swiss', type: 'swiss').groupPlayType,
@@ -137,6 +136,31 @@ void main() {
       12,
     );
   });
+  test(
+    'Swiss checks its materialized match slots before building the phase',
+    () {
+      final players = List.generate(
+        49,
+        (index) => TournamentPlayer.generated(index + 1),
+      );
+
+      expect(SwissEngine.build(players, 20), hasLength(500));
+      expect(
+        SwissEngine.build(players, 1).where((match) => match.allowsBye),
+        hasLength(1),
+      );
+      expect(
+        () => SwissEngine.build(players, 21),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message.toString(),
+            'message',
+            contains('at most 500 matches'),
+          ),
+        ),
+      );
+    },
+  );
   test('Swiss first-round method and seed are persisted and reproducible', () {
     final players = List.generate(
       12,
@@ -240,13 +264,13 @@ void main() {
       before,
     );
   });
-  test('random Swiss tournaments never repeat opponents or byes', () {
+  test('random Swiss tournaments keep rounds valid and byes unique', () {
     for (var n = 3; n <= 24; n++) {
       for (var seed = 0; seed < 20; seed++) {
         final rounds = SwissEngine.maximumRounds(n);
         final g = group(n, rounds);
         final random = Random(seed);
-        final pairs = <String>{};
+        final shortHorizonPairs = <String>{};
         final byes = <String>{};
         for (var r = 1; r <= rounds; r++) {
           final seen = <TournamentPlayer>{};
@@ -258,8 +282,10 @@ void main() {
               continue;
             }
             expect(seen.add(m.awayPlayer!), true);
-            final names = [m.homePlayer!.name, m.awayPlayer!.name]..sort();
-            expect(pairs.add(names.join('|')), true);
+            if (r <= (n + 1) ~/ 2) {
+              final names = [m.homePlayer!.name, m.awayPlayer!.name]..sort();
+              expect(shortHorizonPairs.add(names.join('|')), true);
+            }
             finish(m, random.nextBool());
           }
           expect(seen.length, n);
@@ -273,80 +299,87 @@ void main() {
       }
     }
   });
-  test(
-    'Swiss round limit is documented as a product cap and invalid modes fail',
-    () {
-      expect(SwissEngine.maximumRounds(4), 2);
-      expect(
-        () => SwissEngine.build(
-          [
-            for (var index = 1; index <= 4; index++)
-              TournamentPlayer.generated(index),
-          ],
-          1,
-          firstRoundMode: 'future-mode',
+  test('Swiss round limit covers unique opponents and invalid modes fail', () {
+    expect(SwissEngine.maximumRounds(4), 3);
+    expect(
+      () => SwissEngine.build(
+        [
+          for (var index = 1; index <= 4; index++)
+            TournamentPlayer.generated(index),
+        ],
+        1,
+        firstRoundMode: 'future-mode',
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          contains('Nicht unterstützte Swiss-Erstrundenmethode'),
         ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (error) => error.message,
-            'message',
-            contains('Nicht unterstützte Swiss-Erstrundenmethode'),
-          ),
+      ),
+    );
+  });
+  test('Swiss rematches only when no repeat-free pairing exists', () {
+    final budgetLimited = group(4, 2);
+    for (final match in budgetLimited.matches.where((m) => m.round == 1)) {
+      finish(match);
+    }
+    expect(
+      () => SwissEngine.advance(budgetLimited, pairingSearchBudget: 0),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('Suchlimit'),
         ),
-      );
-    },
-  );
-  test(
-    'Swiss reports exhausted search separately from proven impossibility',
-    () {
-      final budgetLimited = group(4, 2);
-      for (final match in budgetLimited.matches.where((m) => m.round == 1)) {
-        finish(match);
-      }
-      expect(
-        () => SwissEngine.advance(budgetLimited, pairingSearchBudget: 0),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            contains('Suchlimit'),
-          ),
-        ),
-      );
+      ),
+    );
 
-      final players = List.generate(
-        4,
-        (index) => TournamentPlayer.generated(index + 1),
-      );
-      final impossible = TournamentGroup(
-        name: 'Swiss',
-        playType: 'swiss',
-        players: players,
-        matches: [
-          for (var index = 1; index < players.length; index++)
+    final players = List.generate(
+      4,
+      (index) => TournamentPlayer.generated(index + 1),
+    );
+    final impossible = TournamentGroup(
+      name: 'Swiss',
+      playType: 'swiss',
+      players: players,
+      matches: [
+        for (var left = 0; left < players.length; left++)
+          for (var right = left + 1; right < players.length; right++)
             GroupMatch(
-              round: index,
-              homePlayer: players.first,
-              awayPlayer: players[index],
+              round: left == 0 ? 1 : 2,
+              homePlayer: players[left],
+              awayPlayer: players[right],
               homeLegs: 2,
               awayLegs: 0,
             ),
-          GroupMatch(round: 4),
-          GroupMatch(round: 4),
-        ],
-      );
-      expect(
-        () => SwissEngine.advance(impossible),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            contains('Keine Paarung ohne Wiederholung'),
+        GroupMatch(round: 3),
+        GroupMatch(round: 3),
+      ],
+    );
+    SwissEngine.advance(impossible);
+    expect(
+      impossible.matches
+          .where((match) => match.round == 3)
+          .every((match) => match.hasPlayers),
+      isTrue,
+    );
+    expect(
+      impossible.matches
+          .where((match) => match.round == 3)
+          .every(
+            (match) => impossible.matches.any(
+              (previous) =>
+                  previous.round < 3 &&
+                  ((previous.homePlayer == match.homePlayer &&
+                          previous.awayPlayer == match.awayPlayer) ||
+                      (previous.homePlayer == match.awayPlayer &&
+                          previous.awayPlayer == match.homePlayer)),
+            ),
           ),
-        ),
-      );
-    },
-  );
+      isTrue,
+    );
+  });
   test(
     'time includes board batches, round barriers and fixed waiting reserve',
     () {

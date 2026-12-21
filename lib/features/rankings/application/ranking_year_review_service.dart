@@ -86,24 +86,28 @@ class RankingYearReviewService {
   final LocalAppDatabase? database;
   final TournamentStorage? tournamentStorage;
 
-  Future<RankingYearReview> calculate(LocalRanking ranking, int? year) async {
+  Future<RankingYearReview> calculate(LocalRanking? ranking, int? year) async {
     final db = database ?? LocalAppDatabase();
-    final roster = (await db.loadRankingPlayerIds(ranking.id)).toSet();
+    final profiles = await db.loadPlayerProfiles();
+    final roster = ranking == null
+        ? profiles.map((player) => player.id).toSet()
+        : (await db.loadRankingPlayerIds(ranking.id)).toSet();
     final names = {
-      for (final player in await db.loadPlayerProfiles())
-        player.id: player.displayName,
+      for (final player in profiles)
+        if (roster.contains(player.id)) player.id: player.displayName,
     };
     final profileIdByName = {
       for (final entry in names.entries)
         entry.value.trim().toLowerCase(): entry.key,
     };
     final stats = {for (final id in roster) id: RankingYearPlayerStats()};
+    final profileIds = profiles.map((profile) => profile.id).toSet();
     final monthlyPerformance = combineMonthlyPlayerPerformances(
       recorded: await db.loadPlayerMonthlyPerformanceForPlayers(
-        roster,
+        profileIds,
         year: year,
       ),
-      imported: await db.loadMonthlyPlayerPerformances(roster, year: year),
+      imported: await db.loadMonthlyPlayerPerformances(profileIds, year: year),
     );
     final monthlyClubPerformance = aggregateMonthlyClubPerformance(
       monthlyPerformance,
@@ -127,8 +131,10 @@ class RankingYearReviewService {
     final monthly = List<int>.filled(12, 0);
     final yearly = <int, int>{};
     var tournamentCount = 0;
-    final tournaments = await (tournamentStorage ?? TournamentStorage())
-        .loadTournamentsForRanking(ranking.id);
+    final tournaments = ranking == null
+        ? await (tournamentStorage ?? TournamentStorage()).loadTournaments()
+        : await (tournamentStorage ?? TournamentStorage())
+              .loadTournamentsForRanking(ranking.id);
     for (final tournament in tournaments) {
       final date =
           (tournament.tournamentDate ??
@@ -136,9 +142,10 @@ class RankingYearReviewService {
                   tournament.createdAt)
               .toLocal();
       if (year != null && date.year != year) continue;
-      if (!ranking.includesTournamentDate(date) ||
-          !tournament.countsForRanking ||
-          !tournament.rankingIds.contains(ranking.id)) {
+      if (ranking != null &&
+          (!ranking.includesTournamentDate(date) ||
+              !tournament.countsForRanking ||
+              !tournament.rankingIds.contains(ranking.id))) {
         continue;
       }
       tournamentCount++;

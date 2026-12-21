@@ -70,7 +70,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
       .loadLocalRankings();
   late final Future<List<PlayerProfile>> _players = _database
       .loadPlayerProfiles();
-  _YearReviewMode _mode = _YearReviewMode.ranking;
+  final _mode = _YearReviewMode.ranking;
   LocalRanking? _selectedRanking;
   PlayerProfile? _selectedPlayer;
   int? _year = DateTime.now().year;
@@ -85,12 +85,10 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
       _selectedRanking = ranking;
       final namedYear = ranking == null ? null : _yearInName(ranking.name);
       if (namedYear != null) _year = namedYear;
-      _rankingReview = ranking == null
-          ? null
-          : RankingYearReviewService(
-              database: _database,
-              tournamentStorage: _tournamentStorage,
-            ).calculate(ranking, _year);
+      _rankingReview = RankingYearReviewService(
+        database: _database,
+        tournamentStorage: _tournamentStorage,
+      ).calculate(ranking, _year);
     });
   }
 
@@ -149,6 +147,12 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
           tournamentStorage: _tournamentStorage,
         ).calculate(_selectedRanking!, year);
       }
+      if (_mode == _YearReviewMode.ranking && _selectedRanking == null) {
+        _rankingReview = RankingYearReviewService(
+          database: _database,
+          tournamentStorage: _tournamentStorage,
+        ).calculate(null, year);
+      }
       if (_mode == _YearReviewMode.player && _selectedPlayer != null) {
         _playerReview = LocalStatisticsService(
           database: _database,
@@ -160,7 +164,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
   }
 
   Future<void> _exportReview(
-    LocalRanking ranking,
+    LocalRanking? ranking,
     RankingYearReview review,
     RankingReviewImageOrientation orientation,
   ) async {
@@ -168,14 +172,20 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
     try {
       final colorScheme = Theme.of(context).colorScheme;
       const generator = RankingYearReviewImageGenerator();
+      final exportRanking =
+          ranking ??
+          const LocalRanking(id: 'all-tournaments', name: 'Alle Turniere');
       final pngBytes = await generator.generatePng(
-        ranking: ranking,
+        ranking: exportRanking,
         review: review,
         orientation: orientation,
         colorScheme: colorScheme,
       );
       if (!mounted) return;
-      final cleanName = ranking.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final cleanName = exportRanking.name.replaceAll(
+        RegExp(r'[^a-zA-Z0-9_-]'),
+        '_',
+      );
       final fileName =
           'ranglisten-rueckblick-$cleanName-${review.year ?? "gesamt"}-${orientation.name}.png';
       await exportPngImage(
@@ -210,7 +220,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
     }.toList()..sort((a, b) => b.compareTo(a));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Jahresrückblick')),
+      appBar: AppBar(title: const Text('Vereinsstatistiken')),
       body: FutureBuilder<(List<LocalRanking>, List<PlayerProfile>)>(
         future: Future.wait([_rankings, _players]).then(
           (res) =>
@@ -221,65 +231,36 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
             return const Center(child: CircularProgressIndicator());
           }
           final (rankings, players) = snapshot.data!;
-          final currentSelectedRanking =
-              _selectedRanking ??
-              (rankings.isEmpty
-                  ? null
-                  : rankings.firstWhere(
-                      (ranking) => ranking.isDefaultForStatistics,
-                      orElse: () => rankings.first,
-                    ));
-          if (_selectedRanking == null && rankings.isNotEmpty) {
-            _rankingReview ??= RankingYearReviewService(
-              database: _database,
-              tournamentStorage: _tournamentStorage,
-            ).calculate(currentSelectedRanking!, _year);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && _selectedRanking == null) {
-                _selectRanking(currentSelectedRanking);
-              }
-            });
-          }
+          _rankingReview ??= RankingYearReviewService(
+            database: _database,
+            tournamentStorage: _tournamentStorage,
+          ).calculate(_selectedRanking, _year);
 
           return AdaptiveContentList(
             children: [
-              Center(
-                child: SegmentedButton<_YearReviewMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _YearReviewMode.ranking,
-                      label: Text('Nach Rangliste'),
-                      icon: Icon(Icons.leaderboard_outlined),
-                    ),
-                    ButtonSegment(
-                      value: _YearReviewMode.player,
-                      label: Text('Nach Teilnehmer'),
-                      icon: Icon(Icons.person_outline),
-                    ),
-                  ],
-                  selected: {_mode},
-                  onSelectionChanged: (set) {
-                    setState(() => _mode = set.first);
-                  },
-                ),
+              Text(
+                'Rückblick nach Jahr',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               if (_mode == _YearReviewMode.ranking) ...[
-                Text(
-                  'Rückblick nach Rangliste',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<LocalRanking>(
-                  initialValue: currentSelectedRanking,
+                DropdownButtonFormField<LocalRanking?>(
+                  key: ValueKey(
+                    'club-statistics-ranking-${_selectedRanking?.id}',
+                  ),
+                  initialValue: _selectedRanking,
                   decoration: const InputDecoration(
                     labelText: 'Rangliste auswählen',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.emoji_events_outlined),
                   ),
                   items: [
+                    const DropdownMenuItem<LocalRanking?>(
+                      value: null,
+                      child: Text('Keine · alle Turniere'),
+                    ),
                     for (final ranking in rankings)
-                      DropdownMenuItem(
+                      DropdownMenuItem<LocalRanking?>(
                         value: ranking,
                         child: Text(ranking.name),
                       ),
@@ -305,13 +286,14 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
                   ],
                   onChanged: _setYear,
                 ),
-                if (rankings.isEmpty) ...[
-                  const SizedBox(height: 16),
+                if (_selectedRanking != null) ...[
+                  const SizedBox(height: 8),
                   const Text(
-                    'Lege zuerst eine Rangliste an und weise Teilnehmer zu.',
+                    'Mit Ranglistenfilter zählen nur Turniere, die dieser Rangliste zugewiesen sind. '
+                    'Nicht zuordenbare Monatswerte werden in der Gesamtansicht angezeigt.',
                   ),
                 ],
-                if (_rankingReview != null && _selectedRanking != null) ...[
+                if (_rankingReview != null) ...[
                   const SizedBox(height: 16),
                   FutureBuilder<RankingYearReview>(
                     future: _rankingReview,
@@ -342,7 +324,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
                                 onPressed: _exporting
                                     ? null
                                     : () => _exportReview(
-                                        _selectedRanking!,
+                                        _selectedRanking,
                                         review,
                                         RankingReviewImageOrientation.portrait,
                                       ),
@@ -361,7 +343,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
                                 onPressed: _exporting
                                     ? null
                                     : () => _exportReview(
-                                        _selectedRanking!,
+                                        _selectedRanking,
                                         review,
                                         RankingReviewImageOrientation.landscape,
                                       ),

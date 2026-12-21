@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Version](https://img.shields.io/badge/version-5.3.0%2B195-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.4.1%2B198-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Aktuell: 5.3.0+195** – Kratzer-Boards zeigen die Teilnehmernamen, Doppel-/Triple-KO besetzt Folgerunden erst nach feststehender Quellpartie, Hinweise nennen Namen statt IDs und der Windows-Updater wurde robuster. Details: [Release-Notes](docs/releases/v5.3.0+195.md) · [CHANGELOG](CHANGELOG.md)
+> **Aktuell: 5.4.1+198** – Ranglistenunabhängige Jahresstatistiken, kompakte Kratzer-Übersicht und revisionsgesicherte Cloud-Synchronisierung. Details: [Release-Notes](docs/releases/v5.4.1+198.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -42,10 +42,11 @@ DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwalt
 - **Turnierleiter-Dashboard:** Intelligente Scheibenzuweisung, automatisches Nachrücken freier Boards, Prioritätssteuerung bei Spielrückständen und Match-Empfehlungen.
 - **Einheitlicher Spielplan:** Drei Turnierleiter-Modi – `Dynamisch` mit turnierweiter Neubewertung ohne Board-Zuweisung, `Fest – Gruppenbasiert` mit verbindlichen Gruppen-Boards und `Fest – Turnierweit` als frei kombinierbare Empfehlungsreihenfolge.
 - **Turniersimulation:** Reproduzierbare Simulation mit Seed, Einzel- oder Zufallsschritten, manuellen Starts, automatischer Planung, Undo und Ereignislog – ohne Einfluss auf echte Spielerstatistiken.
+- **Gleichstandsentscheidungen:** Manuelle, zufällige oder ausgespielte Lösungen für Gleichstände an Qualifikationsgrenzen und bei späterer Setzung, Platzierung und Endrangfolge; Mehrpersonengleichstände können als Mini-Round-Robin oder gemeinsames Stechen entschieden werden.
 - **Turniernotizen:** Freitext-Notizen in der Übersicht, die gespeichert bleiben und auch nach Turnierabschluss verfügbar sind.
 - **Text-to-Speech & Soundeffekte:** Automatische Audio-Ausrufe für aufgerufene Begegnungen ("Spieler A gegen Spieler B an Board X") und Erinnerungen bei freien Boards.
 - **Player Insights:** Live-Statistikbadges an Spielpaarungen (Siegesserien, Angstgegner, Rivalen, Decider-Stärke, Formkurven).
-- **Zweitmonitor-Modus & Standalone-App:** Vollbild-Präsentationsmodus für Fernseher oder Beamer im Vereinsheim mit aktiven Partien, Scheibenbelegung und QR-Code für Zuschauer.
+- **Zweitmonitor-Modus & Standalone-App:** Vollbild-Präsentationsmodus mit phasenbezogenen Standardlayouts, KO-Baum- und Kratzer-Übersichten, Ereignishinweisen sowie aktiven Partien, Scheibenbelegung und QR-Code für Zuschauer.
 - **Errungenschaften & XP-System:** Über 8 Kategorien an Erfolgen mit Spieler-Levels, XP-Fortschritt und pro Rangliste individuell anpassbaren Zielwerten.
 - **Flexible Ranglisten:** ELO-Ranglisten mit Tiersystem (Divisionen) und interaktiven Trajektorien sowie klassische Punkteranglisten (Serienwertungen) mit Hochformat-PNG-Export.
 - **Zentrale Spielerverwaltung:** Spielerprofile mit Averages, aufklappbaren Bestleistungen mit Turnierlink, Monatsstatistiken und Performance-Diagrammen.

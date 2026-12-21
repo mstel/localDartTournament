@@ -21,6 +21,40 @@ class TournamentEngine {
     return participantCount < 2 ? 0 : participantCount - 1;
   }
 
+  int knockoutMatchSlotCount(int participantCount, {int qualifyingRank = 1}) {
+    if (participantCount < 2 || qualifyingRank >= participantCount) return 0;
+    var roundSlots = nextPowerOfTwo(participantCount) ~/ 2;
+    var count = roundSlots;
+    final safeQualifyingRank = qualifyingRank < 1 ? 1 : qualifyingRank;
+    while (roundSlots > safeQualifyingRank) {
+      roundSlots ~/= 2;
+      if (roundSlots == 0) break;
+      count += roundSlots;
+    }
+    return count;
+  }
+
+  int doubleEliminationMatchSlotCount(int participantCount) {
+    if (participantCount < 2) return 0;
+    final bracketSize = nextPowerOfTwo(participantCount);
+    final winnersRoundCount = bracketSize.bitLength - 1;
+    var count = bracketSize ~/ 2;
+    for (
+      var winnersRoundNumber = 2;
+      winnersRoundNumber <= winnersRoundCount;
+      winnersRoundNumber++
+    ) {
+      final winnersMatchCount = bracketSize >> winnersRoundNumber;
+      count += winnersMatchCount;
+      if (winnersRoundNumber == 2) count += bracketSize >> 2;
+      count += winnersMatchCount;
+      if (winnersRoundNumber < winnersRoundCount) {
+        count += winnersMatchCount ~/ 2;
+      }
+    }
+    return count + 2;
+  }
+
   int eliminationMatchEstimate(int participantCount, int lossLimit) {
     if (participantCount < 2) {
       return 0;

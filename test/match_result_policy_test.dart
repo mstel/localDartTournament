@@ -133,6 +133,46 @@ void main() {
     );
   });
 
+  test('shared deciders require a listed winner and restore that winner', () {
+    final first = TournamentPlayer.generated(1);
+    final second = TournamentPlayer.generated(2);
+    final third = TournamentPlayer.generated(3);
+    final match = GroupMatch(
+      players: [first, second, third],
+      round: 1,
+      isDecider: true,
+    );
+
+    expect(
+      MatchResultPolicy.validateOutcome(
+        outcome: MatchOutcome.sharedDecider,
+        winnerParticipantId: first.tournamentIdentity,
+        match: match,
+        winnerRequired: true,
+      ),
+      isNull,
+    );
+    expect(
+      MatchResultPolicy.validateOutcome(
+        outcome: MatchOutcome.sharedDecider,
+        winnerParticipantId: 'not-a-participant',
+        match: match,
+        winnerRequired: true,
+      ),
+      isNotNull,
+    );
+
+    match.markSharedDecider(second);
+    final restored = GroupMatch.fromJson(match.toJson());
+    expect(restored.hasResult, isTrue);
+    expect(restored.winner?.tournamentIdentity, second.tournamentIdentity);
+    expect(restored.countsForStatistics, isFalse);
+    expect(
+      restored.participantLabel,
+      [first.name, second.name, third.name].join(' · '),
+    );
+  });
+
   test('same-name local entries remain separate tournament participants', () {
     final first = TournamentPlayer.create(
       name: 'Michael Müller',
@@ -206,36 +246,52 @@ void main() {
     );
   });
 
-  test('walkover, forfeit, abandonment and void remain distinct', () {
-    final home = TournamentPlayer.create(name: 'A', isGenerated: false);
-    final away = TournamentPlayer.create(name: 'B', isGenerated: false);
-    GroupMatch openMatch() =>
-        GroupMatch(homePlayer: home, awayPlayer: away, round: 1);
+  test(
+    'walkover, forfeit, disqualification, abandonment and void remain distinct',
+    () {
+      final home = TournamentPlayer.create(name: 'A', isGenerated: false);
+      final away = TournamentPlayer.create(name: 'B', isGenerated: false);
+      GroupMatch openMatch() =>
+          GroupMatch(homePlayer: home, awayPlayer: away, round: 1);
 
-    final walkover = openMatch()..markWalkover(home);
-    expect(walkover.matchOutcome, MatchOutcome.walkover);
-    expect(walkover.hasResult, isTrue);
-    expect(walkover.isResolved, isTrue);
-    expect(walkover.winner, home);
-    expect(walkover.countsForStatistics, isTrue);
+      final walkover = openMatch()..markWalkover(home);
+      expect(walkover.matchOutcome, MatchOutcome.walkover);
+      expect(walkover.hasResult, isTrue);
+      expect(walkover.isResolved, isTrue);
+      expect(walkover.winner, home);
+      expect(walkover.countsForStatistics, isTrue);
 
-    final forfeit = GroupMatch.fromJson(
-      (openMatch()..markForfeit(away)).toJson(),
-    );
-    expect(forfeit.matchOutcome, MatchOutcome.forfeit);
-    expect(forfeit.winner, away);
-    expect(forfeit.homeLegs, isNull);
+      final forfeit = GroupMatch.fromJson(
+        (openMatch()..markForfeit(away)).toJson(),
+      );
+      expect(forfeit.matchOutcome, MatchOutcome.forfeit);
+      expect(forfeit.winner, away);
+      expect(forfeit.homeLegs, isNull);
 
-    final abandoned = openMatch()..markAbandoned();
-    expect(abandoned.hasResult, isFalse);
-    expect(abandoned.isResolved, isFalse);
-    expect(abandoned.winner, isNull);
+      final disqualified = openMatch()..markDisqualified(away);
+      expect(disqualified.matchOutcome, MatchOutcome.disqualified);
+      expect(disqualified.winner, away);
+      expect(disqualified.hasResult, isTrue);
 
-    final voided = openMatch()..markVoided();
-    expect(voided.hasResult, isFalse);
-    expect(voided.isResolved, isTrue);
-    expect(voided.winner, isNull);
-  });
+      final reasoned = openMatch()
+        ..markDisqualified(away, reason: 'Verstoß gegen die Turnierordnung');
+      final restoredReasoned = GroupMatch.fromJson(reasoned.toJson());
+      expect(
+        restoredReasoned.outcomeReason,
+        'Verstoß gegen die Turnierordnung',
+      );
+
+      final abandoned = openMatch()..markAbandoned();
+      expect(abandoned.hasResult, isFalse);
+      expect(abandoned.isResolved, isFalse);
+      expect(abandoned.winner, isNull);
+
+      final voided = openMatch()..markVoided();
+      expect(voided.hasResult, isFalse);
+      expect(voided.isResolved, isTrue);
+      expect(voided.winner, isNull);
+    },
+  );
 
   test('loading retires malformed legacy knockout scores as unplayed', () {
     final home = TournamentPlayer.create(name: 'A', isGenerated: false);

@@ -344,10 +344,11 @@ class SupabaseWorkspaceSyncService {
       }
       final hasIncrementalWorkspace = await _repository
           .hasIncrementalWorkspace();
+      final remoteRevision = await _repository.workspaceRevision();
       final remoteUpdatedAt = await _repository.backupUpdatedAt();
       if (!hasIncrementalWorkspace) {
         if (remoteUpdatedAt == null) {
-          await _push();
+          await _push(expectedRemoteRevision: remoteRevision);
           return;
         }
         final legacyLastSynced = DateTime.tryParse(
@@ -365,7 +366,7 @@ class SupabaseWorkspaceSyncService {
                 'Cloud und dieses Gerät haben Änderungen · vor der Archivmigration bitte einen Stand auswählen';
             return;
           }
-          await _push();
+          await _push(expectedRemoteRevision: remoteRevision);
           return;
         }
         status.value = 'Migriere das vorhandene Cloud-Backup …';
@@ -373,23 +374,25 @@ class SupabaseWorkspaceSyncService {
         final legacy = await _repository.download(backups);
         await backups.restore(legacy, restartApp: false);
         await _writeState({'dirty': true});
-        await _push();
+        await _push(expectedRemoteRevision: remoteRevision);
         return;
       }
       if (remoteUpdatedAt == null) {
-        await _push();
+        await _push(expectedRemoteRevision: remoteRevision);
         return;
       }
       final lastSynced = DateTime.tryParse('${state['lastSyncedAt'] ?? ''}');
-      final remoteIsNewer =
-          lastSynced == null || remoteUpdatedAt.isAfter(lastSynced);
+      final lastSyncedRevision = state['lastSyncedWorkspaceRevision'];
+      final remoteIsNewer = remoteRevision > 0 && lastSyncedRevision is num
+          ? remoteRevision > lastSyncedRevision.toInt()
+          : lastSynced == null || remoteUpdatedAt.isAfter(lastSynced);
       if (state['dirty'] == true) {
         if (remoteIsNewer) {
           status.value =
               'Cloud und dieses Gerät haben Änderungen · Abgleich erforderlich';
           return;
         }
-        await _push();
+        await _push(expectedRemoteRevision: remoteRevision);
         return;
       }
       if (remoteIsNewer) {
@@ -412,6 +415,11 @@ class SupabaseWorkspaceSyncService {
           backups,
           currentFiles: localSnapshot,
         );
+        if (await _repository.workspaceRevision() != remoteRevision) {
+          status.value =
+              'Der Cloud-Datenstand wurde während des Abgleichs geändert · bitte erneut synchronisieren';
+          return;
+        }
         final latestSettingsHash = sha256
             .convert(await DefaultsTransferService().exportCloudBytes())
             .toString();
@@ -429,6 +437,7 @@ class SupabaseWorkspaceSyncService {
         await _writeState({
           'dirty': false,
           'lastSyncedAt': downloadedUpdatedAt.toUtc().toIso8601String(),
+          'lastSyncedWorkspaceRevision': remoteRevision,
           'lastSyncedUserSettingsHash':
               remote.storeHashes['user_settings.json'],
         });
@@ -441,6 +450,8 @@ class SupabaseWorkspaceSyncService {
         }
         status.value = 'Mit Supabase synchronisiert';
       }
+    } on WorkspaceSyncConflict catch (error) {
+      status.value = error.message;
     } catch (error) {
       ApplicationErrorLog.unawaitedWrite(
         'Cloud workspace synchronization failed',
@@ -474,8 +485,9 @@ class SupabaseWorkspaceSyncService {
     return left == right;
   }
 
-  Future<void> _push() async {
+  Future<void> _push({int? expectedRemoteRevision}) async {
     status.value = 'Sichere Änderungen in Supabase …';
+    expectedRemoteRevision ??= await _repository.workspaceRevision();
     var preparedRevision = _localChangeRevision;
     var website = await _createWebsiteReadModel();
     late ({Map<String, Uint8List?> files, int revision}) snapshot;
@@ -497,13 +509,10 @@ class SupabaseWorkspaceSyncService {
       preparedRevision = snapshot.revision;
       website = await _createWebsiteReadModel();
     }
-    final timestamp = await _repository.uploadIncrementalWorkspace(
+    final commit = await _repository.uploadIncrementalWorkspace(
       snapshot.files,
       backups: backups,
-    );
-    await _repository.uploadWebsiteReadModel(
-      website.readModel,
-      version2Resources: website.resources,
+      expectedRevision: expectedRemoteRevision,
     );
     await _pendingLocalChangeWrite;
     final uploadedSettings = snapshot.files['user_settings.json'];
@@ -515,32 +524,25 @@ class SupabaseWorkspaceSyncService {
         .toString();
     final settingsChangedDuringUpload =
         uploadedSettingsHash != latestSettingsHash;
-    if (snapshot.revision != _localChangeRevision) {
-      final latestState = await _readState();
-      await _writeState({
-        ...latestState,
-        'dirty': true,
-        'lastSyncedAt': timestamp.toUtc().toIso8601String(),
-        'lastSyncedUserSettingsHash': uploadedSettingsHash,
-      });
-      status.value =
-          'Cloud-Datenstand hochgeladen · neuere lokale Änderungen warten noch auf den nächsten Abgleich';
-      return;
-    }
+    final localChangesRemain =
+        snapshot.revision != _localChangeRevision ||
+        settingsChangedDuringUpload;
+    final latestState = await _readState();
     await _writeState({
+      ...latestState,
       'dirty': false,
-      'lastSyncedAt': timestamp.toUtc().toIso8601String(),
+      'lastSyncedAt': commit.updatedAt.toIso8601String(),
+      'lastSyncedWorkspaceRevision': commit.revision,
       'lastSyncedUserSettingsHash': uploadedSettingsHash,
     });
-    if (settingsChangedDuringUpload) {
+    if (localChangesRemain) {
       await _setDirty(true);
-      status.value =
-          'Cloud-Datenstand gesichert · neuere lokale Einstellungen warten noch auf den nächsten Abgleich';
-      return;
     }
-    if (snapshot.revision != _localChangeRevision) {
-      await _pendingLocalChangeWrite;
-      await _setDirty(true);
+    await _repository.uploadWebsiteReadModel(
+      website.readModel,
+      version2Resources: website.resources,
+    );
+    if (localChangesRemain) {
       status.value =
           'Cloud-Datenstand hochgeladen · neuere lokale Änderungen warten noch auf den nächsten Abgleich';
       return;

@@ -14,6 +14,9 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromSlots(
   }
 
   final bracketSize = slots.length;
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.doubleEliminationMatchSlotCount(bracketSize),
+  );
   final firstWinnersRound = <GroupMatch>[];
   for (var index = 0; index < bracketSize; index += 2) {
     final homeSeed = slots[index];
@@ -25,7 +28,7 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromSlots(
         awayPlayer: awaySeed == null ? null : players[awaySeed - 1],
         round: 1,
         allowsBye: true,
-        label: hasBye ? _autoAdvanceLabel : '${_doubleWinnersPrefix}1',
+        label: hasBye ? autoAdvanceLabel : '${_doubleWinnersPrefix}1',
       ),
     );
   }
@@ -42,6 +45,9 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromFirstRound(
   if (firstRound.isEmpty) {
     return const [];
   }
+  TournamentEngine.ensurePhaseCapacity(
+    tournamentEngine.doubleEliminationMatchSlotCount(firstRound.length * 2),
+  );
 
   final firstWinnersRound = [
     for (final match in firstRound)
@@ -55,7 +61,7 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromFirstRound(
         awayLegs: match.awayLegs,
         allowsBye: true,
         label: match.homePlayer == null || match.awayPlayer == null
-            ? _autoAdvanceLabel
+            ? autoAdvanceLabel
             : '${_doubleWinnersPrefix}1',
         isAnnulled: match.isAnnulled,
       ),
@@ -71,7 +77,7 @@ List<List<GroupMatch>> _buildDoubleEliminationRoundsFromInitialRound(
   List<GroupMatch> firstWinnersRound,
   int bracketSize,
 ) {
-  final winnersRoundCount = _log2PowerOfTwo(bracketSize);
+  final winnersRoundCount = log2PowerOfTwo(bracketSize);
   final rounds = <List<GroupMatch>>[firstWinnersRound];
   var losersRoundNumber = 1;
   for (
@@ -139,7 +145,7 @@ bool _doubleEliminationRoundsNeedRepair(List<List<GroupMatch>> rounds) {
   }
 
   final bracketSize = rounds.first.length * 2;
-  final winnersRoundCount = _log2PowerOfTwo(bracketSize);
+  final winnersRoundCount = log2PowerOfTwo(bracketSize);
   if (_doubleWinnersRoundCount(rounds) != winnersRoundCount) {
     return true;
   }
@@ -164,14 +170,14 @@ bool _doubleEliminationRoundsNeedRepair(List<List<GroupMatch>> rounds) {
 
   for (var roundNumber = 2; roundNumber <= winnersRoundCount; roundNumber++) {
     final expectedCount = bracketSize >> roundNumber;
-    if (_matchesWithLabel(rounds, _doubleWinnersLabel(roundNumber)).length !=
+    if (matchesWithLabel(rounds, _doubleWinnersLabel(roundNumber)).length !=
         expectedCount) {
       return true;
     }
   }
 
   for (var index = 0; index < expectedLosersCounts.length; index++) {
-    if (_matchesWithLabel(rounds, _doubleLosersLabel(index + 1)).length !=
+    if (matchesWithLabel(rounds, _doubleLosersLabel(index + 1)).length !=
         expectedLosersCounts[index]) {
       return true;
     }
@@ -181,7 +187,7 @@ bool _doubleEliminationRoundsNeedRepair(List<List<GroupMatch>> rounds) {
 }
 
 List<int> _doubleExpectedLosersMatchCounts(int bracketSize) {
-  final winnersRoundCount = _log2PowerOfTwo(bracketSize);
+  final winnersRoundCount = log2PowerOfTwo(bracketSize);
   final counts = <int>[];
   for (
     var winnersRoundNumber = 2;
@@ -217,7 +223,7 @@ List<GroupMatch> _doubleWinnersRoundMatches(
     return rounds.first;
   }
 
-  return _matchesWithLabel(rounds, _doubleWinnersLabel(roundNumber));
+  return matchesWithLabel(rounds, _doubleWinnersLabel(roundNumber));
 }
 
 int? _doubleRoundNumber(String? label, String prefix) {

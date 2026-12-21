@@ -33,10 +33,12 @@ on storage.objects for update to authenticated
 using (
   bucket_id = 'live-tournament'
   and (storage.foldername(name))[1] = 'verein-live'
+  and (owner_id = auth.uid()::text or owner_id is null)
 )
 with check (
   bucket_id = 'live-tournament'
   and (storage.foldername(name))[1] = 'verein-live'
+  and owner_id = auth.uid()::text
 );
 
 drop policy if exists "Live tournament operator delete" on storage.objects;
@@ -45,4 +47,5 @@ on storage.objects for delete to authenticated
 using (
   bucket_id = 'live-tournament'
   and (storage.foldername(name))[1] = 'verein-live'
+  and owner_id = auth.uid()::text
 );

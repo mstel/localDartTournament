@@ -431,7 +431,7 @@ Map<GroupMatch, int> _stageMatchNumbers(List<List<GroupMatch>> rounds) {
   var nextNumber = 1;
   for (final round in rounds) {
     for (final match in round) {
-      if (match.label == _autoAdvanceLabel) {
+      if (match.label == autoAdvanceLabel) {
         continue;
       }
       numbers[match] = nextNumber;
@@ -728,13 +728,13 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
     1,
     includeAutoAdvances: true,
   );
-  final firstLosers = _matchesWithLabel(rounds, _doubleLosersLabel(1));
+  final firstLosers = matchesWithLabel(rounds, _doubleLosersLabel(1));
   for (final match in firstLosers) {
     labels[match] = (first: null, second: null);
   }
   final firstWinnersWithLoserSource = [
     for (final match in firstWinners)
-      if (match.label != _autoAdvanceLabel) match,
+      if (match.label != autoAdvanceLabel) match,
   ];
   if (firstLosers.isNotEmpty &&
       firstWinnersWithLoserSource.length <= firstLosers.length) {
@@ -792,15 +792,15 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
   }
 
   for (var roundNumber = 2; roundNumber <= losersRoundCount; roundNumber++) {
-    final current = _matchesWithLabel(rounds, _doubleLosersLabel(roundNumber));
-    final previousLosers = _matchesWithLabel(
+    final current = matchesWithLabel(rounds, _doubleLosersLabel(roundNumber));
+    final previousLosers = matchesWithLabel(
       rounds,
       _doubleLosersLabel(roundNumber - 1),
     );
     final incomingWinnersRound = roundNumber == losersRoundCount
         ? winnersRoundCount
         : ((roundNumber + 2) ~/ 2);
-    final incomingWinners = _matchesWithLabel(
+    final incomingWinners = matchesWithLabel(
       rounds,
       _doubleWinnersLabel(incomingWinnersRound),
     );
@@ -825,10 +825,10 @@ Map<GroupMatch, ({String? first, String? second})> _doubleSourceLabels(
     }
   }
 
-  final grandFinal = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
+  final grandFinal = matchesWithLabel(rounds, _doubleGrandFinalLabel);
   if (grandFinal.isNotEmpty) {
     final winnersFinal = _doubleWinnersRoundMatches(rounds, winnersRoundCount);
-    final losersFinal = _matchesWithLabel(
+    final losersFinal = matchesWithLabel(
       rounds,
       _doubleLosersLabel(losersRoundCount),
     );
@@ -888,13 +888,13 @@ Map<GroupMatch, ({GroupMatch? first, GroupMatch? second})> _doubleSourceMatches(
     1,
     includeAutoAdvances: true,
   );
-  final firstLosers = _matchesWithLabel(rounds, _doubleLosersLabel(1));
+  final firstLosers = matchesWithLabel(rounds, _doubleLosersLabel(1));
   for (final match in firstLosers) {
     sources[match] = (first: null, second: null);
   }
   final firstWinnersWithLoserSource = [
     for (final match in firstWinners)
-      if (match.label != _autoAdvanceLabel) match,
+      if (match.label != autoAdvanceLabel) match,
   ];
   if (firstLosers.isNotEmpty &&
       firstWinnersWithLoserSource.length <= firstLosers.length) {
@@ -934,15 +934,15 @@ Map<GroupMatch, ({GroupMatch? first, GroupMatch? second})> _doubleSourceMatches(
   }
 
   for (var roundNumber = 2; roundNumber <= losersRoundCount; roundNumber++) {
-    final current = _matchesWithLabel(rounds, _doubleLosersLabel(roundNumber));
-    final previousLosers = _matchesWithLabel(
+    final current = matchesWithLabel(rounds, _doubleLosersLabel(roundNumber));
+    final previousLosers = matchesWithLabel(
       rounds,
       _doubleLosersLabel(roundNumber - 1),
     );
     final incomingWinnersRound = roundNumber == losersRoundCount
         ? winnersRoundCount
         : ((roundNumber + 2) ~/ 2);
-    final incomingWinners = _matchesWithLabel(
+    final incomingWinners = matchesWithLabel(
       rounds,
       _doubleWinnersLabel(incomingWinnersRound),
     );
@@ -963,10 +963,10 @@ Map<GroupMatch, ({GroupMatch? first, GroupMatch? second})> _doubleSourceMatches(
     }
   }
 
-  final grandFinal = _matchesWithLabel(rounds, _doubleGrandFinalLabel);
+  final grandFinal = matchesWithLabel(rounds, _doubleGrandFinalLabel);
   if (grandFinal.isNotEmpty) {
     final winnersFinal = _doubleWinnersRoundMatches(rounds, winnersRoundCount);
-    final losersFinal = _matchesWithLabel(
+    final losersFinal = matchesWithLabel(
       rounds,
       _doubleLosersLabel(losersRoundCount),
     );
@@ -997,8 +997,8 @@ String? _winnerSourceLabel(
   final winner = settled == null || settled[match] == true
       ? match.winner
       : null;
-  if (match.label == _autoAdvanceLabel) {
-    return winner?.name ?? _autoAdvanceLabel;
+  if (match.label == autoAdvanceLabel) {
+    return winner?.name ?? autoAdvanceLabel;
   }
   if (winner != null) {
     return winner.name;
@@ -1012,7 +1012,7 @@ String? _loserSourceLabel(
   Map<GroupMatch, int> matchNumbers, {
   Map<GroupMatch, bool>? settled,
 }) {
-  if (match == null || match.label == _autoAdvanceLabel) {
+  if (match == null || match.label == autoAdvanceLabel) {
     return null;
   }
   final loser = settled == null || settled[match] == true ? match.loser : null;
@@ -1113,8 +1113,8 @@ class _DoubleEliminationBracketView extends StatelessWidget {
     final winnersRounds = _doubleBracketRounds(_doubleWinnersPrefix);
     final losersRounds = _doubleBracketRounds(_doubleLosersPrefix);
     final finalMatches = [
-      ..._matchesWithLabel(stage.rounds, _doubleGrandFinalLabel),
-      ..._matchesWithLabel(stage.rounds, _doubleResetFinalLabel),
+      ...matchesWithLabel(stage.rounds, _doubleGrandFinalLabel),
+      ...matchesWithLabel(stage.rounds, _doubleResetFinalLabel),
     ];
 
     return _DoubleEliminationBracketViewport(
@@ -1218,7 +1218,7 @@ class _DoubleEliminationBracketView extends StatelessWidget {
       for (var roundNumber = 1; roundNumber <= highestRound; roundNumber++)
         prefix == _doubleWinnersPrefix
             ? _doubleWinnersRoundMatches(stage.rounds, roundNumber)
-            : _matchesWithLabel(stage.rounds, _doubleLosersLabel(roundNumber)),
+            : matchesWithLabel(stage.rounds, _doubleLosersLabel(roundNumber)),
     ];
   }
 
@@ -1407,7 +1407,7 @@ class _TripleEliminationBracketViewState
   }
 
   Widget _eliminationTree(BuildContext context) {
-    final finalMatches = _matchesWithLabel(stage.rounds, _tripleFinalLabel);
+    final finalMatches = matchesWithLabel(stage.rounds, _tripleFinalLabel);
     final levels = [
       for (
         var lossCount = 2;
@@ -1471,7 +1471,7 @@ class _TripleEliminationBracketViewState
     final rounds = <List<GroupMatch>>[];
     var roundNumber = 1;
     while (true) {
-      final matches = _matchesWithLabel(
+      final matches = matchesWithLabel(
         stage.rounds,
         _lossLevelMatchLabel(lossCount, roundNumber),
       );
@@ -2418,7 +2418,7 @@ bool _isRealBracketPlayer(TournamentPlayer? player) {
   return name.isNotEmpty &&
       name != 'Freilos' &&
       name != 'offen' &&
-      name != _autoAdvanceLabel &&
+      name != autoAdvanceLabel &&
       !name.startsWith('Gewinner Spiel ') &&
       !name.startsWith('Verlierer Spiel ');
 }

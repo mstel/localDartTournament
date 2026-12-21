@@ -9,6 +9,8 @@ import '../../../domain/tournament_flow_priority_settings.dart';
 import '../../../domain/knockout_round_names.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../domain/tournament_activity_entry.dart';
+import '../../../domain/engines/group_tie_breaker_engine.dart';
+import '../../../domain/engines/general_tie_resolution_engine.dart';
 import '../../../application/result_entry_performance_trace.dart';
 import 'best_of_comparison_table.dart';
 import 'brackets/knockout_seeding_mode_label.dart';
@@ -39,6 +41,8 @@ class StageResultsSplitView extends StatefulWidget {
     this.onSwapSlot,
     this.onOpenMatch,
     this.onStartSimulationMatch,
+    this.onResolveGeneralTie,
+    this.onResolveCrossGroupTie,
     this.phaseActions,
     this.focusMatch,
     this.runningMatches = const {},
@@ -65,6 +69,16 @@ class StageResultsSplitView extends StatefulWidget {
   final void Function(int fromSlotIndex, int toSlotIndex)? onSwapSlot;
   final ValueChanged<GroupMatch>? onOpenMatch;
   final FutureOr<void> Function(GroupMatch match)? onStartSimulationMatch;
+  final Future<void> Function(
+    TournamentGroup group,
+    List<TournamentPlayer> participants,
+  )?
+  onResolveGeneralTie;
+  final Future<void> Function(
+    GroupTournamentRunStage stage,
+    List<BestOfCandidate> candidates,
+  )?
+  onResolveCrossGroupTie;
   final Widget? phaseActions;
   final GroupMatch? focusMatch;
   final Set<GroupMatch> runningMatches;
@@ -172,7 +186,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
               selectedNames.contains(individual.name.trim().toLowerCase()),
         );
 
-    if (match.isKratzer) {
+    if (match.isKratzer || (match.isDecider && match.players.isNotEmpty)) {
       return match.players.any(includesSelectedPlayer);
     }
     return (match.homePlayer != null &&
@@ -249,32 +263,94 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           orderedMatchesByGroup: _orderedMatchesByGroup(stage),
         );
 
-        if (showStandingsTab) return matchesSection;
+        if (showStandingsTab) {
+          return SingleChildScrollView(child: matchesSection);
+        }
 
         if (isWide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 2/3 column on the left for matches (unfolded, direct access)
-              Expanded(flex: 2, child: matchesSection),
-              const SizedBox(width: 16),
-              // 1/3 column on the right for standings / tables
-              Expanded(flex: 1, child: standingsSection),
-            ],
+          return SingleChildScrollView(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 2/3 column on the left for matches (unfolded, direct access)
+                Expanded(flex: 2, child: matchesSection),
+                const SizedBox(width: 16),
+                // 1/3 column on the right for standings / tables
+                Expanded(flex: 1, child: standingsSection),
+              ],
+            ),
           );
         }
 
         // On mobile / narrow screens, stack vertically
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            matchesSection,
-            const SizedBox(height: 20),
-            standingsSection,
-          ],
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              matchesSection,
+              const SizedBox(height: 20),
+              standingsSection,
+            ],
+          ),
         );
       },
     );
+  }
+
+  List<(int, List<TournamentPlayer>)> _generalTieClusters(
+    GroupTournamentRunStage stage,
+    TournamentGroup group,
+    int groupNumber,
+    List<PlayerStanding> standings,
+  ) {
+    if (group.matches.any((match) => match.hasPlayers && !match.isResolved)) {
+      return const [];
+    }
+
+    final clusters = <(int, List<TournamentPlayer>)>[];
+    var start = 0;
+    while (start < standings.length) {
+      var end = start + 1;
+      while (end < standings.length &&
+          const GroupTieBreakerEngine().compare(
+                standings[start],
+                standings[end],
+                stage.tieBreakers,
+                matches: group.matches,
+                group: group,
+                standings: standings,
+              ) ==
+              0) {
+        end++;
+      }
+      if (end - start > 1) {
+        final participants = standings
+            .sublist(start, end)
+            .map((standing) => standing.player)
+            .toList();
+        final alreadyResolved = participants.every(
+          (player) => group.tieManualOrder.contains(player.tournamentIdentity),
+        );
+        final sameAdvancementStatus =
+            stage.qualificationPlan == null ||
+            Iterable<int>.generate(end - start - 1).every(
+              (offset) =>
+                  stage.qualificationPlan!.statusFor(
+                    groupNumber,
+                    start + offset + 1,
+                  ) ==
+                  stage.qualificationPlan!.statusFor(
+                    groupNumber,
+                    start + offset + 2,
+                  ),
+            );
+        if (sameAdvancementStatus && !alreadyResolved) {
+          clusters.add((start + 1, participants));
+        }
+      }
+      start = end;
+    }
+    return clusters;
   }
 
   Map<TournamentGroup, List<GroupMatch>> _orderedMatchesByGroup(
@@ -930,6 +1006,64 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
                       ],
                     ),
                   ),
+                  if (!_showTeamComparison &&
+                      query.isEmpty &&
+                      widget.canEditResults &&
+                      widget.onResolveGeneralTie != null &&
+                      standingsByGroup.containsKey(stage.groups[index]))
+                    Builder(
+                      builder: (context) {
+                        final clusters = _generalTieClusters(
+                          stage,
+                          stage.groups[index],
+                          index + 1,
+                          standingsByGroup[stage.groups[index]]!,
+                        );
+                        final stageIndex =
+                            widget.tournament?.runStages.indexOf(stage) ?? -1;
+                        final mode =
+                            stageIndex >= 0 &&
+                                stageIndex < widget.tournament!.stages.length
+                            ? widget
+                                  .tournament!
+                                  .stages[stageIndex]
+                                  .generalTieResolutionMode
+                            : 'random';
+                        if (clusters.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final cluster in clusters)
+                                OutlinedButton.icon(
+                                  key: ValueKey(
+                                    'general-tie-${index + 1}-${cluster.$1}',
+                                  ),
+                                  onPressed: () => widget.onResolveGeneralTie!(
+                                    stage.groups[index],
+                                    cluster.$2,
+                                  ),
+                                  icon: Icon(switch (mode) {
+                                    'manual' => Icons.reorder,
+                                    'direct_decider' => Icons.sports,
+                                    _ => Icons.shuffle,
+                                  }),
+                                  label: Text(switch (mode) {
+                                    'manual' =>
+                                      'Gleichstand auf Platz ${cluster.$1} ordnen',
+                                    'direct_decider' =>
+                                      'Stechen um Platz ${cluster.$1} ansetzen',
+                                    _ =>
+                                      'Gleichstand auf Platz ${cluster.$1} auslosen',
+                                  }),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   if (query.isNotEmpty &&
                       standingsByGroup[stage.groups[index]]!.where((standing) {
                         final player = standing.player;
@@ -980,8 +1114,38 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           BestOfComparisonTable(
             stage: stage,
             standingsByGroup: standingsByGroup,
+            savedCrossGroupTieOrder: _savedCrossGroupTieOrderFor(stage),
+            generalTieResolutionMode: _generalTieResolutionModeFor(stage),
+            onResolveGeneralTie: widget.onResolveCrossGroupTie,
           ),
       ],
+    );
+  }
+
+  String _generalTieResolutionModeFor(GroupTournamentRunStage stage) {
+    final tournament = widget.tournament;
+    final stageIndex = tournament?.runStages.indexOf(stage) ?? -1;
+    if (tournament == null ||
+        stageIndex < 0 ||
+        stageIndex >= tournament.stages.length) {
+      return 'random';
+    }
+
+    return tournament.stages[stageIndex].generalTieResolutionMode;
+  }
+
+  List<String> _savedCrossGroupTieOrderFor(GroupTournamentRunStage stage) {
+    final tournament = widget.tournament;
+    final stageIndex = tournament?.runStages.indexOf(stage) ?? -1;
+    if (tournament == null ||
+        stageIndex < 0 ||
+        stageIndex >= tournament.runStages.length) {
+      return const [];
+    }
+    return const GeneralTieResolutionEngine().crossGroupOrder(
+      decisionLog: tournament.qualificationDecisionLog,
+      stageIndex: stageIndex,
+      stage: stage,
     );
   }
 

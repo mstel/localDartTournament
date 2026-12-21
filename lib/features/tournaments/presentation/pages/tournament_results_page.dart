@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import '../../../../shared/widgets/sport_menu.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
     show ProductionTournamentRuntime, TournamentRunPage;
@@ -5,12 +8,15 @@ import 'package:dart_tournament_manager/shared/widgets/adaptive_content.dart';
 import '../../../../shared/theme/tournament_display_palette.dart';
 import '../../domain/engines/placement_engine.dart';
 import '../../domain/engines/group_standings_engine.dart';
+import '../../domain/engines/general_tie_resolution_engine.dart';
 import '../../domain/knockout_round_names.dart';
 import '../../domain/tournament_format_planner.dart';
 import '../../domain/tournament_planning_parameters.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/tournament_models.dart';
+import '../../domain/qualification_decision_record.dart';
+import 'package:crypto/crypto.dart';
 import '../../data/app_database.dart';
 import '../../data/tournament_storage.dart';
 import '../../data/tournament_trash.dart';
@@ -357,6 +363,52 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
                   ranking: podium,
                   onPlayerTap: (stats) => _openPlayer(context, stats.player),
                 ),
+              if (summary.unresolvedFinalRankingTies.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Offene Gleichstände in der Endplatzierung',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final tie in summary.unresolvedFinalRankingTies)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: OutlinedButton.icon(
+                              onPressed: () => _resolveFinalRankingTie(tie),
+                              icon: Icon(
+                                tournament.stages.isNotEmpty &&
+                                        tournament
+                                                .stages
+                                                .last
+                                                .generalTieResolutionMode ==
+                                            'manual'
+                                    ? Icons.reorder
+                                    : tournament.stages.isNotEmpty &&
+                                          tournament
+                                                  .stages
+                                                  .last
+                                                  .generalTieResolutionMode ==
+                                              'direct_decider'
+                                    ? Icons.sports
+                                    : Icons.shuffle,
+                              ),
+                              label: Text(
+                                '${_finalTieActionLabel(tie)}: '
+                                '${tie.map((player) => player.name).join(' · ')}',
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               TournamentRankingAssignment(
                 tournament: tournament,
@@ -779,6 +831,263 @@ class _TournamentResultsPageState extends State<TournamentResultsPage> {
     );
   }
 
+  String _finalTieActionLabel(List<TournamentPlayer> participants) {
+    final mode = tournament.stages.isEmpty
+        ? 'random'
+        : tournament.stages.last.generalTieResolutionMode;
+    if (mode == 'manual') return 'Gleichstand manuell ordnen';
+    if (mode == 'direct_decider') {
+      final stage = tournament.runStages.lastOrNull;
+      if (stage is KnockoutTournamentRunStage &&
+          _finalRankingDecidersComplete(stage, participants)) {
+        return 'Stechen blieb gleich · manuell ordnen';
+      }
+      return 'Stechen ansetzen';
+    }
+    return 'Gleichstand auslosen';
+  }
+
+  Future<void> _resolveFinalRankingTie(
+    List<TournamentPlayer> participants,
+  ) async {
+    final stageIndex = tournament.runStages.length - 1;
+    if (stageIndex < 0 ||
+        stageIndex >= tournament.stages.length ||
+        tournament.runStages[stageIndex] is! KnockoutTournamentRunStage) {
+      return;
+    }
+    final stage =
+        tournament.runStages[stageIndex] as KnockoutTournamentRunStage;
+    final currentSummary = _TournamentResultSummary.fromTournament(tournament);
+    final participantIds = participants
+        .map((player) => player.tournamentIdentity)
+        .toSet();
+    final stillTied = currentSummary.unresolvedFinalRankingTies.any(
+      (tie) =>
+          tie.length == participantIds.length &&
+          tie.every(
+            (player) => participantIds.contains(player.tournamentIdentity),
+          ),
+    );
+    if (!stillTied) return;
+
+    final mode = tournament.stages[stageIndex].generalTieResolutionMode;
+    if (mode == 'direct_decider' &&
+        !_finalRankingDecidersComplete(stage, participants)) {
+      if (tournament.reopenedForCorrections) return;
+      final label = 'Allgemeines Stechen · Endplatz';
+      for (var first = 0; first < participants.length; first++) {
+        for (var second = first + 1; second < participants.length; second++) {
+          final home = participants[first];
+          final away = participants[second];
+          final alreadyExists = stage.placementMatches.any(
+            (match) =>
+                match.isDecider &&
+                match.label == label &&
+                ((match.homePlayer == home && match.awayPlayer == away) ||
+                    (match.homePlayer == away && match.awayPlayer == home)),
+          );
+          if (alreadyExists) continue;
+          stage.placementMatches.add(
+            GroupMatch(
+              homePlayer: home,
+              awayPlayer: away,
+              round: 100 + stage.rounds.length,
+              label: label,
+              isDecider: true,
+            ),
+          );
+        }
+      }
+      tournament.addActivity(
+        'tie_break_scheduled',
+        'Stechen um die Endplatzierung für '
+            '${participants.map((player) => player.name).join(', ')} angesetzt.',
+      );
+      await _reopenTournament();
+      return;
+    }
+
+    final engine = const GeneralTieResolutionEngine();
+    final seed = mode == 'random'
+        ? Random.secure().nextInt(0x7fffffff) + 1
+        : null;
+    final orderedIds = mode == 'random'
+        ? engine
+              .randomOrder(
+                candidates: participants,
+                seed: seed!,
+                identity: (player) => player.tournamentIdentity,
+              )
+              .map((player) => player.tournamentIdentity)
+              .toList()
+        : await _chooseFinalTieOrder(participants);
+    if (orderedIds == null || !mounted) return;
+
+    final previousRecords = List<QualificationDecisionRecord>.of(
+      tournament.qualificationDecisionLog,
+    );
+    final currentOrder = _TournamentResultSummary.finalRankingOrderFor(
+      tournament,
+      stageIndex,
+      stage,
+    );
+    final mergedOrder = [
+      ...currentOrder.where((id) => !participantIds.contains(id)),
+      ...orderedIds,
+    ];
+    tournament.qualificationDecisionLog.removeWhere(
+      (record) =>
+          record.stageIndex == stageIndex &&
+          record.action == 'general_final_rank',
+    );
+    tournament.qualificationDecisionLog.add(
+      QualificationDecisionRecord(
+        id: 'final-rank-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+        createdAt: DateTime.now().toUtc(),
+        stageIndex: stageIndex,
+        stageName: stage.name,
+        action: 'general_final_rank',
+        reason: mode == 'random'
+            ? 'Gespeicherte Auslosung der Endplatzierung'
+            : 'Manuelle Reihenfolge der Endplatzierung',
+        tieBreakers: const [],
+        participants: [
+          for (final player in participants)
+            QualificationDecisionParticipant(
+              playerId: player.tournamentIdentity,
+              playerName: player.name,
+              groupName: '',
+              place: 0,
+              activeValues: const {},
+            ),
+        ],
+        sourceFingerprint: _TournamentResultSummary.finalRankingFingerprint(
+          stage,
+        ),
+        seed: seed,
+        resolvedOrder: mergedOrder,
+      ),
+    );
+    try {
+      await TournamentRunController(
+        storage: widget.storage ?? TournamentStorage(),
+      ).saveProgressWithIntent(
+        tournament: tournament,
+        activeStageIndex: tournament.activeStageIndex,
+        completedStageIndexes: tournament.completedStageIndexes,
+      );
+      if (mounted) setState(() {});
+    } catch (error) {
+      tournament.qualificationDecisionLog
+        ..clear()
+        ..addAll(previousRecords);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gleichstand konnte nicht gespeichert werden: $error',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<List<String>?> _chooseFinalTieOrder(
+    List<TournamentPlayer> participants,
+  ) {
+    final ordered = List<TournamentPlayer>.of(participants);
+    return showDialog<List<String>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Endplatzierung manuell ordnen'),
+          content: SizedBox(
+            width: min(560, MediaQuery.sizeOf(context).width - 32),
+            height: min(480, MediaQuery.sizeOf(context).height * 0.6),
+            child: ReorderableListView.builder(
+              itemCount: ordered.length,
+              onReorderItem: (oldIndex, newIndex) {
+                setDialogState(() {
+                  final player = ordered.removeAt(oldIndex);
+                  ordered.insert(newIndex, player);
+                });
+              },
+              itemBuilder: (context, index) => ListTile(
+                key: ValueKey(ordered[index].tournamentIdentity),
+                leading: CircleAvatar(child: Text('${index + 1}')),
+                title: Text(ordered[index].name),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Nach oben',
+                      onPressed: index == 0
+                          ? null
+                          : () => setDialogState(() {
+                              final player = ordered.removeAt(index);
+                              ordered.insert(index - 1, player);
+                            }),
+                      icon: const Icon(Icons.arrow_upward),
+                    ),
+                    IconButton(
+                      tooltip: 'Nach unten',
+                      onPressed: index == ordered.length - 1
+                          ? null
+                          : () => setDialogState(() {
+                              final player = ordered.removeAt(index);
+                              ordered.insert(index + 1, player);
+                            }),
+                      icon: const Icon(Icons.arrow_downward),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(
+                ordered.map((player) => player.tournamentIdentity).toList(),
+              ),
+              child: const Text('Reihenfolge übernehmen'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _finalRankingDecidersComplete(
+    KnockoutTournamentRunStage stage,
+    List<TournamentPlayer> participants,
+  ) {
+    const label = 'Allgemeines Stechen · Endplatz';
+    for (var first = 0; first < participants.length; first++) {
+      for (var second = first + 1; second < participants.length; second++) {
+        final home = participants[first];
+        final away = participants[second];
+        final matches = stage.placementMatches.where(
+          (match) =>
+              match.isDecider &&
+              match.label == label &&
+              ((match.homePlayer == home && match.awayPlayer == away) ||
+                  (match.homePlayer == away && match.awayPlayer == home)),
+        );
+        if (matches.isEmpty || matches.any((match) => !match.hasResult)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   void _openPlayerList(BuildContext context, _TournamentResultSummary summary) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -1096,7 +1405,9 @@ class _TournamentPlayerResultsPageState
   Widget build(BuildContext context) {
     final matches = _resultMatches(widget.tournament)
         .where(
-          (entry) => entry.match.isKratzer
+          (entry) =>
+              entry.match.isKratzer ||
+                  (entry.match.isDecider && entry.match.players.isNotEmpty)
               ? entry.match.players.contains(widget.player)
               : entry.match.homePlayer?.name == widget.player.name ||
                     entry.match.awayPlayer?.name == widget.player.name,
@@ -1521,6 +1832,7 @@ class _TournamentResultSummary {
     required this.legCount,
     required this.playerCount,
     required this.rankingHint,
+    required this.unresolvedFinalRankingTies,
   });
 
   final List<_PlayerResultStats> ranking;
@@ -1528,6 +1840,7 @@ class _TournamentResultSummary {
   final int legCount;
   final int playerCount;
   final String rankingHint;
+  final List<List<TournamentPlayer>> unresolvedFinalRankingTies;
 
   int get maxLegs =>
       ranking.fold(0, (max, item) => item.legsFor > max ? item.legsFor : max);
@@ -1579,7 +1892,7 @@ class _TournamentResultSummary {
         : tournament.runStages.last;
     final native = tournament.importedArchive?.usesNativeLogic == true;
     final runtime = native ? ProductionTournamentRuntime(tournament) : null;
-    final finalStageRanking = finalStage is KnockoutTournamentRunStage
+    var finalStageRanking = finalStage is KnockoutTournamentRunStage
         ? PlacementEngine.applyRanking(
             runtime?.ranking(finalStage, const []) ??
                 _knockoutRanking(finalStage),
@@ -1602,6 +1915,29 @@ class _TournamentResultSummary {
               .map((standing) => standing.player)
               .toList()
         : const <TournamentPlayer>[];
+    var unresolvedFinalRankingTies = <List<TournamentPlayer>>[];
+    if (finalStage is KnockoutTournamentRunStage) {
+      final tieResolution = _knockoutRankingTies(finalStage, finalStageRanking);
+      finalStageRanking = _applyFinalRankingOrder(
+        tieResolution.ranking,
+        tieResolution.unresolved,
+        finalRankingOrderFor(
+          tournament,
+          tournament.runStages.length - 1,
+          finalStage,
+        ),
+      );
+      unresolvedFinalRankingTies = tieResolution.unresolved.where((tie) {
+        final order = finalRankingOrderFor(
+          tournament,
+          tournament.runStages.length - 1,
+          finalStage,
+        );
+        return !tie.every(
+          (player) => order.contains(player.tournamentIdentity),
+        );
+      }).toList();
+    }
     final ranking = <_PlayerResultStats>[];
     for (final player in finalStageRanking) {
       final entry = stats[player.name];
@@ -1617,6 +1953,7 @@ class _TournamentResultSummary {
       matchCount: matchCount,
       legCount: legCount,
       playerCount: tournament.players.length,
+      unresolvedFinalRankingTies: unresolvedFinalRankingTies,
       rankingHint: finalStage is KnockoutTournamentRunStage
           ? 'Die Platzierung folgt dem finalen KO-Baum; die Balken zeigen gewonnene Legs im gesamten Turnier.'
           : finalStage is GroupTournamentRunStage &&
@@ -1634,6 +1971,247 @@ class _TournamentResultSummary {
     final legs = b.legsFor.compareTo(a.legsFor);
     if (legs != 0) return legs;
     return a.player.name.compareTo(b.player.name);
+  }
+
+  static String finalRankingFingerprint(TournamentRunStage stage) {
+    final stageJson = switch (stage) {
+      GroupTournamentRunStage groupStage => groupStage.toJson(),
+      KnockoutTournamentRunStage knockoutStage => knockoutStage.toJson(),
+      _ => const <String, dynamic>{},
+    };
+    return sha256.convert(utf8.encode(jsonEncode(stageJson))).toString();
+  }
+
+  static List<String> finalRankingOrderFor(
+    CreatedTournament tournament,
+    int stageIndex,
+    TournamentRunStage stage,
+  ) {
+    final fingerprint = finalRankingFingerprint(stage);
+    for (
+      var index = tournament.qualificationDecisionLog.length - 1;
+      index >= 0;
+      index--
+    ) {
+      final record = tournament.qualificationDecisionLog[index];
+      if (record.stageIndex == stageIndex &&
+          record.action == 'general_final_rank' &&
+          record.sourceFingerprint == fingerprint) {
+        return record.resolvedOrder;
+      }
+    }
+    return const [];
+  }
+
+  static ({
+    List<TournamentPlayer> ranking,
+    List<List<TournamentPlayer>> unresolved,
+  })
+  _knockoutRankingTies(
+    KnockoutTournamentRunStage stage,
+    List<TournamentPlayer> baseRanking,
+  ) {
+    if (stage.isKratzer) {
+      final groups = <int, List<TournamentPlayer>>{};
+      for (final player in stage.participants) {
+        groups
+            .putIfAbsent(stage.livesRemainingFor(player), () => [])
+            .add(player);
+      }
+      return (
+        ranking: baseRanking,
+        unresolved: groups.values.where((group) => group.length > 1).toList(),
+      );
+    }
+
+    final losses = <String, int>{};
+    final lastRound = <String, int>{};
+    final playersById = <String, TournamentPlayer>{};
+    for (final match in stage.rounds.expand((round) => round)) {
+      if (!match.hasResult) continue;
+      final home = match.homePlayer;
+      final away = match.awayPlayer;
+      if (home != null) playersById[home.tournamentIdentity] = home;
+      if (away != null) playersById[away.tournamentIdentity] = away;
+      final winner = match.winner;
+      final loser = match.loser;
+      if (winner != null) lastRound[winner.tournamentIdentity] = match.round;
+      if (loser != null) {
+        final id = loser.tournamentIdentity;
+        losses[id] = (losses[id] ?? 0) + 1;
+        lastRound[id] = match.round;
+      }
+    }
+
+    final finalMatch =
+        stage.rounds.isNotEmpty &&
+            stage.rounds.last.length == 1 &&
+            stage.rounds.last.single.hasResult
+        ? stage.rounds.last.single
+        : null;
+    final decidedByPlacement = stage.placementMatches
+        .where((match) => match.isResolved && match.placementRank != null)
+        .expand(
+          (match) => [
+            if (match.homePlayer != null) match.homePlayer!,
+            if (match.awayPlayer != null) match.awayPlayer!,
+          ],
+        )
+        .map((player) => player.tournamentIdentity)
+        .toSet();
+    final finalists = {
+      if (finalMatch?.homePlayer != null)
+        finalMatch!.homePlayer!.tournamentIdentity,
+      if (finalMatch?.awayPlayer != null)
+        finalMatch!.awayPlayer!.tournamentIdentity,
+    };
+    final cohorts = <String, List<TournamentPlayer>>{};
+    for (final entry in playersById.entries) {
+      final id = entry.key;
+      if (finalists.contains(id) ||
+          decidedByPlacement.contains(id) ||
+          (losses[id] ?? 0) < stage.eliminationLossLimit) {
+        continue;
+      }
+      final key = '${losses[id]}|${lastRound[id] ?? 0}';
+      cohorts.putIfAbsent(key, () => []).add(entry.value);
+    }
+
+    final ranking = List<TournamentPlayer>.of(baseRanking);
+    final unresolved = <List<TournamentPlayer>>[];
+    for (final cohort in cohorts.values.where((group) => group.length > 1)) {
+      final deciderResults = _finalRankingDeciderResults(stage, cohort);
+      if (deciderResults.isEmpty) {
+        unresolved.add(cohort);
+        continue;
+      }
+      final ordered = [...cohort]
+        ..sort((a, b) {
+          final aStats = deciderResults[a.tournamentIdentity]!;
+          final bStats = deciderResults[b.tournamentIdentity]!;
+          final points = bStats.$1.compareTo(aStats.$1);
+          if (points != 0) return points;
+          final legDifference = bStats.$2.compareTo(aStats.$2);
+          if (legDifference != 0) return legDifference;
+          final legsFor = bStats.$3.compareTo(aStats.$3);
+          if (legsFor != 0) return legsFor;
+          return a.name.compareTo(b.name);
+        });
+      var start = 0;
+      while (start < ordered.length) {
+        var end = start + 1;
+        while (end < ordered.length &&
+            deciderResults[ordered[start].tournamentIdentity] ==
+                deciderResults[ordered[end].tournamentIdentity]) {
+          end++;
+        }
+        if (end - start > 1) unresolved.add(ordered.sublist(start, end));
+        start = end;
+      }
+      _replaceRankingPositions(ranking, cohort, ordered);
+    }
+    return (ranking: ranking, unresolved: unresolved);
+  }
+
+  static Map<String, (int, int, int)> _finalRankingDeciderResults(
+    KnockoutTournamentRunStage stage,
+    List<TournamentPlayer> participants,
+  ) {
+    const label = 'Allgemeines Stechen · Endplatz';
+    final ids = participants.map((player) => player.tournamentIdentity).toSet();
+    final points = <String, int>{for (final id in ids) id: 0};
+    final legsFor = <String, int>{for (final id in ids) id: 0};
+    final legsAgainst = <String, int>{for (final id in ids) id: 0};
+    var hasMatches = false;
+    for (final match in stage.placementMatches.where(
+      (match) => match.isDecider && match.label == label,
+    )) {
+      final home = match.homePlayer;
+      final away = match.awayPlayer;
+      if (home == null ||
+          away == null ||
+          !ids.contains(home.tournamentIdentity) ||
+          !ids.contains(away.tournamentIdentity)) {
+        continue;
+      }
+      hasMatches = true;
+      if (!match.hasResult) return const {};
+      final homeId = home.tournamentIdentity;
+      final awayId = away.tournamentIdentity;
+      final homeLegs = match.homeLegs ?? 0;
+      final awayLegs = match.awayLegs ?? 0;
+      legsFor[homeId] = legsFor[homeId]! + homeLegs;
+      legsAgainst[homeId] = legsAgainst[homeId]! + awayLegs;
+      legsFor[awayId] = legsFor[awayId]! + awayLegs;
+      legsAgainst[awayId] = legsAgainst[awayId]! + homeLegs;
+      if (match.winner == home) {
+        points[homeId] = points[homeId]! + 3;
+      } else if (match.winner == away) {
+        points[awayId] = points[awayId]! + 3;
+      } else {
+        points[homeId] = points[homeId]! + 1;
+        points[awayId] = points[awayId]! + 1;
+      }
+    }
+    if (!hasMatches) return const {};
+    for (var first = 0; first < participants.length; first++) {
+      for (var second = first + 1; second < participants.length; second++) {
+        final a = participants[first];
+        final b = participants[second];
+        if (!stage.placementMatches.any(
+          (match) =>
+              match.isDecider &&
+              match.label == label &&
+              ((match.homePlayer == a && match.awayPlayer == b) ||
+                  (match.homePlayer == b && match.awayPlayer == a)) &&
+              match.hasResult,
+        )) {
+          return const {};
+        }
+      }
+    }
+    return {
+      for (final id in ids)
+        id: (points[id]!, legsFor[id]! - legsAgainst[id]!, legsFor[id]!),
+    };
+  }
+
+  static void _replaceRankingPositions(
+    List<TournamentPlayer> ranking,
+    List<TournamentPlayer> cohort,
+    List<TournamentPlayer> ordered,
+  ) {
+    final ids = cohort.map((player) => player.tournamentIdentity).toSet();
+    final positions = [
+      for (var index = 0; index < ranking.length; index++)
+        if (ids.contains(ranking[index].tournamentIdentity)) index,
+    ];
+    for (
+      var index = 0;
+      index < positions.length && index < ordered.length;
+      index++
+    ) {
+      ranking[positions[index]] = ordered[index];
+    }
+  }
+
+  static List<TournamentPlayer> _applyFinalRankingOrder(
+    List<TournamentPlayer> ranking,
+    List<List<TournamentPlayer>> ties,
+    List<String> resolvedOrder,
+  ) {
+    final ordered = [...ranking];
+    for (final tie in ties) {
+      final tieIds = tie.map((player) => player.tournamentIdentity).toSet();
+      if (!tieIds.every(resolvedOrder.contains)) continue;
+      final tieOrder = [
+        for (final id in resolvedOrder)
+          for (final player in tie)
+            if (player.tournamentIdentity == id) player,
+      ];
+      _replaceRankingPositions(ordered, tie, tieOrder);
+    }
+    return ordered;
   }
 
   static List<GroupMatch> _matchesFor(TournamentRunStage stage) {

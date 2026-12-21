@@ -9,6 +9,9 @@ import 'package:dart_tournament_manager/features/tournaments/data/tournament_sto
 import 'package:dart_tournament_manager/features/tournaments/domain/imported_tournament_archive.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/statistics/presentation/widgets/player_performance_trend_chart.dart';
+import 'package:dart_tournament_manager/features/statistics/presentation/player_statistics_page.dart';
+import 'package:dart_tournament_manager/features/statistics/presentation/local_player_statistics_page.dart';
+import 'package:dart_tournament_manager/features/statistics/presentation/widgets/player_performance_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,20 +19,26 @@ class _YearReviewDatabase extends LocalAppDatabase {
   _YearReviewDatabase({
     this.performance = const [],
     this.importedPerformance = const [],
+    this.rankings = const [
+      LocalRanking(id: 'other', name: 'Club 2025'),
+      LocalRanking(
+        id: 'default',
+        name: 'DC Unzenberg 2026',
+        isDefaultForStatistics: true,
+      ),
+    ],
   });
 
   final List<PlayerMonthlyPerformance> performance;
   final List<MonthlyPlayerPerformance> importedPerformance;
+  final List<LocalRanking> rankings;
 
   @override
-  Future<List<LocalRanking>> loadLocalRankings() async => const [
-    LocalRanking(id: 'other', name: 'Club 2025'),
-    LocalRanking(
-      id: 'default',
-      name: 'DC Unzenberg 2026',
-      isDefaultForStatistics: true,
-    ),
-  ];
+  Future<List<LocalRanking>> loadLocalRankings() async => rankings;
+
+  @override
+  Future<List<LocalRanking>> loadRankingsForPlayer(String playerId) async =>
+      const [];
 
   @override
   Future<List<PlayerProfile>> loadPlayerProfiles() async => [
@@ -201,7 +210,38 @@ CreatedTournament _convertedChallongeWithBestPerformance() {
   );
 }
 
+Future<void> _pumpBriefly(WidgetTester tester) async {
+  for (var frame = 0; frame < 8; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
+  testWidgets('player statistics are searchable and alphabetically sorted', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: PlayerStatisticsPage(database: _YearReviewDatabase())),
+    );
+    await tester.pumpAndSettle();
+
+    final robin = tester.getTopLeft(find.text('Robin Teilnehmer')).dy;
+    final monthly = tester
+        .getTopLeft(find.text('Teilnehmer mit Vereinswerten'))
+        .dy;
+    final empty = tester
+        .getTopLeft(find.text('Teilnehmer ohne Messwerte'))
+        .dy;
+    expect(robin, lessThan(monthly));
+    expect(monthly, lessThan(empty));
+
+    await tester.enterText(find.byType(TextField), 'ohne');
+    await tester.pumpAndSettle();
+    expect(find.text('Teilnehmer ohne Messwerte'), findsOneWidget);
+    expect(find.text('Robin Teilnehmer'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('monthly club totals count each match and leg once', () async {
     final review = await RankingYearReviewService(
       database: _YearReviewDatabase(
@@ -232,7 +272,7 @@ void main() {
     expect(review.monthlyClubPerformance.single.weightedLegs, 16);
   });
 
-  testWidgets('year review selects default ranking and year from its name', (
+  testWidgets('year review defaults to all rankings and follows chosen year', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -243,23 +283,38 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
 
-    final rankingField = tester.widget<DropdownButtonFormField<LocalRanking>>(
-      find.byType(DropdownButtonFormField<LocalRanking>),
+    final rankingFieldFinder = find.byType(
+      DropdownButtonFormField<LocalRanking?>,
+    );
+    final rankingField = tester.widget<DropdownButtonFormField<LocalRanking?>>(
+      rankingFieldFinder,
     );
     final yearField = tester.widget<DropdownButtonFormField<int?>>(
       find.byType(DropdownButtonFormField<int?>),
     );
 
-    expect(rankingField.initialValue?.id, 'default');
-    expect(yearField.initialValue, 2026);
+    expect(rankingField.initialValue, isNull);
+    expect(yearField.initialValue, DateTime.now().year);
     expect(find.text('Jahr'), findsOneWidget);
     expect(
       tester.getBottomLeft(find.text('Jahr')).dy,
       lessThan(
         tester.getTopLeft(find.byType(DropdownButtonFormField<int?>)).dy,
       ),
+    );
+    await tester.tap(rankingFieldFinder);
+    await _pumpBriefly(tester);
+    await tester.tap(find.text('DC Unzenberg 2026').last);
+    await _pumpBriefly(tester);
+    expect(
+      tester
+          .widget<DropdownButtonFormField<int?>>(
+            find.byType(DropdownButtonFormField<int?>),
+          )
+          .initialValue,
+      2026,
     );
     expect(tester.takeException(), isNull);
   });
@@ -318,7 +373,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
 
     expect(find.text('Höchster Average'), findsOneWidget);
     expect(find.text('Höchstes Scoring'), findsOneWidget);
@@ -393,48 +448,48 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: RankingYearReviewPage(
+        home: LocalPlayerStatisticsPage(
+          name: 'Robin Teilnehmer',
+          profileIds: const {'player'},
           database: database,
           tournamentStorage: _YearReviewStorage(),
+          loadSpider: false,
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Nach Teilnehmer'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<PlayerProfile>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Robin Teilnehmer').last);
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
 
     final yearField = find.byType(DropdownButtonFormField<int?>);
     await tester.tap(yearField);
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
     await tester.tap(find.text('2025').last);
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
 
-    expect(find.text('Höchster Average'), findsOneWidget);
-    expect(find.text('Höchstes Scoring'), findsOneWidget);
-    expect(find.text('Höchste Checkout-Quote'), findsOneWidget);
-    expect(find.text('100.0'), findsWidgets);
-    expect(find.text('63.5'), findsWidgets);
-    expect(find.text('42.8 %'), findsWidgets);
+    final performanceSection = find.byType(PlayerPerformanceSection);
+    await tester.scrollUntilVisible(performanceSection, 300);
+    final rankingPerformance = tester
+        .widget<PlayerPerformanceSection>(performanceSection)
+        .performance
+        .map((entry) => (entry.year, entry.month, entry.average, entry.scoring))
+        .toList();
+    expect(rankingPerformance, isNotEmpty);
+    expect(rankingPerformance.every((entry) => entry.$1 == 2025), isTrue);
 
-    await tester.tap(yearField);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Gesamter Zeitraum').last);
-    await tester.pumpAndSettle();
-    expect(find.text('130.0'), findsWidgets);
-    expect(find.text('105.0'), findsWidgets);
-    expect(find.text('85.7 %'), findsWidgets);
+    final rankingField = find.byType(DropdownButtonFormField<String?>);
+    await tester.scrollUntilVisible(rankingField, -300);
+    await tester.tap(rankingField);
+    await _pumpBriefly(tester);
+    await tester.tap(find.text('DC Unzenberg 2026').last);
+    await _pumpBriefly(tester);
+    await tester.scrollUntilVisible(performanceSection, 300);
+    final filteredPerformance = tester
+        .widget<PlayerPerformanceSection>(performanceSection)
+        .performance
+        .map((entry) => (entry.year, entry.month, entry.average, entry.scoring))
+        .toList();
+    expect(filteredPerformance, rankingPerformance);
+    expect(find.text('Errungenschaften'), findsNothing);
 
-    final playerField = find.byType(DropdownButtonFormField<PlayerProfile>);
-    await tester.tap(playerField);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Teilnehmer ohne Messwerte').last);
-    await tester.pumpAndSettle();
-    expect(find.text('–'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
@@ -486,35 +541,26 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: RankingYearReviewPage(
-          database: _YearReviewDatabase(),
+        home: LocalPlayerStatisticsPage(
+          name: 'Robin Teilnehmer',
+          profileIds: const {'player'},
+          database: _YearReviewDatabase(rankings: const []),
           tournamentStorage: _YearReviewStorage(tournaments: [tournament]),
+          loadSpider: false,
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Nach Teilnehmer'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<PlayerProfile>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Robin Teilnehmer').last);
-    await tester.pumpAndSettle();
+    await _pumpBriefly(tester);
 
-    expect(find.text('Gesamter Zeitraum'), findsOneWidget);
+    expect(find.text('Jahr'), findsOneWidget);
     expect(find.text('1'), findsWidgets);
     expect(find.text('100.0 %'), findsOneWidget);
-    expect(find.text('75.0 %'), findsOneWidget);
-    expect(find.text('3 / 1'), findsOneWidget);
-    final chart = tester.widget<PlayerPerformanceTrendChart>(
-      find.byType(PlayerPerformanceTrendChart),
-    );
-    final tournamentMonth = chart.entries.singleWhere(
-      (entry) => entry.year == 2025,
-    );
-    expect(tournamentMonth.matches, 1);
-    expect(tournamentMonth.wins, 1);
-    expect(tournamentMonth.losses, 0);
-    expect(tournamentMonth.winRate, 100);
+    expect(find.text('Begegnungen gewonnen'), findsOneWidget);
+    expect(find.text('Siegquote Begegnungen'), findsOneWidget);
+    final yearField = find.byType(DropdownButtonFormField<int?>);
+    await tester.tap(yearField);
+    await _pumpBriefly(tester);
+    expect(find.text('Alle Jahre'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

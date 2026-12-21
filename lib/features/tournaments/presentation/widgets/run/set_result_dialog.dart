@@ -31,14 +31,22 @@ class _SetResultDialogState extends State<SetResultDialog> {
   String? selectedOutcomeWinner;
   bool recordBestPerformances = false;
   List<BestPerformance> bestPerformances = [];
+  late final TextEditingController outcomeReasonController;
   final _bestPerformanceKey = GlobalKey<BestPerformanceEditorState>();
+  bool get isSharedDecider =>
+      widget.match.isDecider && widget.match.players.isNotEmpty;
   @override
   void initState() {
     super.initState();
     bestPerformances = [...widget.match.bestPerformances];
-    selectedOutcome = widget.match.matchOutcome;
+    selectedOutcome = isSharedDecider
+        ? MatchOutcome.sharedDecider
+        : widget.match.matchOutcome;
     selectedOutcomeWinner = widget.match.outcomeWinnerParticipantId;
     recordBestPerformances = bestPerformances.isNotEmpty;
+    outcomeReasonController = TextEditingController(
+      text: widget.match.outcomeReason ?? '',
+    );
     fields = [
       for (final value in [
         widget.match.homeSets,
@@ -67,6 +75,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
     for (final field in fields) {
       field.dispose();
     }
+    outcomeReasonController.dispose();
     super.dispose();
   }
 
@@ -110,9 +119,19 @@ class _SetResultDialogState extends State<SetResultDialog> {
   void save() {
     if (selectedOutcome != MatchOutcome.regular &&
         selectedOutcome != MatchOutcome.draw) {
+      if (selectedOutcome == MatchOutcome.disqualified &&
+          outcomeReasonController.text.trim().isEmpty) {
+        setState(
+          () => error = 'Bitte bei einer Disqualifikation einen Grund angeben.',
+        );
+        return;
+      }
       final outcomeError = MatchResultPolicy.validateOutcome(
         outcome: selectedOutcome,
         winnerParticipantId: selectedOutcomeWinner,
+        outcomeReason: selectedOutcome == MatchOutcome.disqualified
+            ? outcomeReasonController.text.trim()
+            : null,
         match: widget.match,
         winnerRequired: widget.requiresWinner || widget.match.isDecider,
       );
@@ -124,6 +143,9 @@ class _SetResultDialogState extends State<SetResultDialog> {
         MatchResult.outcomeStatus(
           outcome: selectedOutcome,
           outcomeWinnerParticipantId: selectedOutcomeWinner,
+          outcomeReason: selectedOutcome == MatchOutcome.disqualified
+              ? outcomeReasonController.text.trim()
+              : null,
         ),
       );
       return;
@@ -245,24 +267,39 @@ class _SetResultDialogState extends State<SetResultDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (widget.allowAdministration)
+            if (widget.allowAdministration && !isSharedDecider)
               DropdownButtonFormField<MatchOutcome>(
                 key: const ValueKey('match-outcome-selector'),
                 initialValue: selectedOutcome,
                 decoration: const InputDecoration(labelText: 'Abschlussart'),
-                items: const [
+                items: [
                   DropdownMenuItem(
                     value: MatchOutcome.regular,
                     child: Text('Reguläres Ergebnis'),
                   ),
-                  DropdownMenuItem(
-                    value: MatchOutcome.walkover,
-                    child: Text('Walkover / Nichtantritt'),
-                  ),
-                  DropdownMenuItem(
-                    value: MatchOutcome.forfeit,
-                    child: Text('Aufgabe während des Matches'),
-                  ),
+                  if (widget.match.homePlayer != null ||
+                      widget.match.awayPlayer != null) ...[
+                    DropdownMenuItem(
+                      value: MatchOutcome.walkover,
+                      child: Text('Walkover / Nichtantritt'),
+                    ),
+                    DropdownMenuItem(
+                      value: MatchOutcome.forfeit,
+                      child: Text('Aufgabe während des Matches'),
+                    ),
+                    DropdownMenuItem(
+                      value: MatchOutcome.disqualified,
+                      child: Text('Disqualifikation · kein regulärer Sieg'),
+                    ),
+                  ],
+                  if (widget.match.isDecider &&
+                      widget.match.players.isNotEmpty &&
+                      widget.match.players.length >= 2 &&
+                      widget.match.players.length <= 4)
+                    DropdownMenuItem(
+                      value: MatchOutcome.sharedDecider,
+                      child: Text('Gemeinsames Stechen · Sieger auswählen'),
+                    ),
                   DropdownMenuItem(
                     value: MatchOutcome.abandoned,
                     child: Text('Abgebrochen · Wiederholung offen'),
@@ -277,9 +314,14 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   error = null;
                 }),
               ),
-            if (widget.allowAdministration &&
-                (selectedOutcome == MatchOutcome.walkover ||
-                    selectedOutcome == MatchOutcome.forfeit))
+            if (isSharedDecider)
+              const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
+            if (isSharedDecider ||
+                widget.allowAdministration &&
+                    (selectedOutcome == MatchOutcome.walkover ||
+                        selectedOutcome == MatchOutcome.forfeit ||
+                        selectedOutcome == MatchOutcome.disqualified ||
+                        selectedOutcome == MatchOutcome.sharedDecider))
               DropdownButtonFormField<String>(
                 key: const ValueKey('match-outcome-winner-selector'),
                 initialValue: selectedOutcomeWinner,
@@ -288,6 +330,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   for (final player in [
                     widget.match.homePlayer,
                     widget.match.awayPlayer,
+                    ...widget.match.players,
                   ])
                     if (player != null)
                       DropdownMenuItem(
@@ -300,21 +343,38 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   error = null;
                 }),
               ),
-            Text(widget.format.label),
-            const SizedBox(height: 16),
-            scoreRow('Gewonnene Sets', 0),
-            const SizedBox(height: 16),
-            scoreRow('Gewonnene Legs insgesamt (für die Tabelle)', 2),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: recordBestPerformances,
-              title: const Text('Bestleistung erfassen'),
-              onChanged: (value) => setState(() {
-                recordBestPerformances = value ?? false;
-                if (!recordBestPerformances) bestPerformances = [];
-              }),
-            ),
-            if (recordBestPerformances)
+            if (selectedOutcome == MatchOutcome.disqualified)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextField(
+                  key: const ValueKey('match-outcome-reason'),
+                  controller: outcomeReasonController,
+                  decoration: const InputDecoration(
+                    labelText: 'Grund der Disqualifikation',
+                    hintText: 'Optionaler Hinweis, Pflichtangabe',
+                  ),
+                  maxLines: 2,
+                  onChanged: (_) => setState(() => error = null),
+                ),
+              ),
+            if (!isSharedDecider) Text(widget.format.label),
+            if (!isSharedDecider) ...[
+              const SizedBox(height: 16),
+              scoreRow('Gewonnene Sets', 0),
+              const SizedBox(height: 16),
+              scoreRow('Gewonnene Legs insgesamt (für die Tabelle)', 2),
+            ],
+            if (!isSharedDecider)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: recordBestPerformances,
+                title: const Text('Bestleistung erfassen'),
+                onChanged: (value) => setState(() {
+                  recordBestPerformances = value ?? false;
+                  if (!recordBestPerformances) bestPerformances = [];
+                }),
+              ),
+            if (!isSharedDecider && recordBestPerformances)
               BestPerformanceEditor(
                 key: _bestPerformanceKey,
                 match: widget.match,

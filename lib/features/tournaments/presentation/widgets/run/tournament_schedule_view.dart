@@ -207,7 +207,9 @@ class TournamentScheduleView extends StatelessWidget {
                         DataCell(Text(row.round)),
                         DataCell(
                           Text(
-                            row.match.isKratzer
+                            row.match.isKratzer ||
+                                    (row.match.isDecider &&
+                                        row.match.players.isNotEmpty)
                                 ? row.match.players
                                       .map((player) => player.name)
                                       .join(' · ')
@@ -221,7 +223,9 @@ class TournamentScheduleView extends StatelessWidget {
                         ),
                         DataCell(
                           Text(
-                            row.match.isKratzer
+                            row.match.isKratzer ||
+                                    (row.match.isDecider &&
+                                        row.match.players.isNotEmpty)
                                 ? ''
                                 : row.match.awayPlayer?.name ?? 'Offen',
                           ),

@@ -30,6 +30,62 @@ String snapshot(List<List<GroupMatch>> rounds) => jsonEncode([
 ]);
 
 void main() {
+  test('planned triple-KO slots match generated brackets', () {
+    for (var lossLimit = 2; lossLimit <= 6; lossLimit++) {
+      for (var playerCount = 2; playerCount <= 17; playerCount++) {
+        final rounds = TripleKoEngine.build(
+          bracket(playerCount).first,
+          lossLimit: lossLimit,
+        );
+        expect(
+          TripleKoEngine.materializedMatchSlotCount(
+            playerCount,
+            lossLimit: lossLimit,
+          ),
+          rounds.fold<int>(0, (total, round) => total + round.length),
+          reason: '$playerCount players, $lossLimit losses',
+        );
+      }
+    }
+  });
+
+  test('triple-KO rejects a phase exceeding the slot cap', () {
+    final firstRound = [
+      for (var index = 0; index < 256; index++)
+        GroupMatch(round: 1, allowsBye: true),
+    ];
+
+    expect(() => TripleKoEngine.build(firstRound), throwsArgumentError);
+  });
+
+  test('final policy stops at one final or continues the life bracket', () {
+    for (final finalEndsTournament in [true, false]) {
+      final rounds = bracket(2);
+      rounds.first.single
+        ..homeLegs = 2
+        ..awayLegs = 1;
+      TripleKoEngine.advance(rounds, finalEndsTournament: finalEndsTournament);
+
+      rounds.last.single
+        ..homeLegs = 2
+        ..awayLegs = 1;
+      TripleKoEngine.advance(rounds, finalEndsTournament: finalEndsTournament);
+
+      final finals = rounds
+          .expand((round) => round)
+          .where((match) => match.label == tripleFinalLabel)
+          .toList();
+      expect(finals.first.hasResult, isTrue);
+      if (finalEndsTournament) {
+        expect(finals, hasLength(1));
+      } else {
+        expect(finals, hasLength(2));
+        expect(finals.last.hasPlayers, isTrue);
+        expect(finals.last.hasResult, isFalse);
+      }
+    }
+  });
+
   test('three losses eliminate each non-champion, including final comebacks', () {
     for (var count = 2; count <= 17; count++) {
       for (var seed = 0; seed < 12; seed++) {
