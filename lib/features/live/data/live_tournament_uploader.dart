@@ -7,6 +7,8 @@ abstract class LiveTournamentUploader {
 
   Future<void> uploadViewer(String path, String html);
 
+  Future<List<int>?> readJson(String path);
+
   Future<void> deleteJson(String path);
 }
 
@@ -30,6 +32,12 @@ class InMemoryLiveTournamentUploader implements LiveTournamentUploader {
   Future<void> uploadViewer(String path, String html) async {
     viewer[path] = html;
     viewerUploadCount++;
+  }
+
+  @override
+  Future<List<int>?> readJson(String path) async {
+    final bytes = json[path];
+    return bytes == null ? null : List<int>.unmodifiable(bytes);
   }
 
   @override

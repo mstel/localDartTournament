@@ -1,3 +1,4 @@
+
 # 5.4.1+198
 
 - **Updater:** Windows aktualisiert die Prozessinformationen unmittelbar vor
@@ -1802,3 +1803,20 @@ stehen in [`docs/releases/v1.0.4+4.md`](docs/releases/v1.0.4+4.md).
   Folgephasen, bestehende Paarungen und zurückgesetzte Ergebnisse/gestartete
   Partien angezeigt. Die Wiederherstellung bewahrt originalen Matchzustand
   und Annulationsdaten.
+# 5.4.2+199
+
+- **Live-Turniere:** Öffentliche Veröffentlichungen laufen nach mehr als zwei
+  Stunden ohne Ergebnis ein; ein aktives Turnier wird beim Ende oder beim
+  Schließen automatisch widerrufen. Mehrere gleichzeitig veröffentlichte
+  Turniere werden verhindert.
+- **Phasensimulation:** Austiege sind mit 0,5 % je Begegnung vorbelegt und
+  können als Rückzug oder Disqualifikation simuliert werden. Produktions- und
+  Simulatorpfad verwenden dieselbe Withdrawal-/Outcome-Logik.
+- **Ergebnisarten:** Walkover, Aufgabe, Disqualifikation, gemeinsames Stechen,
+  Abbruch und Annullierung sind in Wettbewerbswertung, Statistiken, Elo und
+  Bestleistungen nachvollziehbar getrennt.
+- **Swiss:** Die Dokumentation stimmt die Rundenzahl mit `SwissEngine.maximumRounds`
+  überein. Gerade Felder erlauben N−1, ungerade Felder N Runden.
+- **Betrieb:** Die technische Dokumentation beschreibt den zentralen Ein-
+  Gerätebetrieb ausdrücklich. Vollständiges serverseitiges Compare-and-Swap
+  über JSON- und SQLite-Mehrgeräteänderungen bleibt offen.

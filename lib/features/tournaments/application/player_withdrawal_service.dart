@@ -6,15 +6,17 @@ import 'order_of_play/order_of_play_controller.dart';
 class PlayerWithdrawalService {
   const PlayerWithdrawalService();
   static String key(TournamentPlayer p) => p.tournamentIdentity;
-  static PlayerWithdrawal? policy(CreatedTournament t, TournamentPlayer p) =>
-      t.withdrawals
-          .where((w) =>
-              w.playerKey == key(p) ||
-              // Older tournament files keyed local players by display name.
-              (p.participantId.isEmpty &&
-                  p.profileId == null &&
-                  w.playerKey == p.name))
-          .firstOrNull;
+  static PlayerWithdrawal? policy(CreatedTournament t, TournamentPlayer p) => t
+      .withdrawals
+      .where(
+        (w) =>
+            w.playerKey == key(p) ||
+            // Older tournament files keyed local players by display name.
+            (p.participantId.isEmpty &&
+                p.profileId == null &&
+                w.playerKey == p.name),
+      )
+      .firstOrNull;
 
   bool canRestore(PlayerWithdrawal withdrawal, int activeStageIndex) =>
       withdrawal.stageIndex == activeStageIndex;
@@ -77,7 +79,8 @@ class PlayerWithdrawalService {
       if (m.withdrawalSignature == signature) continue;
       final rules = [?home, ?away];
       if (m.hasResult && !rules.any((r) => r.retroactive)) continue;
-      final ignore = rules.any((r) => r.ignore);
+      final isDisqualified = rules.any((r) => r.isDisqualified);
+      final ignore = !isDisqualified && rules.any((r) => r.ignore);
       final wasPlayed = m.hasResult;
       m.withdrawalSignature = signature;
       m.withdrawalIgnored = ignore;
@@ -99,9 +102,12 @@ class PlayerWithdrawalService {
         m.isAnnulled = home != null && away != null;
         m.matchOutcome = m.isAnnulled
             ? MatchOutcome.voided
+            : isDisqualified
+            ? MatchOutcome.disqualified
             : wasPlayed
             ? MatchOutcome.forfeit
             : MatchOutcome.walkover;
+        m.outcomeReason = isDisqualified ? 'Simulierte Disqualifikation' : null;
         m.outcomeWinnerParticipantId = m.isAnnulled
             ? null
             : (home == null ? m.homePlayer : m.awayPlayer)?.tournamentIdentity;
@@ -125,6 +131,7 @@ class PlayerWithdrawalService {
     'isAnnulled': match.isAnnulled,
     'matchOutcome': match.matchOutcome.name,
     'outcomeWinnerParticipantId': match.outcomeWinnerParticipantId,
+    'outcomeReason': match.outcomeReason,
     'boardNumber': match.boardNumber,
     'startedAt': match.startedAt?.toUtc().toIso8601String(),
     'finishedAt': match.finishedAt?.toUtc().toIso8601String(),
@@ -154,6 +161,7 @@ class PlayerWithdrawalService {
       ..matchOutcome = _matchOutcome(snapshot['matchOutcome'])
       ..outcomeWinnerParticipantId =
           snapshot['outcomeWinnerParticipantId'] as String?
+      ..outcomeReason = snapshot['outcomeReason'] as String?
       ..boardNumber = snapshot['boardNumber'] as int?
       ..startedAt = _date(snapshot['startedAt'])
       ..finishedAt = _date(snapshot['finishedAt'])

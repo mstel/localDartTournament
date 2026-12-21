@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../application/live_tournament_config.dart';
 import '../application/live_tournament_publisher.dart';
+import '../application/live_tournament_window_close_guard.dart';
 import '../../tournaments/data/app_database.dart';
 import '../../tournaments/domain/tournament_models.dart';
 
@@ -50,19 +51,28 @@ class _LiveTournamentSettingsPanelState
           profiles: widget.profiles,
         );
         if (!mounted) return;
-        setState(() {
-          _status = switch (result.status) {
-            LivePublishStatus.published =>
-              'Veröffentlicht · ${_formatTime(result.generatedAt)}',
-            LivePublishStatus.notSignedIn =>
-              result.message ?? 'Nicht angemeldet.',
-            LivePublishStatus.disabled =>
-              result.message ?? 'Nicht veröffentlicht.',
-          };
-        });
+        if (!result.isPublished) {
+          await widget.onLiveVisibleChanged(false);
+          if (result.remoteCleared ||
+              result.status == LivePublishStatus.alreadyActive ||
+              result.status == LivePublishStatus.notSignedIn) {
+            await LiveTournamentWindowCloseGuard.instance.disable();
+          }
+          setState(() => _error = result.message ?? 'Nicht veröffentlicht.');
+        } else {
+          setState(
+            () =>
+                _status = 'Veröffentlicht · ${_formatTime(result.generatedAt)}',
+          );
+        }
       } else {
-        final deleted = await widget.publisher.unpublish();
+        final deleted = await widget.publisher.unpublish(
+          tournamentId: widget.tournament.id,
+        );
         if (!mounted) return;
+        if (deleted) {
+          await LiveTournamentWindowCloseGuard.instance.disable();
+        }
         setState(
           () => _status = deleted
               ? 'Live-Ansicht deaktiviert.'
@@ -89,16 +99,19 @@ class _LiveTournamentSettingsPanelState
         profiles: widget.profiles,
       );
       if (!mounted) return;
-      setState(() {
-        _status = switch (result.status) {
-          LivePublishStatus.published =>
-            'Aktualisiert · ${_formatTime(result.generatedAt)}',
-          LivePublishStatus.notSignedIn =>
-            result.message ?? 'Nicht angemeldet.',
-          LivePublishStatus.disabled =>
-            result.message ?? 'Nicht veröffentlicht.',
-        };
-      });
+      if (!result.isPublished) {
+        await widget.onLiveVisibleChanged(false);
+        if (result.remoteCleared ||
+            result.status == LivePublishStatus.alreadyActive ||
+            result.status == LivePublishStatus.notSignedIn) {
+          await LiveTournamentWindowCloseGuard.instance.disable();
+        }
+        setState(() => _error = result.message ?? 'Nicht veröffentlicht.');
+      } else {
+        setState(
+          () => _status = 'Aktualisiert · ${_formatTime(result.generatedAt)}',
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = 'Live-Veröffentlichung fehlgeschlagen: $error');

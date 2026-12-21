@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.4.1+198`
+**Zielstand:** Release `v5.4.2+199`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.4.1+198,
+> Diese Referenz beschreibt den Stand für v5.4.2+199,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -182,10 +182,13 @@ Oberfläche anbietet, ist zusätzlich anhand des Creation-Widgets zu prüfen.
 - Eine Swiss-Gruppe benötigt mindestens 3 Teilnehmende. Mehrere unabhängige
   Swiss-Gruppen sind möglich.
 - Die Rundenzahl wird vorab durch `groupRoundRobinRepeats` gespeichert und ist
-  aus Produktgründen auf `ceil(Teilnehmerzahl / 2)` begrenzt. Dies ist die
-  aktuell unterstützte Produktobergrenze, nicht das mathematische Maximum
-  wiederholungsfreier Swiss-Runden. Für `n` Teilnehmer sind je Runde
-  `floor(n / 2)` reale Partien plus ggf. ein Freilos vorgesehen.
+  durch `SwissEngine.maximumRounds` begrenzt. Gerade Teilnehmerzahlen sind auf
+  `N - 1`, ungerade auf `N` Runden beschränkt. Dadurch kann jeder mögliche
+  Gegner mindestens einmal eingeplant werden; Wiederholungen bleiben möglich,
+  wenn keine vollständige wiederholungsfreie Paarung gefunden wird. Zusätzlich
+  begrenzen 500 vorab angelegte Match-Slots die tatsächliche Materialisierung
+  pro Phase. Für `n` Teilnehmer sind je Runde `floor(n / 2)` reale Partien
+  plus ggf. ein Freilos vorgesehen.
 - Sieg: 3 Matchpunkte; Unentschieden: je 1 Punkt; Niederlage: 0. Ein Freilos
   vergibt 3 Punkte, erhöht aber weder gespielte Partien noch Legs.
 - Die nächste Runde wird erst gepaart, wenn alle Partien der vorigen Runde
@@ -662,6 +665,34 @@ sich mit „Mit anderem Seed simulieren“ eine weitere Vorschau erzeugen.
 Zurücksetzen, Undo, Fortschritt und Übernahme müssen die Vorschau-/Tabellen-
 Caches invalidieren.
 
+Die Simulation kann eine Austiegswahrscheinlichkeit je abgeschlossener
+Begegnung einstellen. Der Standard beträgt `0,5 %` und entspricht im Mittel
+einem Ausstieg je 200 Begegnungen. Auswählbar sind Rückzug mit Wertung/Nicht-
+Wertung der offenen oder aller betroffenen Spiele sowie Disqualifikation
+offener Spiele. Die simulierten Ausstiege verwenden denselben
+`PlayerWithdrawalService` und dieselben Match-Outcome-Pfade wie die
+Produktionsleitung. Undo und wiederholtes Anwenden stellen Match-Ergebnisse,
+Teilnehmerstatus und bestehende Bestleistungen kontrolliert wieder her.
+
+Ergebnisarten werden getrennt ausgewertet:
+
+| Ergebnisart | Wettbewerbswertung | Wettbewerbsstatistik | Bestleistungen | Elo |
+|---|---|---|---|---|
+| Regulär | Sieger/Niederlage | Vollständig | Tatsächlich erzielt | Normal |
+| Unentschieden | Je 1 Matchpunkt | Unentschieden | Tatsächlich erzielt | Unentschieden |
+| Walkover | 3:0 Matchpunkte | Walkover-Sieg/Niederlage | Keine neuen | Keine Änderung |
+| Aufgabe | 3:0 Matchpunkte | Aufgabe-Sieg/Niederlage | Bereits erzielt bleiben erhalten | Normal, wenn Match begonnen |
+| Disqualifiziert | 3:0 Matchpunkte | DQ-Sieg/Niederlage | Bereits erzielt bleiben erhalten | Keine Änderung |
+| Gemeinsames Stechen | Nur Gleichstandsentscheidung | Nicht regulär | Tatsächlich erzielt darf zählen | Keine Änderung |
+| Abgebrochen | Noch keine Wertung | Noch keine Wertung | Tatsächlich erzielte dürfen erhalten bleiben | Keine Änderung |
+| Annulliert | Keine Wertung | Keine Wertung | Nur nachvollziehbar tatsächlich gespielte Leistungen erhalten | Keine Änderung |
+
+Gewertete Begegnungen und tatsächlich gespielte Matches werden getrennt
+gezählt. Damit bleiben Walkover, Aufgabe und Disqualifikation als eigene
+Siege/Niederlagen auswertbar. Ergebnisänderungen löschen vorhandene manuelle
+monatliche Leistungswerte nicht automatisch; Bestleistungen werden aus einem
+gesicherten Matchbestand nachvollziehbar ergänzt.
+
 ## 10. Zweitmonitor und Live-Präsentation
 
 Der Zweitmonitor kann ein konfigurierbares Layout aus Widgets anzeigen.
@@ -703,6 +734,24 @@ JavaScript-Viewer daher nicht hosten. Die Ansicht ist nicht derselbe Bildschirm
 wie der lokale Zweitmonitor. Siehe
 [live_tournament.md](live_tournament.md).
 
+Ein Live-Payload ist höchstens zwei Stunden ohne neues Ergebnis gültig.
+Die App veröffentlicht nur ein Turnier gleichzeitig, deaktiviert das
+Live-Kennzeichen beim Turnierende und blockiert das Schließen des Fensters,
+während der entfernte Widerruf noch aussteht. Beim Start anderer Turniere
+gibt es einen Konflikt hinweis. Die öffentliche Viewer-Datei blendet abgelaufene
+Payloads aus; der robuste serverseitige Widerruf hängt weiterhin vom Login und
+von der Löschfähigkeit des Supabase-Buckets ab.
+
+Die Anwendung ist in der aktuellen Verfassung für den zentralen Betrieb an
+einem Gerät konzipiert. Lokale Dateien, SQLite-Daten, aktive Workspace-Revision,
+Desktopfenster und Live-Steuerung werden nicht als transaktionaler Mehrgeräte-
+Kollaborationdienst angeboten. Mehrere Geräte können denselben Account verwenden,
+aber konkurrierende lokale Änderungen werden nicht vollständig
+serverseitig mit Compare-and-Swap über JSON-Archiv und SQLite-Abstand
+absichert. Diese Einschränkung betrifft auch Live-Löschung und
+Arbeitsbereich-Synchronisation; für Turnierleitung und Datenerfassung ist
+ein zentraler aktiver Rechner vorgesehen.
+
 ## 11. Speicherung, Migration und Rückverfolgbarkeit
 
 `TournamentStorage` speichert Turniere in einem versionierten JSON-Dokument.
@@ -731,7 +780,7 @@ Supabase-Projekt ausgeführt werden.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.4.1+198`.
+- `pubspec.yaml` Release-Version: `5.4.2+199`.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.

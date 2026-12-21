@@ -8,12 +8,14 @@ class PlayerWithdrawal {
     this.stageIndex,
     this.countForRanking = false,
     this.countOpponentsForRanking = true,
+    this.isDisqualified = false,
   });
   final String playerKey;
   final WithdrawalResultMode mode;
   final DateTime createdAt;
   final int? stageIndex;
   final bool countForRanking, countOpponentsForRanking;
+  final bool isDisqualified;
   bool get retroactive =>
       mode == WithdrawalResultMode.loseAll ||
       mode == WithdrawalResultMode.ignoreAll;
@@ -21,17 +23,18 @@ class PlayerWithdrawal {
       mode == WithdrawalResultMode.ignoreAll ||
       mode == WithdrawalResultMode.ignoreOpen;
   Map<String, dynamic> toJson() => {
-    'version': 2,
+    'version': 3,
     'playerKey': playerKey,
     'mode': mode.name,
     'createdAt': createdAt.toUtc().toIso8601String(),
     if (stageIndex != null) 'stageIndex': stageIndex,
     'countForRanking': countForRanking,
     'countOpponentsForRanking': countOpponentsForRanking,
+    'isDisqualified': isDisqualified,
   };
   factory PlayerWithdrawal.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
-    if (version != 1 && version != 2) {
+    if (version != 1 && version != 2 && version != 3) {
       throw const FormatException('Unbekannte Ausstiegsversion');
     }
     return PlayerWithdrawal(
@@ -41,6 +44,7 @@ class PlayerWithdrawal {
       stageIndex: json['stageIndex'] as int?,
       countForRanking: json['countForRanking'] == true,
       countOpponentsForRanking: json['countOpponentsForRanking'] != false,
+      isDisqualified: json['isDisqualified'] == true,
     );
   }
 }

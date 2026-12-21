@@ -27,6 +27,22 @@ typedef _EloReplayResult = ({
   Map<String, LocalEloMatchDelta> matchDeltas,
 });
 
+bool _countsForElo(GroupMatch match) {
+  if (match.isDecider) return false;
+  return switch (match.matchOutcome) {
+    MatchOutcome.regular || MatchOutcome.draw => true,
+    MatchOutcome.forfeit =>
+      match.startedAt != null ||
+          match.startedPlayers != null ||
+          match.bestPerformances.isNotEmpty,
+    MatchOutcome.walkover ||
+    MatchOutcome.disqualified ||
+    MatchOutcome.sharedDecider ||
+    MatchOutcome.abandoned ||
+    MatchOutcome.voided => false,
+  };
+}
+
 int eloDelta(
   int rating,
   int opponentRating,
@@ -190,6 +206,7 @@ class LocalEloCalculator {
             tournament,
           ).toList().asMap().entries)
             if (indexedMatch.value.hasResult &&
+                _countsForElo(indexedMatch.value) &&
                 !indexedMatch.value.hasTeamParticipant &&
                 indexedMatch.value.homePlayer != null &&
                 indexedMatch.value.awayPlayer != null &&

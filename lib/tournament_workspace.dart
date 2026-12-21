@@ -134,6 +134,7 @@ import 'features/tournaments/presentation/widgets/run/result_entry.dart';
 import 'features/tournaments/presentation/widgets/run/stage_controls.dart';
 import 'features/tournaments/presentation/widgets/run/best_performance_editor.dart';
 import 'features/live/application/live_tournament_publisher.dart';
+import 'features/live/application/live_tournament_window_close_guard.dart';
 import 'features/live/data/supabase_live_tournament_uploader.dart';
 import 'features/live/presentation/live_tournament_settings_panel.dart';
 import 'features/tournaments/presentation/widgets/run/stage_results_split_view.dart';

@@ -71,6 +71,9 @@ void main() {
     int maximumMinutes = 5,
     bool autoStartMatches = true,
     bool stopAtStageBoundary = false,
+    double dropoutProbabilityPercent = 0.5,
+    TournamentSimulationDropoutMode dropoutMode =
+        TournamentSimulationDropoutMode.loseOpen,
   }) => TournamentRunSimulation(
     source: source,
     planningParameters: planningParameters,
@@ -78,6 +81,8 @@ void main() {
     mode: mode,
     minimumMinutes: minimumMinutes,
     maximumMinutes: maximumMinutes,
+    dropoutProbabilityPercent: dropoutProbabilityPercent,
+    dropoutMode: dropoutMode,
     autoStartMatches: autoStartMatches,
     runtimeFactory: ProductionTournamentRuntime.new,
     stopAtStageBoundary: stopAtStageBoundary,
@@ -103,6 +108,53 @@ void main() {
       everyElement(predicate<GroupMatch>((match) => match.hasResult)),
     );
   });
+
+  test(
+    'simulated disqualification uses production withdrawal results and undo',
+    () {
+      final source = fixture();
+      final group =
+          (source.runStages.single as GroupTournamentRunStage).groups.single;
+      group.matches
+        ..clear()
+        ..addAll([
+          for (var home = 0; home < group.players.length; home++)
+            for (var away = home + 1; away < group.players.length; away++)
+              GroupMatch(
+                homePlayer: group.players[home],
+                awayPlayer: group.players[away],
+                round: 1,
+              ),
+        ]);
+      final run = simulation(
+        source,
+        42,
+        dropoutProbabilityPercent: 100,
+        dropoutMode: TournamentSimulationDropoutMode.disqualified,
+        stopAtStageBoundary: true,
+      );
+
+      expect(run.nextStep(), isTrue);
+      expect(run.tournament.withdrawals, hasLength(1));
+      expect(run.tournament.withdrawals.single.isDisqualified, isTrue);
+      final simulatedGroup =
+          (run.tournament.runStages.single as GroupTournamentRunStage)
+              .groups
+              .single;
+      expect(
+        simulatedGroup.matches.where(
+          (match) => match.matchOutcome == MatchOutcome.disqualified,
+        ),
+        isNotEmpty,
+      );
+      final afterStep = jsonEncode(run.tournament.toJson());
+
+      expect(run.undoLastStep(), isTrue);
+      expect(run.tournament.withdrawals, isEmpty);
+      expect(run.nextStep(), isTrue);
+      expect(jsonEncode(run.tournament.toJson()), afterStep);
+    },
+  );
 
   test('simulating a whole phase is undoable as one operation', () async {
     final run = simulation(

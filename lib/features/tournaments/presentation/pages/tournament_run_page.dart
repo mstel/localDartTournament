@@ -2125,8 +2125,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   final _simulationSeedController = TextEditingController(text: '42');
   final _simulationMinimumMinutesController = TextEditingController(text: '4');
   final _simulationMaximumMinutesController = TextEditingController(text: '15');
+  final _simulationDropoutPercentController = TextEditingController(
+    text: '0.5',
+  );
   TournamentRunSimulation? _simulation;
   TournamentSimulationMode _simulationMode = TournamentSimulationMode.fixedStep;
+  TournamentSimulationDropoutMode _simulationDropoutMode =
+      TournamentSimulationDropoutMode.loseOpen;
   bool _isSimulatingPhase = false;
   bool _savingTournamentNotes = false;
   late final TournamentStorage _tournamentStorage =
@@ -2151,6 +2156,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     _simulationSeedController.dispose();
     _simulationMinimumMinutesController.dispose();
     _simulationMaximumMinutesController.dispose();
+    _simulationDropoutPercentController.dispose();
     _runningRulesDraft?.dispose();
     final audioAnnouncementService = _audioAnnouncementService;
     if (audioAnnouncementService != null) {
@@ -2181,6 +2187,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     // gestartet worden sein; deshalb wird unabhängig von einer lokalen
     // Prozess-Referenz gepollt.
     _startSecondScreenInfoPolling();
+    if (widget.tournament.tournamentSettings.liveVisible) {
+      unawaited(
+        LiveTournamentWindowCloseGuard.instance.enable(
+          _unpublishBeforeWindowClose,
+        ),
+      );
+    }
     _livePublishTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => unawaited(_publishLiveIfEnabled()),
@@ -2550,7 +2563,28 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     if (!widget.tournament.tournamentSettings.liveVisible) return;
     try {
       await _loadLiveProfilesIfNeeded();
-      await _livePublisher.publish(widget.tournament, profiles: _liveProfiles);
+      final result = await _livePublisher.publish(
+        widget.tournament,
+        profiles: _liveProfiles,
+      );
+      if (result.isPublished ||
+          result.status == LivePublishStatus.notSignedIn) {
+        return;
+      }
+      widget.tournament.tournamentSettings = widget
+          .tournament
+          .tournamentSettings
+          .copyWith(liveVisible: false);
+      await _saveTournamentProgress();
+      if (result.remoteCleared ||
+          result.status == LivePublishStatus.alreadyActive) {
+        await LiveTournamentWindowCloseGuard.instance.disable();
+      }
+      if (mounted && result.message != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result.message!)));
+      }
     } catch (_) {
       // Periodic publishing must never disturb result entry; the settings
       // panel shows errors for an explicit publish.
@@ -2566,6 +2600,56 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     });
     if (value) await _loadLiveProfilesIfNeeded();
     await _saveTournamentSettings();
+    if (value) {
+      await LiveTournamentWindowCloseGuard.instance.enable(
+        _unpublishBeforeWindowClose,
+      );
+    }
+  }
+
+  Future<bool> _unpublishBeforeWindowClose() async {
+    try {
+      await _checkpoint();
+      final wasVisible = widget.tournament.tournamentSettings.liveVisible;
+      widget.tournament.tournamentSettings = widget
+          .tournament
+          .tournamentSettings
+          .copyWith(liveVisible: false);
+      await _saveTournamentProgress(propagateError: true);
+      final deleted = await _livePublisher.unpublish(
+        tournamentId: widget.tournament.id,
+      );
+      if (!deleted) {
+        widget.tournament.tournamentSettings = widget
+            .tournament
+            .tournamentSettings
+            .copyWith(liveVisible: wasVisible);
+        await _saveTournamentProgress(propagateError: true);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Live-Daten konnten nicht gelöscht werden. '
+                'Das Fenster bleibt geöffnet.',
+              ),
+            ),
+          );
+        }
+      }
+      return deleted;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Live-Daten konnten vor dem Schließen nicht deaktiviert werden: '
+              '$error',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   bool get _canStartSimulation =>
@@ -2600,7 +2684,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     _simulationSeedController.text = '$seed';
     final minimum = int.tryParse(_simulationMinimumMinutesController.text);
     final maximum = int.tryParse(_simulationMaximumMinutesController.text);
-    if (minimum == null || maximum == null) {
+    final dropoutPercent = double.tryParse(
+      _simulationDropoutPercentController.text.trim().replaceAll(',', '.'),
+    );
+    if (minimum == null || maximum == null || dropoutPercent == null) {
       _showSimulationError('Bitte Spieldauer gültig eingeben.');
       return;
     }
@@ -2613,6 +2700,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         mode: _simulationMode,
         minimumMinutes: minimum,
         maximumMinutes: maximum,
+        dropoutProbabilityPercent: dropoutPercent,
+        dropoutMode: _simulationDropoutMode,
         runtimeFactory: ProductionTournamentRuntime.new,
         stopAtStageBoundary: true,
       );
@@ -2696,14 +2785,25 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     });
   }
 
-  void _updateSimulationOptions({TournamentSimulationMode? mode}) {
+  void _updateSimulationOptions({
+    TournamentSimulationMode? mode,
+    TournamentSimulationDropoutMode? dropoutMode,
+  }) {
     final simulation = _simulation;
     if (simulation == null) return;
     final seed = int.tryParse(_simulationSeedController.text);
     final minimum = int.tryParse(_simulationMinimumMinutesController.text);
     final maximum = int.tryParse(_simulationMaximumMinutesController.text);
-    if (seed == null || minimum == null || maximum == null) {
-      _showSimulationError('Bitte Seed und Spieldauer gültig eingeben.');
+    final dropoutPercent = double.tryParse(
+      _simulationDropoutPercentController.text.trim().replaceAll(',', '.'),
+    );
+    if (seed == null ||
+        minimum == null ||
+        maximum == null ||
+        dropoutPercent == null) {
+      _showSimulationError(
+        'Bitte Seed, Spieldauer und Ausstiegswahrscheinlichkeit gültig eingeben.',
+      );
       return;
     }
     try {
@@ -2712,9 +2812,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         mode: mode ?? _simulationMode,
         minimumMinutes: minimum,
         maximumMinutes: maximum,
+        dropoutProbabilityPercent: dropoutPercent,
+        dropoutMode: dropoutMode ?? _simulationDropoutMode,
       );
       setState(() {
         if (mode != null) _simulationMode = mode;
+        if (dropoutMode != null) _simulationDropoutMode = dropoutMode;
       });
     } catch (error) {
       _showSimulationError('Simulationseinstellungen ungültig: $error');
@@ -2861,6 +2964,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           seedController: _simulationSeedController,
           minimumMinutesController: _simulationMinimumMinutesController,
           maximumMinutesController: _simulationMaximumMinutesController,
+          dropoutPercentController: _simulationDropoutPercentController,
+          dropoutMode: simulation.dropoutMode,
+          onDropoutModeChanged: (mode) =>
+              _updateSimulationOptions(dropoutMode: mode),
           autoStartMatches: simulation.autoStartMatches,
           onAutoStartMatchesChanged: (enabled) {
             simulation.setAutoStartMatches(enabled);
@@ -10917,6 +11024,12 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       return;
     }
     if (!hasPhaseAfterCompletion) {
+      if (widget.tournament.tournamentSettings.liveVisible) {
+        await _publishLiveIfEnabled();
+      }
+      if (!mounted) {
+        return;
+      }
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => TournamentResultsPage(tournament: widget.tournament),

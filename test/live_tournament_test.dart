@@ -28,7 +28,11 @@ PlayerProfile _lenaProfile() => PlayerProfile(
   isActive: true,
 );
 
-CreatedTournament _tournament({bool liveVisible = true}) {
+CreatedTournament _tournament({
+  bool liveVisible = true,
+  bool finished = false,
+  String id = 'live-test',
+}) {
   final lena = TournamentPlayer(
     profileId: 'p1',
     name: 'Lena Mustermann (Lollo)',
@@ -47,6 +51,7 @@ CreatedTournament _tournament({bool liveVisible = true}) {
     round: 1,
     homeLegs: 3,
     awayLegs: 1,
+    finishedAt: DateTime(2026, 11, 23, 19, 59),
     bestPerformances: const [
       BestPerformance(
         type: BestPerformanceType.score180,
@@ -84,14 +89,14 @@ CreatedTournament _tournament({bool liveVisible = true}) {
     tieBreakers: const ['points', 'legDifference'],
   );
   return CreatedTournament(
-    id: 'live-test',
+    id: id,
     name: 'Vereinsabend',
     players: [lena, tom],
     stages: [stage],
     runStages: [runStage],
     tournamentDate: DateTime(2026, 11, 23),
     startedAt: DateTime(2026, 11, 23, 18),
-    finishedAt: DateTime(2026, 11, 23, 20),
+    finishedAt: finished ? DateTime(2026, 11, 23, 20) : null,
   )..tournamentSettings = TournamentSettings(liveVisible: liveVisible);
 }
 
@@ -160,7 +165,10 @@ void main() {
 
   test('payload anonymises names and contains only allowed content', () {
     final profiles = {'p1': _lenaProfile()};
-    final payload = _fixedBuilder().build(_tournament(), profiles: profiles);
+    final payload = _fixedBuilder().build(
+      _tournament(finished: true),
+      profiles: profiles,
+    );
     final json = payload.toJson();
     final text = jsonEncode(json);
 
@@ -251,6 +259,84 @@ void main() {
     uploader.currentUserId = null;
     expect(await publisher.unpublish(), isFalse);
     expect(uploader.json, isNotEmpty);
+  });
+
+  test('only one active tournament can own the public channel', () async {
+    final uploader = InMemoryLiveTournamentUploader()
+      ..currentUserId = 'operator';
+    final publisher = LiveTournamentPublisher(
+      uploader: uploader,
+      builder: _fixedBuilder(),
+      viewerHtml: '<html>live</html>',
+    );
+    final firstTournament = _tournament();
+    expect(
+      (await publisher.publish(firstTournament)).status,
+      LivePublishStatus.published,
+    );
+    final secondTournament = _tournament(id: 'another-tournament');
+
+    final conflict = await publisher.publish(secondTournament);
+
+    expect(conflict.status, LivePublishStatus.alreadyActive);
+    expect(
+      jsonDecode(utf8.decode(uploader.json.values.single))['tournamentId'],
+      firstTournament.id,
+    );
+    expect(
+      await publisher.unpublish(tournamentId: secondTournament.id),
+      isFalse,
+    );
+  });
+
+  test('idle public tournaments expire after two hours', () async {
+    final tournament = _tournament();
+    final uploader = InMemoryLiveTournamentUploader()
+      ..currentUserId = 'operator';
+    final stalePayload = _fixedBuilder().build(tournament).toJson()
+      ..['lastResultAt'] = DateTime(
+        2026,
+        11,
+        23,
+        17,
+        59,
+      ).toUtc().toIso8601String();
+    uploader.json[LiveTournamentConfig.payloadObject] = utf8.encode(
+      jsonEncode(stalePayload),
+    );
+    final publisher = LiveTournamentPublisher(
+      uploader: uploader,
+      builder: _fixedBuilder(),
+      viewerHtml: '<html>live</html>',
+    );
+
+    final result = await publisher.publish(tournament);
+
+    expect(result.status, LivePublishStatus.idleExpired);
+    expect(result.remoteCleared, isTrue);
+    expect(uploader.json, isEmpty);
+  });
+
+  test('finished tournaments are unpublished immediately', () async {
+    final tournament = _tournament();
+    final uploader = InMemoryLiveTournamentUploader()
+      ..currentUserId = 'operator';
+    final publisher = LiveTournamentPublisher(
+      uploader: uploader,
+      builder: _fixedBuilder(),
+      viewerHtml: '<html>live</html>',
+    );
+    expect(
+      (await publisher.publish(tournament)).status,
+      LivePublishStatus.published,
+    );
+
+    tournament.finishedAt = DateTime(2026, 11, 23, 20);
+    final result = await publisher.publish(tournament);
+
+    expect(result.status, LivePublishStatus.finished);
+    expect(result.remoteCleared, isTrue);
+    expect(uploader.json, isEmpty);
   });
 
   testWidgets('live settings expose the exact label, URL and QR code', (

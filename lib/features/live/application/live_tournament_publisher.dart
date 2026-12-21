@@ -9,7 +9,14 @@ import '../data/live_tournament_uploader.dart';
 import 'live_tournament_config.dart';
 import 'live_tournament_payload_builder.dart';
 
-enum LivePublishStatus { published, disabled, notSignedIn }
+enum LivePublishStatus {
+  published,
+  disabled,
+  notSignedIn,
+  alreadyActive,
+  idleExpired,
+  finished,
+}
 
 class LivePublishResult {
   const LivePublishResult({
@@ -17,12 +24,14 @@ class LivePublishResult {
     this.url,
     this.generatedAt,
     this.message,
+    this.remoteCleared = false,
   });
 
   final LivePublishStatus status;
   final String? url;
   final DateTime? generatedAt;
   final String? message;
+  final bool remoteCleared;
 
   bool get isPublished => status == LivePublishStatus.published;
 }
@@ -40,8 +49,10 @@ class LiveTournamentPublisher {
   final LiveTournamentUploader _uploader;
   final LiveTournamentPayloadBuilder _builder;
   final String? _viewerHtml;
-  bool _payloadCleared = false;
   String? _lastPayloadHash;
+  String? _lastPublishedTournamentId;
+
+  static const idleTimeout = Duration(hours: 2);
 
   Future<LivePublishResult> publish(
     CreatedTournament tournament, {
@@ -49,16 +60,19 @@ class LiveTournamentPublisher {
     Map<String, PlayerProfile> profiles = const {},
   }) async {
     if (!tournament.tournamentSettings.liveVisible) {
-      final deleted = await _deleteIfNeeded(channel);
+      final deleted = await _deleteIfNeeded(
+        channel,
+        tournamentId: tournament.id,
+      );
       return LivePublishResult(
         status: LivePublishStatus.disabled,
+        remoteCleared: deleted,
         message: deleted
             ? null
             : 'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
                   'bleiben sie öffentlich; bitte anmelden.',
       );
     }
-    _payloadCleared = false;
     if (_uploader.currentUserId == null) {
       return const LivePublishResult(
         status: LivePublishStatus.notSignedIn,
@@ -66,18 +80,68 @@ class LiveTournamentPublisher {
       );
     }
 
-    await _ensureViewer(channel);
     final payload = _builder.build(
       tournament,
       channel: channel,
       profiles: profiles,
     );
+    if (tournament.finishedAt != null) {
+      final deleted = await _deleteIfNeeded(
+        channel,
+        tournamentId: tournament.id,
+      );
+      return LivePublishResult(
+        status: LivePublishStatus.finished,
+        remoteCleared: deleted,
+        message: deleted
+            ? 'Das Turnier ist beendet; die Live-Ansicht wurde deaktiviert.'
+            : 'Das Turnier ist beendet, aber die Live-Daten konnten nicht '
+                  'sicher gelöscht werden.',
+      );
+    }
+
+    final existingBytes = await _uploader.readJson(_payloadPath(channel));
+    if (existingBytes != null) {
+      final existing = _decodePayload(existingBytes);
+      final existingTournamentId = existing['tournamentId'] as String?;
+      final lastActivity = DateTime.tryParse(
+        (existing['lastResultAt'] ?? existing['generatedAt']) as String? ?? '',
+      );
+      final expired =
+          lastActivity != null &&
+          !payload.generatedAt.toUtc().isBefore(
+            lastActivity.toUtc().add(idleTimeout),
+          );
+      if (expired) {
+        await _uploader.deleteJson(_payloadPath(channel));
+        _lastPayloadHash = null;
+        if (existingTournamentId == tournament.id) {
+          return const LivePublishResult(
+            status: LivePublishStatus.idleExpired,
+            remoteCleared: true,
+            message:
+                'Seit über zwei Stunden wurde kein Ergebnis eingetragen; '
+                'die Live-Ansicht wurde deaktiviert.',
+          );
+        }
+      } else if (existingTournamentId != tournament.id) {
+        return const LivePublishResult(
+          status: LivePublishStatus.alreadyActive,
+          message:
+              'Ein anderes Turnier ist bereits live veröffentlicht. '
+              'Bitte deaktiviere zuerst dessen Live-Ansicht.',
+        );
+      }
+    }
+
+    await _ensureViewer(channel);
     final bytes = utf8.encode(jsonEncode(payload.toJson()));
     final hash = sha256.convert(bytes).toString();
     if (hash != _lastPayloadHash) {
       await _uploader.uploadJson(_payloadPath(channel), bytes);
       _lastPayloadHash = hash;
     }
+    _lastPublishedTournamentId = tournament.id;
     return LivePublishResult(
       status: LivePublishStatus.published,
       url: LiveTournamentConfig.viewerUrl,
@@ -85,16 +149,37 @@ class LiveTournamentPublisher {
     );
   }
 
-  Future<bool> unpublish({String channel = LiveTournamentConfig.channel}) =>
-      _deleteIfNeeded(channel);
+  Future<bool> unpublish({
+    String channel = LiveTournamentConfig.channel,
+    String? tournamentId,
+  }) => _deleteIfNeeded(channel, tournamentId: tournamentId);
 
-  Future<bool> _deleteIfNeeded(String channel) async {
-    if (_payloadCleared) return true;
+  Future<bool> _deleteIfNeeded(String channel, {String? tournamentId}) async {
     if (_uploader.currentUserId == null) return false;
-    await _uploader.deleteJson(_payloadPath(channel));
+    final path = _payloadPath(channel);
+    final bytes = await _uploader.readJson(path);
+    if (bytes == null) {
+      _lastPayloadHash = null;
+      return true;
+    }
+    final publishedTournamentId = _decodePayload(bytes)['tournamentId'];
+    final expectedTournamentId = tournamentId ?? _lastPublishedTournamentId;
+    if (expectedTournamentId == null ||
+        publishedTournamentId != expectedTournamentId) {
+      return false;
+    }
+    await _uploader.deleteJson(path);
     _lastPayloadHash = null;
-    _payloadCleared = true;
+    _lastPublishedTournamentId = null;
     return true;
+  }
+
+  Map<String, dynamic> _decodePayload(List<int> bytes) {
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is! Map) {
+      throw const FormatException('Live-Payload ist kein JSON-Objekt.');
+    }
+    return Map<String, dynamic>.from(decoded);
   }
 
   Future<void> _ensureViewer(String channel) async {

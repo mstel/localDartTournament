@@ -6,6 +6,7 @@ import '../../../domain/match_result_policy.dart';
 import '../../models/match_result.dart';
 import 'best_performance_editor.dart';
 import '../../../../statistics/domain/best_performance.dart';
+import 'match_outcome_matrix_info.dart';
 
 class SetResultDialog extends StatefulWidget {
   const SetResultDialog({
@@ -314,6 +315,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   error = null;
                 }),
               ),
+            if (widget.allowAdministration) const MatchOutcomeMatrixInfo(),
             if (isSharedDecider)
               const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
             if (isSharedDecider ||

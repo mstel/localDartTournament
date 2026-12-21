@@ -1,6 +1,7 @@
 import 'package:dart_tournament_manager/features/tournaments/application/player_withdrawal_service.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/player_withdrawal.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -37,7 +38,14 @@ void main() {
       stageIndex: 2,
     );
 
+    expect(withdrawal.toJson()['version'], 3);
     expect(PlayerWithdrawal.fromJson(withdrawal.toJson()).stageIndex, 2);
+    expect(
+      PlayerWithdrawal.fromJson(
+        {...withdrawal.toJson(), 'version': 2}..remove('isDisqualified'),
+      ).isDisqualified,
+      isFalse,
+    );
     expect(
       PlayerWithdrawal.fromJson(
         {...withdrawal.toJson(), 'version': 1}..remove('stageIndex'),
@@ -160,6 +168,47 @@ void main() {
     expect(match.winner, ben);
     expect(match.countsForStatistics, isTrue);
   });
+
+  test(
+    'a simulated disqualification preserves best performances and restores',
+    () {
+      final match = GroupMatch(
+        homePlayer: anna,
+        awayPlayer: ben,
+        round: 1,
+        bestPerformances: const [
+          BestPerformance(
+            type: BestPerformanceType.score180,
+            playerName: 'Anna',
+            playerProfileId: 'anna',
+            value: 180,
+          ),
+        ],
+      );
+      final tournament = tournamentWith(match);
+      final withdrawal = PlayerWithdrawal(
+        playerKey: 'anna',
+        mode: WithdrawalResultMode.loseOpen,
+        createdAt: DateTime.utc(2025, 5, 1),
+        stageIndex: 0,
+        isDisqualified: true,
+      );
+      tournament.withdrawals.add(withdrawal);
+      const service = PlayerWithdrawalService();
+
+      expect(service.reconcile(tournament), isTrue);
+      expect(match.matchOutcome, MatchOutcome.disqualified);
+      expect(match.winner, ben);
+      expect(match.bestPerformances.single.value, 180);
+
+      expect(
+        service.remove(tournament, withdrawal, annulResults: true),
+        isTrue,
+      );
+      expect(match.matchOutcome, MatchOutcome.regular);
+      expect(match.bestPerformances.single.value, 180);
+    },
+  );
 
   test('an open match between two withdrawn players is annulled', () {
     final match = GroupMatch(homePlayer: anna, awayPlayer: ben, round: 1);

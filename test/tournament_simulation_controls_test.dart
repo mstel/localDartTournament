@@ -22,9 +22,11 @@ void main() {
         final seed = TextEditingController(text: '42');
         final minimum = TextEditingController(text: '4');
         final maximum = TextEditingController(text: '15');
+        final dropout = TextEditingController(text: '0.5');
         addTearDown(seed.dispose);
         addTearDown(minimum.dispose);
         addTearDown(maximum.dispose);
+        addTearDown(dropout.dispose);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -43,6 +45,10 @@ void main() {
                     seedController: seed,
                     minimumMinutesController: minimum,
                     maximumMinutesController: maximum,
+                    dropoutPercentController: dropout,
+                    dropoutMode:
+                        TournamentSimulationDropoutMode.loseOpen,
+                    onDropoutModeChanged: (_) {},
                     autoStartMatches: true,
                     onAutoStartMatchesChanged: (_) {},
                     optionsEnabled: true,

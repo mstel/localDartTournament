@@ -217,6 +217,83 @@ void main() {
     },
   );
 
+  test(
+    'Elo excludes walkovers and disqualifications but rates played forfeits',
+    () {
+      final home = const TournamentPlayer(
+        profileId: 'a',
+        name: 'Anna',
+        isGenerated: false,
+      );
+      final away = const TournamentPlayer(
+        profileId: 'b',
+        name: 'Ben',
+        isGenerated: false,
+      );
+      final regular = GroupMatch(
+        round: 1,
+        homePlayer: home,
+        awayPlayer: away,
+        homeLegs: 2,
+        awayLegs: 0,
+      );
+      final walkover = GroupMatch(round: 2, homePlayer: home, awayPlayer: away)
+        ..markWalkover(home);
+      final forfeit = GroupMatch(
+        round: 3,
+        homePlayer: home,
+        awayPlayer: away,
+        startedAt: DateTime.utc(2026, 2, 1, 12),
+        startedPlayers: 'a|b',
+      )..markForfeit(away);
+      final disqualified = GroupMatch(
+        round: 4,
+        homePlayer: home,
+        awayPlayer: away,
+      )..markDisqualified(away);
+      final sharedDecider = GroupMatch(
+        round: 5,
+        homePlayer: home,
+        awayPlayer: away,
+        players: [home, away],
+        isDecider: true,
+      )..markSharedDecider(home);
+      final tournament = tournamentWithMatches(
+        'outcome-ratings',
+        DateTime.utc(2026, 2),
+        [regular, walkover, forfeit, disqualified, sharedDecider],
+      );
+
+      final snapshot = calculator.calculate(
+        players: const {'a': 'Anna', 'b': 'Ben'},
+        tournaments: [tournament],
+        rankingId: 'season',
+      );
+
+      expect(snapshot.entries.every((player) => player.matches == 2), isTrue);
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, regular)],
+        isNotNull,
+      );
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, walkover)],
+        isNull,
+      );
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, forfeit)],
+        isNotNull,
+      );
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, disqualified)],
+        isNull,
+      );
+      expect(
+        snapshot.matchDeltas[calculator.matchKey(tournament, sharedDecider)],
+        isNull,
+      );
+    },
+  );
+
   test('redistributes absence decay points and preserves total Elo', () {
     final prior = tournamentWithMatches('prior', DateTime.utc(2026, 1), [
       GroupMatch(
