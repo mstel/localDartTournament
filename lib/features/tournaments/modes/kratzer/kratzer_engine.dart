@@ -1,4 +1,5 @@
 import '../../domain/tournament_models.dart';
+import '../../domain/engines/tournament_resource_limits.dart';
 
 class KratzerRoundAssignment {
   const KratzerRoundAssignment({
@@ -53,8 +54,10 @@ class KratzerProgressEstimate {
 class KratzerEngine {
   const KratzerEngine();
 
-  static const maximumParticipants = 500;
-  static const maximumMatchesPerPhase = 500;
+  static const maximumParticipants =
+      TournamentResourceLimits.maximumParticipants;
+  static const maximumMatchesPerPhase =
+      TournamentResourceLimits.maximumMatchesPerPhase;
 
   static void ensureParticipantCapacity(int participantCount) {
     if (participantCount > maximumParticipants) {

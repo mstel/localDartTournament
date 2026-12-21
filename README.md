@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.1%2B201-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.2%2B202-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 5.5.1+201** – Ergebnis-/Bestleistungsintegrität, faire Swiss-Erstrunden, eindeutige Ranglisten-Zuweisung und Qualifikationsvalidierung. Das dokumentierte Fresh-Supabase-Schema und die CAS-RPCs sind im Zielprojekt read-only geprüft; die Windows-Upgrade-Abnahme steht noch aus. Details: [Release-Notes](docs/releases/v5.5.1+201.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 5.5.2+202** – Eindeutige widerrufbare Live-Veröffentlichungen, atomare Workspace-Manifeste mit Papierkorb, turnierweite Ressourcenbudgets und abgesicherte Elo-/Ergebniswiederherstellung. Die Live-Migration ist im Zielprojekt angewendet; Viewer-Deployment, echter Mehrgeräte-Abgleich und Windows-In-App-Upgrade bleiben separate Abnahmen. Details: [Release-Notes](docs/releases/v5.5.2+202.md) · [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -143,6 +143,7 @@ Direkt an den Spielpaarungen werden situative Badges eingeblendet:
 - Zeigt bei Turnierabschluss dauerhaft die Turnierübersicht mit Platzierungen, Ranglistenänderungen und Bestleistungen; die Standalone-Anzeige schließt nicht automatisch.
 - Player Insights erscheinen dezent beim Hover über Spielernamen.
 - QR-Code zur Anzeige des mobilen Live-Tickers für Besucher.
+- Für öffentliche Live-Turniere erzeugt die App je Turnier einen eindeutigen, widerrufbaren Link und QR-Code.
 
 ---
 
@@ -221,7 +222,7 @@ Das integrierte Achievement-System belohnt Aktivität, Spielstärke und Vereinse
 
 | Schnittstelle | Funktion |
 |---|---|
-| **Supabase** | Multi-Device Cloud-Synchronisation und automatisches Backup im Storage-Bucket. |
+| **Supabase** | Manuell ausgelöster Cloud-Abgleich mit CAS-Konflikterkennung; ein vollständiger Manifeststand umfasst Turnierarchiv, SQLite-Aktivdatenbank und Papierkorb. Mehrgeräte-Abgleich muss im Zielprojekt praktisch abgenommen werden. |
 | **Website Read-Only API (v2)** | Supabase Edge Function zur schreibgeschützten Auslieferung von Ranglisten, Profilen, Turnieren und Achievements für Vereinshomepages. [Details](docs/website_supabase_api.md). |
 | **Challonge** | Import von Single KO, Double KO und Round Robin Turnieren inklusive Spieler-Matching. |
 | **Govee API** | Lichtsteuerung im Vereinsheim bei Turnierevents. |

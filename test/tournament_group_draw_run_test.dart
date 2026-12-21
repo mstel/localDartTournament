@@ -15,6 +15,76 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('undo preserves recorded best performances', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final home = TournamentPlayer.generated(1);
+    final away = TournamentPlayer.generated(2);
+    const performance = BestPerformance(
+      type: BestPerformanceType.score180,
+      playerName: 'Teilnehmer 1',
+      value: 180,
+    );
+    final match = GroupMatch(
+      homePlayer: home,
+      awayPlayer: away,
+      round: 1,
+      homeLegs: 2,
+      awayLegs: 0,
+      bestPerformances: const [performance],
+      finishedAt: DateTime.utc(2026, 12, 1),
+    );
+    final tournament = CreatedTournament(
+      name: 'Undo-Bestleistung',
+      players: [home, away],
+      stages: const [TournamentStage(name: 'Gruppe', type: 'groups')],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppe',
+          groupPlayType: 'round_robin',
+          groups: [
+            TournamentGroup(
+              name: 'A',
+              playType: 'round_robin',
+              players: [home, away],
+              matches: [match],
+            ),
+          ],
+          qualificationPlan: null,
+          tieBreakers: const [],
+        ),
+      ],
+    );
+    final storage = _MemoryTournamentStorage();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentRunPage(
+          tournament: tournament,
+          runController: _RecordingRunController(storage),
+          tournamentStorage: storage,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Partien & Ergebnisse'));
+    await tester.pumpAndSettle();
+    final actions = find.byKey(const ValueKey('tournament-stage-actions-menu'));
+    await tester.ensureVisible(actions);
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Letzte Partie rückgängig'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+
+    expect(match.homeLegs, isNull);
+    expect(match.bestPerformances, [performance]);
+    expect(storage.snapshots, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'Swiss stages with unassigned multiple groups show pending allocation',
     () {
@@ -396,6 +466,17 @@ void main() {
                 .matches)
           (match.homeLegs, match.awayLegs),
       ];
+      const retainedPerformance = BestPerformance(
+        type: BestPerformanceType.score180,
+        playerName: 'Teilnehmer 1',
+        value: 180,
+      );
+      final resetStage =
+          tournament.runStages[historyStageCount - 2]
+              as GroupTournamentRunStage;
+      resetStage.groups.single.matches.first.bestPerformances = const [
+        retainedPerformance,
+      ];
       final storage = _MemoryTournamentStorage();
 
       await tester.pumpWidget(
@@ -444,6 +525,7 @@ void main() {
               .single
               .matches;
       expect(resetMatches.every((match) => !match.hasResult), isTrue);
+      expect(resetMatches.first.bestPerformances, const [retainedPerformance]);
       expect(
         resetTimer.elapsed,
         lessThan(const Duration(seconds: 10)),

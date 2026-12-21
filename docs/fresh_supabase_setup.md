@@ -33,9 +33,16 @@ Dieses Fresh-Setup wird manuell im SQL Editor eingerichtet und nicht über die
 gesamte historische `supabase/migrations`-Kette verwaltet. `supabase db push`
 kann daher ältere, für das frühere Community-Schema bestimmte Migrationen als
 ausstehend anbieten. Diese nicht ungeprüft auf das Fresh-Projekt anwenden.
-3. Unter **Authentication → Users** ein Betreiberkonto anlegen und die
+
+3. Für öffentliche Live-Turniere außerdem die Migration
+   [`202611250001_live_publications.sql`](../supabase/migrations/202611250001_live_publications.sql)
+   ausführen. Sie richtet eine RLS-geschützte Veröffentlichungstabelle, eng
+   begrenzte Publish-/Read-/Revoke-RPCs und eine fünfminütige Bereinigung
+   abgelaufener Veröffentlichungen ein. Neue Live-Daten liegen nicht mehr im
+   öffentlichen Storage-Bucket.
+4. Unter **Authentication → Users** ein Betreiberkonto anlegen und die
    E-Mail-Adresse bestätigen.
-4. Beim Flutter-Start die URL und den Publishable Key des eigenen Projekts
+5. Beim Flutter-Start die URL und den Publishable Key des eigenen Projekts
    übergeben. Der Key ist ein öffentlicher Client-Key und darf nicht mit einem
    Secret-/Service-Role-Key verwechselt werden:
 
@@ -82,6 +89,10 @@ Community-Tabellen oder Testdaten migriert. Der lokale Export und die
 Wiederherstellung verwenden weiterhin die vorhandene Prüfsummen- und
 Rollback-Logik. Die Cloud-Sicherung enthält Turniere, lokale Spielerkonten samt
 Challonge-Verknüpfungen, Ranglisten, Bestleistungen und Planungseinstellungen.
+Ein einzelner CAS-Manifestwechsel umfasst auch die aktive SQLite-Datenbank und
+den wiederherstellbaren Turnier-Papierkorb. Ältere Manifestversionen bleiben
+lesbar; neue Uploads verwenden Version 3 und sichern den Papierkorb gemeinsam
+mit JSON- und SQLite-Dateien.
 Beim ersten Start mit dem neuen lokalen SQLite-Schema wird eine vorhandene
 alte App-Datenbank vorher als `.bak` gesichert und auf Spieler, Ranglisten und
 Challonge-Verknüpfungen reduziert.

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:qr/qr.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../application/live_tournament_config.dart';
 import '../application/live_tournament_publisher.dart';
 import '../application/live_tournament_window_close_guard.dart';
 import '../../tournaments/data/app_database.dart';
@@ -35,8 +34,11 @@ class _LiveTournamentSettingsPanelState
   bool _busy = false;
   String? _status;
   String? _error;
+  String? _viewerUrl;
 
   bool get _visible => widget.tournament.tournamentSettings.liveVisible;
+  String? get _effectiveViewerUrl =>
+      _viewerUrl ?? widget.publisher.viewerUrlFor(widget.tournament);
 
   Future<void> _setVisible(bool value) async {
     setState(() {
@@ -60,25 +62,28 @@ class _LiveTournamentSettingsPanelState
           }
           setState(() => _error = result.message ?? 'Nicht veröffentlicht.');
         } else {
-          setState(
-            () =>
-                _status = 'Veröffentlicht · ${_formatTime(result.generatedAt)}',
-          );
+          if (result.credentialsChanged) {
+            await widget.onLiveVisibleChanged(true);
+          }
+          setState(() {
+            _viewerUrl = result.url;
+            _status = 'Veröffentlicht · ${_formatTime(result.generatedAt)}';
+          });
         }
       } else {
-        final deleted = await widget.publisher.unpublish(
-          tournamentId: widget.tournament.id,
-        );
+        final deleted = await widget.publisher.unpublish(widget.tournament);
         if (!mounted) return;
         if (deleted) {
+          await widget.onLiveVisibleChanged(false);
           await LiveTournamentWindowCloseGuard.instance.disable();
         }
-        setState(
-          () => _status = deleted
-              ? 'Live-Ansicht deaktiviert.'
-              : 'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
-                    'bleiben sie öffentlich; bitte anmelden.',
-        );
+        setState(() {
+          if (deleted) _viewerUrl = null;
+          _status = deleted
+              ? 'Live-Ansicht widerrufen.'
+              : 'Live-Daten konnten nicht widerrufen werden. Sie können '
+                    'weiterhin öffentlich sein.';
+        });
       }
     } catch (error) {
       if (!mounted) return;
@@ -108,9 +113,13 @@ class _LiveTournamentSettingsPanelState
         }
         setState(() => _error = result.message ?? 'Nicht veröffentlicht.');
       } else {
-        setState(
-          () => _status = 'Aktualisiert · ${_formatTime(result.generatedAt)}',
-        );
+        if (result.credentialsChanged) {
+          await widget.onLiveVisibleChanged(true);
+        }
+        setState(() {
+          _viewerUrl = result.url;
+          _status = 'Aktualisiert · ${_formatTime(result.generatedAt)}';
+        });
       }
     } catch (error) {
       if (!mounted) return;
@@ -121,7 +130,8 @@ class _LiveTournamentSettingsPanelState
   }
 
   Future<void> _openUrl() async {
-    final url = LiveTournamentConfig.viewerUrl;
+    final url = _effectiveViewerUrl;
+    if (url == null) return;
     final handler = widget.onOpenUrl;
     if (handler != null) {
       await handler(url);
@@ -152,7 +162,7 @@ class _LiveTournamentSettingsPanelState
           onChanged: _busy ? null : _setVisible,
           title: const Text('Turnier Live sichtbar machen?'),
           subtitle: const Text(
-            'Öffentliche, anonymisierte Ansicht mit fester URL und QR-Code.',
+            'Öffentliche, anonymisierte Ansicht mit eigener URL und QR-Code.',
           ),
         ),
         if (_visible) ...[
@@ -160,26 +170,31 @@ class _LiveTournamentSettingsPanelState
           LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 620;
-              final qr = SizedBox(
-                width: wide ? 176 : 148,
-                height: wide ? 176 : 148,
-                child: const _LiveQrCode(url: LiveTournamentConfig.viewerUrl),
-              );
+              final viewerUrl = _effectiveViewerUrl;
+              final qr = viewerUrl == null
+                  ? const Text('Noch nicht veröffentlicht.')
+                  : SizedBox(
+                      width: wide ? 176 : 148,
+                      height: wide ? 176 : 148,
+                      child: _LiveQrCode(url: viewerUrl),
+                    );
               final details = ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Zuschauer-URL', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    const SingleChildScrollView(
-                      key: ValueKey('live-viewer-url-scroll'),
-                      scrollDirection: Axis.horizontal,
-                      child: SelectableText(
-                        LiveTournamentConfig.viewerUrl,
-                        key: ValueKey('live-viewer-url'),
+                    if (viewerUrl != null) ...[
+                      Text('Zuschauer-URL', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      SingleChildScrollView(
+                        key: const ValueKey('live-viewer-url-scroll'),
+                        scrollDirection: Axis.horizontal,
+                        child: SelectableText(
+                          viewerUrl,
+                          key: const ValueKey('live-viewer-url'),
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
@@ -193,7 +208,7 @@ class _LiveTournamentSettingsPanelState
                         ),
                         OutlinedButton.icon(
                           key: const ValueKey('live-open-url'),
-                          onPressed: _openUrl,
+                          onPressed: viewerUrl == null ? null : _openUrl,
                           icon: const Icon(Icons.open_in_new),
                           label: const Text('URL öffnen'),
                         ),

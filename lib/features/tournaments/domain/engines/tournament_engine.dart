@@ -1,10 +1,12 @@
 import '../tournament_models.dart';
 import 'limited_round_robin_engine.dart';
+import 'tournament_resource_limits.dart';
 
 class TournamentEngine {
   const TournamentEngine();
 
-  static const maximumMatchesPerPhase = 500;
+  static const maximumMatchesPerPhase =
+      TournamentResourceLimits.maximumMatchesPerPhase;
 
   static void ensurePhaseCapacity(int plannedMatches) {
     if (plannedMatches > maximumMatchesPerPhase) {

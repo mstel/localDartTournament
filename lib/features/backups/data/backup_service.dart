@@ -11,8 +11,7 @@ import '../../../shared/persistence/storage_access.dart';
 import '../../settings/data/planning_settings_storage.dart';
 import '../../tournaments/data/app_database.dart';
 import '../../tournaments/data/tournament_storage.dart';
-import '../../tournaments/domain/engines/tournament_engine.dart';
-import '../../tournaments/domain/tournament_models.dart';
+import '../../tournaments/domain/engines/tournament_resource_limits.dart';
 
 class BackupPreview {
   BackupPreview({
@@ -137,11 +136,13 @@ class BackupService {
     'app_database.sqlite',
     'planning_settings.json',
     'user_settings.json',
+    'tournament_trash.json',
   ];
   static const categoryNames = [
     'tournaments.json',
     'app_database.sqlite',
     'planning_settings.json',
+    'tournament_trash.json',
   ];
   static const maximumBytes = 128 * 1024 * 1024;
   final Map<String, File> files;
@@ -160,6 +161,9 @@ class BackupService {
         'planning_settings.json': await PlanningSettingsStorage().storageFile(),
         'user_settings.json': File(
           '${tournaments.parent.path}${Platform.pathSeparator}user_settings.json',
+        ),
+        'tournament_trash.json': File(
+          '${tournaments.parent.path}${Platform.pathSeparator}tournament_trash.json',
         ),
       },
       backupDirectory: Directory(path.join(tournaments.parent.path, 'backups')),
@@ -364,24 +368,11 @@ class BackupService {
               file: file,
             ).loadTournaments();
             for (final tournament in tournaments) {
-              for (final stage in tournament.runStages) {
-                final matchCount = switch (stage) {
-                  GroupTournamentRunStage(:final groups) => groups.fold<int>(
-                    0,
-                    (total, group) => total + group.matches.length,
-                  ),
-                  KnockoutTournamentRunStage() => stage.matches.length,
-                  _ => throw FormatException(
-                    'Unbekannter Phasentyp im Turnier "${tournament.name}".',
-                  ),
-                };
-                if (matchCount > TournamentEngine.maximumMatchesPerPhase) {
-                  throw FormatException(
-                    'Turnier "${tournament.name}", Phase "${stage.name}" '
-                    'überschreitet die Grenze von '
-                    '${TournamentEngine.maximumMatchesPerPhase} Begegnungen.',
-                  );
-                }
+              final resourceViolation = TournamentResourceLimits.violation(
+                tournament,
+              );
+              if (resourceViolation != null) {
+                throw FormatException(resourceViolation);
               }
             }
             count = tournaments.length;

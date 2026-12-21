@@ -129,6 +129,23 @@ void main() {
     expect(TournamentSettings.fromJson(oldJson).liveVisible, isFalse);
   });
 
+  test(
+    'publication capability persists privately and never enters payload',
+    () {
+      final tournament = _tournament()
+        ..tournamentSettings = const TournamentSettings(
+          liveVisible: true,
+          livePublicationId: '5dc4e7a9-a2e4-443f-8b78-8e493df42b3b',
+          liveRevocationToken: 'private-revocation-capability',
+        );
+      final restored = CreatedTournament.fromJson(tournament.toJson());
+      expect(restored.tournamentSettings, tournament.tournamentSettings);
+
+      final publicJson = jsonEncode(_fixedBuilder().build(tournament).toJson());
+      expect(publicJson, isNot(contains('private-revocation-capability')));
+    },
+  );
+
   test('format lines cover the requested spectator example', () {
     final tournament = _tournament();
     tournament.stages.add(
@@ -207,153 +224,90 @@ void main() {
     expect(json['bestPerformances'].single['player'], 'Lena M.');
   });
 
-  test('publisher uploads viewer and payload only while live', () async {
-    final uploader = InMemoryLiveTournamentUploader()
-      ..currentUserId = 'operator';
-    final publisher = LiveTournamentPublisher(
-      uploader: uploader,
-      builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
-    );
-
-    final disabled = await publisher.publish(_tournament(liveVisible: false));
-    expect(disabled.status, LivePublishStatus.disabled);
-    expect(uploader.json, isEmpty);
-    expect(uploader.viewer, isEmpty);
-
-    final first = await publisher.publish(_tournament());
-    expect(first.status, LivePublishStatus.published);
-    expect(first.url, LiveTournamentConfig.viewerUrl);
-    expect(uploader.jsonUploadCount, 1);
-    expect(uploader.viewerUploadCount, 1);
-    expect(
-      uploader.json.containsKey('${LiveTournamentConfig.channel}/latest.json'),
-      isTrue,
-    );
-
-    await publisher.publish(_tournament());
-    expect(
-      uploader.jsonUploadCount,
-      1,
-      reason: 'unchanged payload was re-uploaded',
-    );
-
-    await publisher.unpublish();
-    expect(uploader.json, isEmpty);
-    expect(
-      uploader.deleted,
-      contains('${LiveTournamentConfig.channel}/latest.json'),
-    );
-  });
-
-  test('unpublish reports when public data could not be deleted', () async {
-    final uploader = InMemoryLiveTournamentUploader()
-      ..currentUserId = 'operator';
-    final publisher = LiveTournamentPublisher(
-      uploader: uploader,
-      builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
-    );
-    await publisher.publish(_tournament());
-
-    uploader.currentUserId = null;
-    expect(await publisher.unpublish(), isFalse);
-    expect(uploader.json, isNotEmpty);
-  });
-
-  test('only one active tournament can own the public channel', () async {
-    final uploader = InMemoryLiveTournamentUploader()
-      ..currentUserId = 'operator';
-    final publisher = LiveTournamentPublisher(
-      uploader: uploader,
-      builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
-    );
-    final firstTournament = _tournament();
-    expect(
-      (await publisher.publish(firstTournament)).status,
-      LivePublishStatus.published,
-    );
-    final secondTournament = _tournament(id: 'another-tournament');
-
-    final conflict = await publisher.publish(secondTournament);
-
-    expect(conflict.status, LivePublishStatus.alreadyActive);
-    expect(
-      jsonDecode(utf8.decode(uploader.json.values.single))['tournamentId'],
-      firstTournament.id,
-    );
-    expect(
-      await publisher.unpublish(tournamentId: secondTournament.id),
-      isFalse,
-    );
-  });
-
   test(
-    'public tournaments expire after two hours without a heartbeat',
+    'publisher creates a unique revocable publication only while live',
     () async {
-      final tournament = _tournament();
       final uploader = InMemoryLiveTournamentUploader()
         ..currentUserId = 'operator';
-      final stalePayload = _fixedBuilder().build(tournament).toJson()
-        ..['generatedAt'] = DateTime(
-          2026,
-          11,
-          23,
-          17,
-          59,
-        ).toUtc().toIso8601String()
-        ..['lastResultAt'] = DateTime(
-          2026,
-          11,
-          23,
-          17,
-          59,
-        ).toUtc().toIso8601String();
-      uploader.json[LiveTournamentConfig.payloadObject] = utf8.encode(
-        jsonEncode(stalePayload),
-      );
       final publisher = LiveTournamentPublisher(
         uploader: uploader,
         builder: _fixedBuilder(),
-        viewerHtml: '<html>live</html>',
       );
 
-      final result = await publisher.publish(tournament);
+      final disabled = await publisher.publish(_tournament(liveVisible: false));
+      expect(disabled.status, LivePublishStatus.disabled);
+      expect(uploader.publications, isEmpty);
 
-      expect(result.status, LivePublishStatus.idleExpired);
-      expect(result.remoteCleared, isTrue);
-      expect(uploader.json, isEmpty);
+      final tournament = _tournament();
+      final first = await publisher.publish(tournament);
+      expect(first.status, LivePublishStatus.published);
+      expect(
+        first.url,
+        LiveTournamentConfig.viewerUrlFor(
+          publicationId: tournament.tournamentSettings.livePublicationId!,
+          publicApiKey: uploader.publicApiKey!,
+        ),
+      );
+      expect(tournament.tournamentSettings.liveRevocationToken, isNotEmpty);
+      expect(
+        uploader.publications,
+        contains(tournament.tournamentSettings.livePublicationId),
+      );
+      expect(uploader.publishCount, 1);
+
+      final repeated = await publisher.publish(tournament);
+      expect(
+        repeated.url,
+        first.url,
+        reason: 'the publication ID stays stable across heartbeats',
+      );
+      expect(uploader.publishCount, 2);
+
+      expect(await publisher.unpublish(tournament), isTrue);
+      expect(uploader.publications, isEmpty);
+      expect(tournament.tournamentSettings.livePublicationId, isNull);
+      expect(tournament.tournamentSettings.liveRevocationToken, isNull);
     },
   );
 
-  test('a fresh heartbeat keeps an idle tournament published', () async {
-    final tournament = _tournament();
+  test('revocation capability works without a signed-in session', () async {
     final uploader = InMemoryLiveTournamentUploader()
       ..currentUserId = 'operator';
-    final idlePayload = _fixedBuilder().build(tournament).toJson()
-      ..['lastResultAt'] = DateTime(
-        2026,
-        11,
-        23,
-        17,
-        59,
-      ).toUtc().toIso8601String();
-    uploader.json[LiveTournamentConfig.payloadObject] = utf8.encode(
-      jsonEncode(idlePayload),
-    );
     final publisher = LiveTournamentPublisher(
       uploader: uploader,
       builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
     );
+    final tournament = _tournament();
+    await publisher.publish(tournament);
 
-    final result = await publisher.publish(tournament);
-
-    expect(result.status, LivePublishStatus.published);
-    expect(result.remoteCleared, isFalse);
-    expect(uploader.json, isNotEmpty);
+    uploader.currentUserId = null;
+    expect(await publisher.unpublish(tournament), isTrue);
+    expect(uploader.publications, isEmpty);
   });
+
+  test(
+    'only the publication owner or capability can revoke a publication',
+    () async {
+      final uploader = InMemoryLiveTournamentUploader()
+        ..currentUserId = 'operator';
+      final publisher = LiveTournamentPublisher(
+        uploader: uploader,
+        builder: _fixedBuilder(),
+      );
+      final tournament = _tournament();
+      await publisher.publish(tournament);
+      final publicationId = tournament.tournamentSettings.livePublicationId!;
+      final unauthorized = _tournament()
+        ..tournamentSettings = tournament.tournamentSettings.copyWith(
+          liveRevocationToken: 'incorrect-capability',
+        );
+      uploader.currentUserId = 'another-operator';
+      expect(await publisher.unpublish(unauthorized), isFalse);
+      expect(uploader.publications, contains(publicationId));
+      expect(await publisher.unpublish(tournament), isTrue);
+      expect(uploader.publications, isEmpty);
+    },
+  );
 
   test('finished tournaments are unpublished immediately', () async {
     final tournament = _tournament();
@@ -362,7 +316,6 @@ void main() {
     final publisher = LiveTournamentPublisher(
       uploader: uploader,
       builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
     );
     expect(
       (await publisher.publish(tournament)).status,
@@ -374,7 +327,7 @@ void main() {
 
     expect(result.status, LivePublishStatus.finished);
     expect(result.remoteCleared, isTrue);
-    expect(uploader.json, isEmpty);
+    expect(uploader.publications, isEmpty);
   });
 
   testWidgets('live settings expose the exact label, URL and QR code', (
@@ -386,7 +339,6 @@ void main() {
     final publisher = LiveTournamentPublisher(
       uploader: uploader,
       builder: _fixedBuilder(),
-      viewerHtml: '<html>live</html>',
     );
     var opened = '';
     Future<void> onChanged(bool value) async {
@@ -420,24 +372,19 @@ void main() {
     expect(tournament.tournamentSettings.liveVisible, isTrue);
     expect(find.byKey(const ValueKey('live-viewer-url')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-qr-code')), findsOneWidget);
-    expect(uploader.json, isNotEmpty);
+    expect(uploader.publications, hasLength(1));
 
+    final expectedUrl = publisher.viewerUrlFor(tournament);
     await tester.tap(find.byKey(const ValueKey('live-open-url')));
     await tester.pumpAndSettle();
-    expect(opened, LiveTournamentConfig.viewerUrl);
+    expect(opened, expectedUrl);
 
     uploader.currentUserId = null;
     await tester.tap(find.byKey(const ValueKey('live-visible-switch')));
     await tester.pumpAndSettle();
     expect(tournament.tournamentSettings.liveVisible, isFalse);
-    expect(
-      find.text(
-        'Live-Daten konnten nicht gelöscht werden. Falls veröffentlicht, '
-        'bleiben sie öffentlich; bitte anmelden.',
-      ),
-      findsOneWidget,
-    );
-    expect(uploader.json, isNotEmpty);
+    expect(find.text('Live-Ansicht widerrufen.'), findsOneWidget);
+    expect(uploader.publications, isEmpty);
   });
 
   for (final size in [
@@ -452,12 +399,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final tournament = _tournament();
+      tournament.tournamentSettings = tournament.tournamentSettings.copyWith(
+        livePublicationId: 'live-publication-id',
+        liveRevocationToken: 'test-revocation-token',
+      );
       final uploader = InMemoryLiveTournamentUploader()
         ..currentUserId = 'operator';
       final publisher = LiveTournamentPublisher(
         uploader: uploader,
         builder: _fixedBuilder(),
-        viewerHtml: '<html>live</html>',
       );
 
       await tester.pumpWidget(

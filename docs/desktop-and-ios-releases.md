@@ -23,8 +23,15 @@ ausschließlich in eine geschützte Release-Umgebung und niemals ins Repository.
 
 CI-Builds belegen Kompilierbarkeit und automatisierte Handoff-Tests, nicht die
 Installation mit individuellen Bestandsdaten auf realen Geräten. Vor einem
-Release sind deshalb zusätzlich Backup/Wiederherstellung und Update mit
-Neustart auf einem Windows-Zielsystem zu prüfen.
+Release ist deshalb zusätzlich das Update in der installierten vorherigen
+Stable-Version über **Updates → Nach Updates suchen → Update installieren** zu
+prüfen. Ein manuell gestartetes Release-ZIP testet diesen Weg nicht. Version,
+Nutzerdaten, vor dem Neustart erstelltes `.dartbackup` und das Verhalten bei
+fehlgeschlagener Aktivierung/Fallback sind zu kontrollieren.
+
+Für `v5.5.1+201` wurde dieses Windows-In-App-Upgrade vor der Veröffentlichung
+nicht ausgeführt; die Release-Notes dokumentieren diese offene End-to-End-
+Prüfung.
 
 macOS und iOS benötigen zusätzlich eigene Signierungs- und
 Provisionierungskonfiguration. Zertifikate, Profile und Zugangsdaten gehören

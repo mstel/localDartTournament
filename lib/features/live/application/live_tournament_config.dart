@@ -1,7 +1,4 @@
-/// Stable public entry point for spectators.
-///
-/// The channel is deliberately fixed: the QR code stays valid across events
-/// and the app only replaces the small JSON document behind this page.
+/// Public viewer URLs and legacy storage paths.
 class LiveTournamentConfig {
   const LiveTournamentConfig._();
 
@@ -16,4 +13,13 @@ class LiveTournamentConfig {
       '$projectUrl/storage/v1/object/public/$bucket/$viewerObject';
   static const payloadUrl =
       '$projectUrl/storage/v1/object/public/$bucket/$payloadObject';
+
+  static String viewerUrlFor({
+    required String publicationId,
+    required String publicApiKey,
+  }) => Uri.parse(viewerUrl)
+      .replace(
+        queryParameters: {'publication': publicationId, 'apikey': publicApiKey},
+      )
+      .toString();
 }

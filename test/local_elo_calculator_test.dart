@@ -83,6 +83,67 @@ void main() {
     expect(snapshot.history['a']!.single.opponentName, 'Ben');
   });
 
+  test('counts a restored knockout match only once in a group phase', () {
+    final home = TournamentPlayer(
+      profileId: 'home',
+      name: 'Anna',
+      isGenerated: false,
+    );
+    final away = TournamentPlayer(
+      profileId: 'away',
+      name: 'Ben',
+      isGenerated: false,
+    );
+    final match = GroupMatch(
+      homePlayer: home,
+      awayPlayer: away,
+      round: 1,
+      homeLegs: 2,
+      awayLegs: 0,
+    );
+    final tournament = CreatedTournament(
+      id: 'group-knockout',
+      name: 'Group and knockout',
+      createdAt: DateTime.utc(2026, 2),
+      startedAt: DateTime.utc(2026, 2),
+      players: [home, away],
+      stages: const [],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Groups',
+          groupPlayType: 'mini_knockout',
+          groups: [
+            TournamentGroup(
+              name: 'A',
+              playType: 'mini_knockout',
+              players: [home, away],
+              matches: [match],
+              knockoutRounds: [
+                [match],
+              ],
+            ),
+          ],
+          qualificationPlan: null,
+          tieBreakers: const [],
+        ),
+      ],
+      rankingIds: const ['season'],
+    );
+    final restored = CreatedTournament.fromJson(tournament.toJson());
+
+    final snapshot = calculator.calculate(
+      players: const {'home': 'Anna', 'away': 'Ben'},
+      tournaments: [restored],
+      rankingId: 'season',
+    );
+
+    expect(snapshot.history['home'], hasLength(1));
+    expect(
+      snapshot.entries.singleWhere((player) => player.id == 'home').matches,
+      1,
+    );
+  });
+
   test(
     'does not count catalog players outside the ranking as local guests',
     () {

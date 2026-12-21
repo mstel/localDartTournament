@@ -1,5 +1,6 @@
 import 'dart:math';
 import '../domain/tournament_models.dart';
+import '../domain/engines/tournament_match_traversal.dart';
 import '../domain/tournament_planning_parameters.dart';
 import '../domain/tournament_format_planner.dart';
 import 'configuration_duration_estimator.dart';
@@ -96,21 +97,7 @@ class TournamentTiming {
         return const [];
       }
       final stage = tournament.runStages[stageIndex];
-      if (stage is GroupTournamentRunStage) {
-        return [
-          for (final group in stage.groups) ...group.matches,
-          for (final group in stage.groups) ...group.placementMatches,
-          for (final group in stage.groups)
-            ...group.knockoutRounds.expand((round) => round),
-        ];
-      }
-      if (stage is KnockoutTournamentRunStage) {
-        return [
-          for (final round in stage.rounds) ...round,
-          ...stage.placementMatches,
-        ];
-      }
-      return const [];
+      return TournamentMatchTraversal.forStage(stage);
     }
     return tournament.leagueMatch != null
         ? LeagueBoardRuntime(tournament).matches

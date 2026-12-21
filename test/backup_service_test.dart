@@ -117,35 +117,39 @@ void main() {
   test('backup inspection rejects phases above the match limit', () async {
     final home = TournamentPlayer.generated(1);
     final away = TournamentPlayer.generated(2);
-    await tournaments.saveTournament(
-      CreatedTournament(
-        name: 'Zu groß',
-        players: [home, away],
-        stages: const [],
-        runStages: [
-          GroupTournamentRunStage(
-            name: 'Vorrunde',
-            groupPlayType: 'round_robin',
-            qualificationPlan: null,
-            tieBreakers: const [],
-            groups: [
-              TournamentGroup(
-                name: 'Gruppe A',
-                playType: 'round_robin',
-                players: [home, away],
-                matches: [
-                  for (var index = 0; index < 501; index++)
-                    GroupMatch(
-                      round: index + 1,
-                      homePlayer: home,
-                      awayPlayer: away,
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
+    final oversized = CreatedTournament(
+      name: 'Zu groß',
+      players: [home, away],
+      stages: const [],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Vorrunde',
+          groupPlayType: 'round_robin',
+          qualificationPlan: null,
+          tieBreakers: const [],
+          groups: [
+            TournamentGroup(
+              name: 'Gruppe A',
+              playType: 'round_robin',
+              players: [home, away],
+              matches: [
+                for (var index = 0; index < 501; index++)
+                  GroupMatch(
+                    round: index + 1,
+                    homePlayer: home,
+                    awayPlayer: away,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    await service.files['tournaments.json']!.writeAsString(
+      jsonEncode({
+        'schemaVersion': TournamentStorage.schemaVersion,
+        'tournaments': [oversized.toJson()],
+      }),
     );
 
     await expectLater(service.exportBytes(), throwsFormatException);
@@ -158,7 +162,7 @@ void main() {
     final preview = await service.inspect(bytes);
 
     expect(preview.tournaments, 1);
-    expect(preview.files, hasLength(BackupService.categoryNames.length));
+    expect(preview.files, hasLength(3));
   });
 
   test('update backup accepts saved matches with uneven singles', () async {

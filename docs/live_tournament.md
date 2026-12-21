@@ -2,7 +2,7 @@
 
 ## Ziel
 
-Ein laufendes Turnier kann über eine stabile HTTPS-URL und einen QR-Code für
+Ein laufendes Turnier kann über eine eigene HTTPS-URL und einen QR-Code für
 Zuschauer freigeschaltet werden. Die Ansicht ist bewusst schlank, enthält
 ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 
@@ -11,12 +11,13 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 - Schalter in den Turniereinstellungen unter **Zeit und Uhr Einstellungen**:
   **„Turnier Live sichtbar machen?“**
 - Ohne aktiven Schalter wird nichts veröffentlicht und keine URL angezeigt.
-- Die URL enthält einen festen Kanal, nicht die Turnier-ID. Der QR-Code bleibt
-  daher über mehrere Turniere hinweg gültig.
-- Stabile Zuschauer-URL:
-  `https://mstel.github.io/localDartTournament/live/`
-- Druckbarer QR-Code: `docs/live_tournament_qr.png` (588 × 588 px, hohe
-  Fehlerkorrektur). Erzeugbar mit `dart run tool/generate_live_qr.dart`.
+- Jede Veröffentlichung erhält eine zufällige UUID und einen eigenen Link;
+  ein neueres Turnier kann keinen bestehenden Link überschreiben.
+- Der Link enthält die UUID und den öffentlichen Supabase-Publishable-Key.
+  Dieser Key ist kein Service-Role-Key und gewährt keine Schreibrechte.
+- QR-Code und URL werden pro Turnier erzeugt. Der frühere statische QR-Code
+  und die feste URL sind Legacy und dürfen für neue Turniere nicht
+  weitergegeben werden.
 
 ## Namensregel
 
@@ -56,14 +57,31 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 
 ## Technische Randbedingungen
 
-- Die Daten werden als kleines versioniertes JSON-Dokument in einen
-  zweckgebundenen Supabase-Storage-Bucket geschrieben.
-- Die App veröffentlicht die Turnierdaten als JSON in Supabase Storage.
+- Die App veröffentlicht anonymisierte JSON-Daten über eine authentifizierte
+  RPC in `public.live_publications`. Direkter Tabellenzugriff ist durch RLS
+  und fehlende Tabellenrechte gesperrt.
+- Leser rufen ausschließlich `read_live_tournament(publication_id)` auf.
+  Abgelaufene oder widerrufene Daten werden nicht zurückgegeben.
+- Das Betreiberkonto kann eigene Veröffentlichungen von jedem angemeldeten
+  Gerät widerrufen. Zusätzlich kann jedes Gerät mit dem zufälligen
+  Revocation-Capability-Token die konkrete Veröffentlichung ohne aktuelle
+  Anmeldung widerrufen. Server-seitig wird nur dessen SHA-256-Hash gespeichert;
+  das Token liegt in den privaten Turniereinstellungen und Backups, nicht im
+  öffentlichen Payload.
+- Veröffentlichungen laufen zwei Stunden nach dem letzten Heartbeat ab. Die
+  Viewer-RPC gibt sie ab diesem Zeitpunkt sofort nicht mehr aus. `pg_cron`
+  löscht abgelaufene Zeilen spätestens beim nächsten Fünf-Minuten-Lauf; Ablauf
+  ist daher keine sofortige physische Löschung.
+- Der bisherige feste Storage-Pfad `verein-live/latest.json` bleibt nur für
+  die einmalige Migration alter Veröffentlichungen lesbar. Die neue App
+  versucht, eine passende alte Veröffentlichung mit dem angemeldeten
+  Betreiberkonto zu löschen. Scheitert das, wird die neue Veröffentlichung
+  gestoppt und der verbleibende öffentliche Altstand ausdrücklich gemeldet.
 - Die HTML-Ansicht wird über GitHub Pages bereitgestellt. Supabase Edge
   Functions schreiben HTML auf der Standarddomain zu `text/plain` um; Storage
   ergänzt außerdem eine Sandbox-CSP. Deshalb werden HTML und JavaScript auf
   einem regulären statischen Website-Host ausgeliefert.
-- Die Ansicht lädt das öffentliche JSON-Dokument alle 30 Sekunden neu. Bei
+- Die Ansicht lädt die einzelne Veröffentlichung alle 30 Sekunden neu. Bei
   5–10 Zuschauern ist der Verbrauch vernachlässigbar.
 - Es wird keine zweite Turnierlogik eingebaut: Tabellen, Brackets,
   Weiterkommen und Formattexte stammen aus den bestehenden Engines.
@@ -72,19 +90,25 @@ ausschließlich Turnierinformationen und verwendet anonymisierte Namen.
 
 ## Einmalige Einrichtung
 
-1. Migration `supabase/migrations/202611230001_live_tournament_bucket.sql` im
-   Supabase-Projekt `rbcsrqisbuutnnxpmcvp` ausführen. Sie erzeugt den
-   öffentlichen, nur lesbaren Bucket `live-tournament`. Der private Bucket
-   `dart-app-backups` bleibt unverändert.
-2. Repository Settings → Pages → Build and deployment → Source
+1. Die Migration
+   [`202611230001_live_tournament_bucket.sql`](../supabase/migrations/202611230001_live_tournament_bucket.sql)
+   wird nur für die Bereinigung alter Storage-Veröffentlichungen benötigt.
+2. Die Migration
+   [`202611250001_live_publications.sql`](../supabase/migrations/202611250001_live_publications.sql)
+   im Supabase-Projekt ausführen. Sie erstellt die RPCs, aktiviert RLS und
+   richtet die zeitgesteuerte Bereinigung ein. Vor der Ausführung ist
+   `pg_cron`-Verfügbarkeit sicherzustellen; die Migration aktiviert die
+   Supabase-Erweiterung selbst.
+3. Repository Settings → Pages → Build and deployment → Source
    **GitHub Actions** auswählen. Danach unter Actions den Workflow
    **Deploy live tournament viewer** einmal über **Run workflow** starten.
    Diese Einstellung ist erforderlich, weil Supabase HTML auf den
    Standarddomains als `text/plain` ausliefert. Die App-Berechtigung erlaubt
    keinen Zugriff auf die Repository-Admin-Einstellung.
-3. Solange der Schalter aktiv ist, schreibt die App `verein-live/latest.json`
-   alle 30 Sekunden neu. Beim Deaktivieren wird das JSON entfernt; die leere
-   Viewer-Seite bleibt unter der festen URL erreichbar.
+4. Alte feste Veröffentlichungen zuerst in der bisherigen App mit dem
+   ursprünglichen Betreiberkonto deaktivieren. Sie können ohne dieses Konto
+   nicht sicher zugeordnet werden. Neue Versionen erzeugen eindeutige Links;
+   beim Deaktivieren löscht die RPC die konkrete Datenbankzeile sofort.
 
 Nach einem Release lässt sich die Seite hier prüfen:
 
@@ -96,11 +120,12 @@ Erwartet wird `Content-Type: text/html`.
 
 ### Einbindung in eine Vereins-Homepage
 
-Die Zuschaueransicht lässt sich direkt einbetten:
+Die Zuschaueransicht lässt sich mit dem individuellen Link eines Turniers
+direkt einbetten:
 
 ```html
 <iframe
-  src="https://mstel.github.io/localDartTournament/live/"
+  src="https://mstel.github.io/localDartTournament/live/?publication=<ID>&amp;apikey=<PUBLISHABLE_KEY>"
   title="Turnier live"
   loading="lazy"
   style="width:100%; min-height:80vh; border:0"
@@ -110,5 +135,6 @@ Die Zuschaueransicht lässt sich direkt einbetten:
 Falls die Homepage eine eigene Content-Security-Policy verwendet, muss sie die
 GitHub-Pages-Domain als `frame-src` erlauben.
 
-Die QR-URL ist bereits dauerhaft gültig. Bevor Migration und erster Upload
-erfolgt sind, zeigt sie noch keine Turnierdaten an.
+Ohne den individuellen Veröffentlichungslink zeigt die Seite keine
+Turnierdaten. Nach dem Widerruf wird der Payload gelöscht; nach Ablauf wird er
+nicht mehr ausgeliefert und durch den Cron-Lauf endgültig entfernt.
