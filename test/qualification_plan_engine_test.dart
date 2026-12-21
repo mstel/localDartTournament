@@ -8,6 +8,20 @@ const _engine = QualificationPlanEngine();
 
 void main() {
   group('QualificationPlanEngine', () {
+    test('rejects a qualifier count larger than the field', () {
+      final plan = _engine.build(
+        groupSizes: const [2, 1],
+        totalQualifiers: 4,
+        autoAdjust: true,
+        advancementPolicy: 'automatic',
+      );
+
+      expect(plan.totalQualifiers, 4);
+      expect(_engine.validationMessages(plan, groupSizes: const [2, 1]), [
+        'Es können höchstens 3 Teilnehmende weiterkommen.',
+      ]);
+    });
+
     test('only tied qualification-boundary clusters create deciders', () {
       const engine = QualificationTieBoundaryEngine();
       final statuses = <String, QualificationPlaceStatus>{

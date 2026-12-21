@@ -343,6 +343,7 @@ try {
   \$deadline = [DateTime]::UtcNow.AddSeconds(120)
   \$exitDeadline = \$null
   while ([DateTime]::UtcNow -lt \$deadline) {
+    $activationFailureCheck
     if (Test-Path -LiteralPath ${quote(activeFile)}) {
       try {
         \$active = Get-Content -LiteralPath ${quote(activeFile)} -Raw | ConvertFrom-Json
@@ -352,7 +353,7 @@ try {
           exit 0
         }
       } catch {}
-    }$activationFailureCheck
+    }
     if (\$updatedProcess.HasExited) {
       if (\$null -eq \$exitDeadline) {
         \$exitDeadline = [DateTime]::UtcNow.AddSeconds(15)

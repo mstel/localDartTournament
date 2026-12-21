@@ -767,7 +767,7 @@ class TournamentStage {
     this.groupMatchmakingRatings = const {},
     String? swissFirstRoundMode,
     this.swissFirstRoundSeed = 0,
-    this.swissFirstRoundAlgorithmVersion = 1,
+    this.swissFirstRoundAlgorithmVersion = 2,
     List<String>? groupTieBreakers,
     this.allowGroupTieBreakDeciders = false,
     this.tieBreakGameFormat = const TournamentGameFormat(bestOfLegs: 1),

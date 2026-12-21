@@ -74,6 +74,44 @@ void main() {
     },
   );
 
+  test('new Swiss stages receive a persisted nonzero pairing seed', () {
+    final swiss = TournamentStage(
+      name: 'Swiss',
+      type: 'swiss',
+      swissFirstRoundMode: 'random',
+    );
+    const groups = TournamentStage(name: 'Gruppen', type: 'groups');
+
+    final seeded = TournamentCreationController.assignSwissPairingSeeds([
+      swiss,
+      groups,
+    ], seedGenerator: () => 73421);
+
+    expect(seeded.first.swissFirstRoundSeed, 73421);
+    expect(seeded.first.swissFirstRoundAlgorithmVersion, 2);
+    expect(seeded.last, same(groups));
+    expect(
+      TournamentStage.fromJson(seeded.first.toJson()).swissFirstRoundSeed,
+      73421,
+    );
+  });
+
+  test('existing Swiss seeds are preserved when preparing stages', () {
+    final existing = TournamentStage(
+      name: 'Swiss',
+      type: 'swiss',
+      swissFirstRoundSeed: 7,
+      swissFirstRoundAlgorithmVersion: 1,
+    );
+
+    final seeded = TournamentCreationController.assignSwissPairingSeeds([
+      existing,
+    ], seedGenerator: () => 99);
+
+    expect(seeded.single.swissFirstRoundSeed, 7);
+    expect(seeded.single.swissFirstRoundAlgorithmVersion, 1);
+  });
+
   test('new tournament saves its previewed duration and match count', () async {
     final storage = _RecordingTournamentStorage();
     final tournament = await TournamentCreationController(storage: storage)

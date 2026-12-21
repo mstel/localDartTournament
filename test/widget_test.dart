@@ -1,4 +1,5 @@
 import 'package:dart_tournament_manager/main.dart';
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/result_entry.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/planning_suggestion_card.dart';
 import 'package:flutter/material.dart';
@@ -681,6 +682,14 @@ void main() {
         ),
       ],
     );
+    matches.first.bestPerformances = const [
+      BestPerformance(
+        type: BestPerformanceType.score180,
+        playerName: 'Teilnehmer 1',
+        participantId: 'generated-1',
+        value: 180,
+      ),
+    ];
 
     await tester.pumpWidget(
       MaterialApp(home: TournamentRunPage(tournament: tournament)),
@@ -720,6 +729,7 @@ void main() {
 
     expect(group.matches.where((match) => match.isDecider), isEmpty);
     expect(matches.every((match) => !match.hasResult), isTrue);
+    expect(matches.first.bestPerformances, hasLength(1));
     expect(
       (tournament.runStages.single as GroupTournamentRunStage)
           .tieResolutionMode,

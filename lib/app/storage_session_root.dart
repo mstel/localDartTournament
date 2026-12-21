@@ -7,11 +7,19 @@ import 'dart_tournament_app.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../features/accounts/data/supabase_account_config.dart';
 import '../features/backups/application/supabase_workspace_sync_service.dart';
+import 'application_error_log.dart';
+import '../features/updates/application/desktop_update_launcher.dart';
 
 /// Replaces and disposes the entire live application after a restore.
 class StorageSessionRoot extends StatefulWidget {
-  const StorageSessionRoot({super.key, this.startupError});
+  const StorageSessionRoot({
+    super.key,
+    this.startupError,
+    this.desktopUpdateArguments = const [],
+  });
+
   final String? startupError;
+  final List<String> desktopUpdateArguments;
 
   @override
   State<StorageSessionRoot> createState() => _StorageSessionRootState();
@@ -24,27 +32,58 @@ class _StorageSessionRootState extends State<StorageSessionRoot> {
   @override
   void initState() {
     super.initState();
+    if (widget.startupError == null && !StorageAccess.restartRequired.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_acknowledgeDesktopUpdate());
+      });
+    }
     if (!SupabaseAccountBootstrap.isInitialized) return;
     _accountId = _currentAccountId();
-    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((_) async {
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((
+      _,
+    ) async {
       final next = _currentAccountId();
       if (next == _accountId) return;
       try {
         await SupabaseWorkspaceSyncService.instance.activateAccount(next);
       } catch (error) {
-        SupabaseWorkspaceSyncService.status.value = 'Konto-Daten konnten noch nicht vorbereitet werden: $error';
+        SupabaseWorkspaceSyncService.status.value =
+            'Konto-Daten konnten noch nicht vorbereitet werden: $error';
       }
       if (!mounted) return;
       setState(() => _accountId = next);
     });
   }
 
+  Future<void> _acknowledgeDesktopUpdate() async {
+    try {
+      await DesktopUpdateLauncher.acknowledge(widget.desktopUpdateArguments);
+    } catch (error, stack) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Desktop update activation failed',
+        error,
+        stack,
+      );
+      await DesktopUpdateLauncher.reportActivationFailure(
+        widget.desktopUpdateArguments,
+        'Die Update-Aktivierung ist fehlgeschlagen: $error',
+      );
+    }
+  }
+
   String? _currentAccountId() {
-    try { return Supabase.instance.client.auth.currentUser?.id; } catch (_) { return null; }
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
-  void dispose() { _authSubscription?.cancel(); super.dispose(); }
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(

@@ -13,6 +13,12 @@ Swiss über die Modus-Auswahl, der Entwicklungstester nutzt dieselbe Laufzeit.
 - Bei ungerader Teilnehmerzahl erhält ein möglichst niedrig platzierter Spieler
   ohne bisheriges Freilos ein Freilos. Dafür gibt es 3 Punkte, aber kein
   gespieltes Match und keine Legs.
+- Neue Turniere speichern einen eigenen, sicher erzeugten Seed für die
+  Erstrunde. Algorithmusversion 2 sortiert vor einer Zufallsauslosung stabil
+  nach Teilnehmer-ID und bricht Elo-Gleichstände mit diesem Seed auf; dieselbe
+  Konfiguration ergibt damit unabhängig von der Eingangsreihenfolge dieselben
+  Paarungen. Alte Phasen ohne Versionsfeld behalten Algorithmusversion 1 und
+  ihre gespeicherten Laufzeitpaarungen.
 - Sieg: 3 Punkte; Unentschieden bei gerader Leg-Distanz ohne Sets: 1 Punkt.
 - Die Tie-Breaker sind je Phase konfigurierbar. Die Standardreihenfolge für
   Swiss lautet Matchpunkte, Buchholz, Leg-Differenz, gewonnene Legs, direkter

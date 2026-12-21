@@ -44,5 +44,10 @@ Future<void> main(List<String> args) async {
   }
 
   final startupError = await AppBootstrap.initialize(args: args);
-  runApp(StorageSessionRoot(startupError: startupError));
+  runApp(
+    StorageSessionRoot(
+      startupError: startupError,
+      desktopUpdateArguments: args,
+    ),
+  );
 }

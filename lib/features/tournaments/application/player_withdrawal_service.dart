@@ -89,16 +89,11 @@ class PlayerWithdrawalService {
       // Keep actual past results for optional opponent Elo, but exclude them
       // from the tournament table when the director selected ignore-all.
       if (!(ignore && wasPlayed)) {
-        final format = t.stages[entry.stageIndex].gameFormat;
-        final legs = format.bestOfLegs ~/ 2 + 1;
-        final sets = format.bestOfSets ~/ 2 + 1;
-        final homeWins = home == null;
-        m.homeLegs = homeWins ? legs * (format.bestOfSets > 1 ? sets : 1) : 0;
-        m.awayLegs = away == null
-            ? legs * (format.bestOfSets > 1 ? sets : 1)
-            : 0;
-        m.homeSets = format.bestOfSets > 1 ? (homeWins ? sets : 0) : null;
-        m.awaySets = format.bestOfSets > 1 ? (away == null ? sets : 0) : null;
+        m
+          ..homeLegs = null
+          ..awayLegs = null
+          ..homeSets = null
+          ..awaySets = null;
         m.isAnnulled = home != null && away != null;
         m.matchOutcome = m.isAnnulled
             ? MatchOutcome.voided

@@ -26,6 +26,8 @@ typedef TournamentSimulationRuntimeFactory =
     TournamentSimulationRuntime Function(CreatedTournament tournament);
 
 class TournamentRunSimulation {
+  static const _simulatedBestPerformanceDetails = 'Simuliert nachgetragen';
+
   static int generateRandomSeed({int? differentFrom}) {
     final random = math.Random.secure();
     var seed = random.nextInt(1 << 31);
@@ -157,6 +159,23 @@ class TournamentRunSimulation {
     _allMatches().where((match) => match.isResolved).length -
         _initialResolvedMatchCount,
   );
+
+  TournamentRunStage stageForAdoption(int stageIndex) {
+    if (stageIndex < 0 || stageIndex >= _tournament.runStages.length) {
+      throw RangeError.index(stageIndex, _tournament.runStages);
+    }
+    final stage = _tournament.runStages[stageIndex];
+    for (final match in _runtime.matches(stage)) {
+      match.bestPerformances = match.bestPerformances
+          .where(
+            (performance) =>
+                performance.details != _simulatedBestPerformanceDetails,
+          )
+          .toList();
+    }
+    return stage;
+  }
+
   int get totalSteps {
     final entries = _orderOfPlay.entries(_tournament);
     final relevantEntries = _stopAtStageBoundary
@@ -839,7 +858,7 @@ class TournamentRunSimulation {
             playerProfileId: player.profileId,
             participantId: player.tournamentIdentity,
             value: 180,
-            details: 'Simuliert nachgetragen',
+            details: _simulatedBestPerformanceDetails,
           ),
         ];
         _appendLog(
@@ -865,7 +884,12 @@ class TournamentRunSimulation {
       ..startedPlayers = null
       ..boardNumber = null
       ..finishedAt = null
-      ..bestPerformances = [];
+      ..bestPerformances = match.bestPerformances
+          .where(
+            (performance) =>
+                performance.details != _simulatedBestPerformanceDetails,
+          )
+          .toList();
   }
 
   WithdrawalResultMode _withdrawalResultMode(

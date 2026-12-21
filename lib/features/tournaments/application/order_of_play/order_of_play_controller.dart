@@ -710,8 +710,7 @@ class OrderOfPlayController {
       ..awayLegs = null
       ..homeSets = null
       ..awaySets = null
-      ..clearOutcome()
-      ..bestPerformances = [];
+      ..clearOutcome();
     return true;
   }
 

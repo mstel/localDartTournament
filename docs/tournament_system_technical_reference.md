@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.5.0+200`
+**Zielstand:** Release `v5.5.1+201`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Stand für v5.5.0+200,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v5.5.1+201,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -799,7 +799,8 @@ Supabase-Projekt ausgeführt werden.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Release-Version: `5.4.2+199`.
+- `pubspec.yaml` Zielversion: `5.5.1+201`; die echte Windows-Upgrade-Abnahme
+  steht noch aus, daher ist der Zielstand nicht veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `2`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
@@ -856,7 +857,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
 | P0: Sieger-/Ergebnisregeln | Zentrale Leg-/Set-Validierung; KO und Stechen erfordern einen Sieger; Ergebnisarten werden getrennt gespeichert. | `MatchResultPolicy`; `test/match_result_policy_test.dart`, `test/draw_formats_test.dart`, `test/challonge_native_import_test.dart` |
 | P0: Teilnehmeridentität | Stabile `participantId` über JSON und Kopien; gleiche lokale Namen bleiben in Tabelle, Team, KO, Planung, Vorschau, Rückzug und Bestleistung getrennt. Alte JSON-Turniere ordnen fehlende IDs anhand der ursprünglichen Teilnehmerposition eindeutig zu. | `TournamentPlayer.tournamentIdentity`, `_assignLegacyTournamentParticipantIds`; `test/match_result_policy_test.dart`, `test/update_storage_safety_test.dart` |
 | P1: Kapazitätsgrenze | Gruppen-Round-Robin wird vor Erzeugung auf 500 Matches begrenzt; Swiss prüft nun auch direkt vor Allokation die Zahl seiner Match-Slots einschließlich Freilosen. Eine einheitliche Grenze für sämtliche Modi, Importe, Restore und Turniergesamtzahl besteht weiterhin nicht. | `TournamentEngine.maximumMatchesPerPhase`, `SwissEngine.build`; `test/tournament_engine_test.dart`, `test/swiss_engine_test.dart` |
-| P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; Seed und Algorithmusversion persistieren. Suchlimit und Unmöglichkeit sind unterscheidbar; 2er Swiss wird mit Mindestfeldhinweis abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_simulation_matrix_test.dart` |
+| P1: Swiss-Erstrunde/Suchstatus | Reihenfolge, gespeicherter Zufall oder Elo-Setzung; neue Turniere speichern einen eigenen Seed. Algorithmusversion 2 macht Zufall und Elo-Gleichstände eingabereihenfolgeunabhängig; alte Phasen behalten Version 1. Suchlimit und Unmöglichkeit sind unterscheidbar; doppelte Teilnehmer-IDs und 2er Swiss werden abgewiesen. | `SwissEngine`; `test/swiss_engine_test.dart`, `test/tournament_creation_controller_test.dart`, `test/tournament_simulation_matrix_test.dart` |
 | Tie-Breaker-Defaults | Modell, Creation-UI und gespeicherte Einstellungen verwenden konsistente Defaults; gemischte Gruppen verwenden eine gemeinsame Phasenregel. | `test/group_tie_breaker_engine_test.dart`, `test/widget_test.dart` |
 | Gemischte Gruppen und Qualifikation | Gemeinsame Tie-Break-Reihenfolge wird auf Gruppenwertung und Grenzentscheidungen angewandt; unveränderlicher `QualificationPlan` speichert konkrete Plätze und Vergleichskandidaten. | `QualificationPlanEngine`; `test/qualification_plan_engine_test.dart`, `test/group_tie_breaker_engine_test.dart` |
 | Wiederholbare Tie-Entscheidung | Fingerprints verknüpfen die Entscheidung mit Ergebnis- und Konfigurationseingaben. Korrekturen invalidieren veraltete Entscheidungen und abhängige Laufzeitstände; Aktivitäten werden protokolliert. | `QualificationDecisionValidity`, `TournamentDependencyInvalidator`; `test/qualification_decision_validity_test.dart`, `test/tournament_dependency_invalidator_test.dart` |

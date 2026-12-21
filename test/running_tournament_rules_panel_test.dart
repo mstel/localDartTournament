@@ -11,8 +11,7 @@ import 'package:dart_tournament_manager/tournament_workspace.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _rulesTitle =
-    'Phasenregeln anpassen';
+const _rulesTitle = 'Phasenregeln anpassen';
 const _panelKey = ValueKey('running-tournament-rules-panel');
 const _saveKey = ValueKey('running-rules-save');
 
@@ -758,6 +757,47 @@ void main() {
       persistedKo.placementMatches.map((match) => match.placementRank),
       contains(3),
     );
+  });
+
+  testWidgets('live rules reject more qualifiers than the group field', (
+    tester,
+  ) async {
+    final tournament = _groupThenKnockoutTournament(
+      qualifiedCount: 8,
+      participantCount: 11,
+      groupSizes: const [6, 5],
+    );
+    final storage = _MemoryTournamentStorage();
+    await _pumpRunPage(
+      tester,
+      tournament: tournament,
+      storage: storage,
+      size: const Size(1440, 1600),
+    );
+    await _openSettings(tester);
+    await _expandRulesPanel(tester);
+
+    final qualifierField = find.byKey(
+      const ValueKey('group-qualifier-count-field'),
+    );
+    await tester.ensureVisible(qualifierField);
+    await tester.enterText(qualifierField, '12');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Es können höchstens 11 Teilnehmende weiterkommen.'),
+      findsOneWidget,
+    );
+
+    final save = find.byKey(_saveKey);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(tournament.stages.first.qualifiedParticipantCount, 8);
+    expect(tournament.stages[1].knockoutParticipantCount, 8);
+    expect(storage.snapshotCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(

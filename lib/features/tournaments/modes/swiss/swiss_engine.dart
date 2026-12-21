@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import '../../domain/tournament_models.dart';
 import '../../domain/engines/group_tie_breaker_engine.dart';
@@ -41,7 +44,7 @@ class SwissEngine {
     int rounds, {
     String firstRoundMode = 'participant_order',
     int pairingSeed = 0,
-    int pairingAlgorithmVersion = 1,
+    int pairingAlgorithmVersion = 2,
     Map<String, int> ratings = const {},
   }) {
     if (!supportedFirstRoundModes.contains(firstRoundMode)) {
@@ -52,11 +55,20 @@ class SwissEngine {
             '${supportedFirstRoundModes.join(', ')}.',
       );
     }
-    if (pairingAlgorithmVersion != 1) {
+    if (pairingAlgorithmVersion != 1 && pairingAlgorithmVersion != 2) {
       throw ArgumentError.value(
         pairingAlgorithmVersion,
         'pairingAlgorithmVersion',
         'Nicht unterstützte Swiss-Erstrunden-Algorithmusversion.',
+      );
+    }
+    final identities = players
+        .map((player) => player.tournamentIdentity)
+        .toSet();
+    if (identities.length != players.length ||
+        identities.any((identity) => identity.isEmpty)) {
+      throw ArgumentError(
+        'Swiss benötigt eindeutige, nicht leere Teilnehmer-IDs.',
       );
     }
     if (players.length < 3 || rounds < 1) {
@@ -73,6 +85,11 @@ class SwissEngine {
     final firstRoundPlayers = List<TournamentPlayer>.of(players);
     switch (firstRoundMode) {
       case 'random':
+        if (pairingAlgorithmVersion >= 2) {
+          firstRoundPlayers.sort(
+            (a, b) => a.tournamentIdentity.compareTo(b.tournamentIdentity),
+          );
+        }
         firstRoundPlayers.shuffle(Random(pairingSeed));
       case 'ratings':
         int rating(TournamentPlayer player) =>
@@ -83,9 +100,14 @@ class SwissEngine {
             0;
         firstRoundPlayers.sort((a, b) {
           final byRating = rating(b).compareTo(rating(a));
-          return byRating != 0
-              ? byRating
-              : players.indexOf(a).compareTo(players.indexOf(b));
+          if (byRating != 0) return byRating;
+          if (pairingAlgorithmVersion == 1) {
+            return players.indexOf(a).compareTo(players.indexOf(b));
+          }
+          return _seededIdentityKey(
+            a,
+            pairingSeed,
+          ).compareTo(_seededIdentityKey(b, pairingSeed));
         });
     }
     final group = TournamentGroup(
@@ -101,6 +123,12 @@ class SwissEngine {
     advance(group);
     return group.matches;
   }
+
+  static String _seededIdentityKey(TournamentPlayer player, int seed) => sha256
+      .convert(
+        utf8.encode('swiss-first-round-v2|$seed|${player.tournamentIdentity}'),
+      )
+      .toString();
 
   static List<PlayerStanding> standings(
     TournamentGroup group, {

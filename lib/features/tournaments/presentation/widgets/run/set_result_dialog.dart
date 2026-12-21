@@ -147,6 +147,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
           outcomeReason: selectedOutcome == MatchOutcome.disqualified
               ? outcomeReasonController.text.trim()
               : null,
+          bestPerformances: widget.match.bestPerformances,
         ),
       );
       return;
@@ -180,7 +181,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
         awaySets: values[1],
         homeLegs: values[2],
         awayLegs: values[3],
-        bestPerformances: recordBestPerformances ? bestPerformances : const [],
+        bestPerformances: bestPerformances,
       ),
     );
   }
@@ -373,7 +374,6 @@ class _SetResultDialogState extends State<SetResultDialog> {
                 title: const Text('Bestleistung erfassen'),
                 onChanged: (value) => setState(() {
                   recordBestPerformances = value ?? false;
-                  if (!recordBestPerformances) bestPerformances = [];
                 }),
               ),
             if (!isSharedDecider && recordBestPerformances)
@@ -398,14 +398,20 @@ class _SetResultDialogState extends State<SetResultDialog> {
       if (widget.allowAdministration &&
           (widget.match.hasScore || widget.match.isAnnulled))
         TextButton(
-          onPressed: () =>
-              Navigator.of(context).pop(const MatchResult.cleared()),
+          onPressed: () => Navigator.of(context).pop(
+            MatchResult.cleared(
+              bestPerformances: widget.match.bestPerformances,
+            ),
+          ),
           child: const Text('Ergebnis entfernen'),
         ),
       if (widget.allowAdministration)
         TextButton(
-          onPressed: () =>
-              Navigator.of(context).pop(const MatchResult.annulled()),
+          onPressed: () => Navigator.of(context).pop(
+            MatchResult.annulled(
+              bestPerformances: widget.match.bestPerformances,
+            ),
+          ),
           child: const Text('Begegnung annullieren'),
         ),
       TextButton(

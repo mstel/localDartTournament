@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_run_simulation.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
@@ -514,6 +515,69 @@ void main() {
       expect(events.any((line) => line.contains('Bestleistung 180')), isTrue);
     },
   );
+
+  test('adopting simulation results keeps only actual best performances', () {
+    final source = fixture();
+    const actualPerformance = BestPerformance(
+      type: BestPerformanceType.score180,
+      playerName: 'Teilnehmer 1',
+      participantId: 'generated-1',
+      value: 180,
+    );
+    final sourceStage = source.runStages.single as GroupTournamentRunStage;
+    sourceStage.groups.single.matches.first.bestPerformances = const [
+      actualPerformance,
+    ];
+
+    TournamentRunSimulation? simulationWithSyntheticPerformance;
+    for (var seed = 1; seed <= 120; seed++) {
+      final run = simulation(
+        source,
+        seed,
+        dropoutProbabilityPercent: 0,
+        unexpectedEventProbabilityPercent: 100,
+      );
+      for (var step = 0; step < 8; step++) {
+        final hasSynthetic = run.tournament.runStages
+            .expand(
+              (stage) => stage is GroupTournamentRunStage
+                  ? stage.groups.expand((group) => group.matches)
+                  : const <GroupMatch>[],
+            )
+            .any(
+              (match) => match.bestPerformances.any(
+                (performance) =>
+                    performance.details == 'Simuliert nachgetragen',
+              ),
+            );
+        if (hasSynthetic) {
+          simulationWithSyntheticPerformance = run;
+          break;
+        }
+        if (!run.nextStep()) break;
+      }
+      if (simulationWithSyntheticPerformance != null) break;
+    }
+
+    expect(simulationWithSyntheticPerformance, isNotNull);
+    final adopted =
+        simulationWithSyntheticPerformance!.stageForAdoption(0)
+            as GroupTournamentRunStage;
+    final performances = adopted.groups
+        .expand((group) => group.matches)
+        .expand((match) => match.bestPerformances)
+        .toList();
+    expect(
+      performances.map((performance) => jsonEncode(performance.toJson())),
+      contains(jsonEncode(actualPerformance.toJson())),
+    );
+    expect(
+      performances.any(
+        (performance) => performance.details == 'Simuliert nachgetragen',
+      ),
+      isFalse,
+    );
+  });
 
   test('zero unexpected event probability suppresses injected events', () {
     final run = simulation(

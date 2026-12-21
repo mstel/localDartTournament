@@ -1,5 +1,24 @@
 
-# 5.5.0+200
+# 5.5.1+201
+
+- **Ergebnis-/Bestleistungsintegrität:** Administrative Ergebnisse erzeugen
+  keine erfundenen Legs. Bestleistungen bleiben bei Ergebnis- und
+  Phasen-Resets erhalten; simulierte 180er werden bei Übernahme nicht als
+  tatsächliche Leistungen gespeichert.
+- **Qualifikation:** Eine Weiterkommenszahl oberhalb des Teilnehmerfelds wird
+  nicht mehr still gekürzt. Die laufende Turnieransicht zeigt die konkrete
+  Feldgrenze direkt am Eingabefeld und blockiert die ungültige Übernahme.
+- **Swiss und Ranglisten:** Neue Swiss-Turniere speichern einen eigenen Seed;
+  Zufalls- und Elo-Erstrunden hängen nicht mehr von der Teilnehmerreihenfolge
+  ab. Ranglisten-Zuweisungen zeigen nun durchgängig eine Einzelwahl an, auch
+  beim Challonge-Import.
+- **Updater:** Die Startbestätigung wird erst nach dem ersten erfolgreich
+  gerenderten App-Frame gesendet; fehlgeschlagene Aktivierung schlägt den
+  Erfolgsmarker des Helfers.
+- **Abnahmehinweis:** Der vollständige Windows-Upgrade-Test mit Datenerhalt
+  wurde nicht ausgeführt. Die Workspace-Sync-CAS-Migration wurde weder lokal
+  gegen PostgreSQL getestet noch auf einem verknüpften Supabase-Projekt
+  bestätigt. Release bleibt bis zu diesen Prüfungen gesperrt.
 
 - **Windows-Updater:** Der Neustart beendet jetzt auch gleichnamige
   App-Prozesse aus weiteren Installationspfaden, die denselben Datenordner

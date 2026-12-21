@@ -1,4 +1,5 @@
 import 'package:dart_tournament_manager/features/tournaments/application/player_withdrawal_service.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_standings_engine.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/player_withdrawal.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
@@ -92,8 +93,10 @@ void main() {
 
       const service = PlayerWithdrawalService();
       expect(service.reconcile(tournament), isTrue);
-      expect(match.homeLegs, 0);
-      expect(match.awayLegs, 2);
+      expect(match.homeLegs, isNull);
+      expect(match.awayLegs, isNull);
+      expect(match.homeSets, isNull);
+      expect(match.awaySets, isNull);
 
       final persisted = CreatedTournament.fromJson(tournament.toJson());
       final persistedMatch =
@@ -162,11 +165,59 @@ void main() {
       );
 
     expect(const PlayerWithdrawalService().reconcile(tournament), isTrue);
-    expect(match.homeLegs, 0);
-    expect(match.awayLegs, 2);
+    expect(match.homeLegs, isNull);
+    expect(match.awayLegs, isNull);
     expect(match.matchOutcome, MatchOutcome.walkover);
     expect(match.winner, ben);
     expect(match.countsForStatistics, isTrue);
+  });
+
+  test('withdrawal results award match points but never synthetic legs', () {
+    final match = GroupMatch(homePlayer: anna, awayPlayer: ben, round: 1);
+    final group = TournamentGroup(
+      name: 'A',
+      playType: 'round_robin',
+      players: const [anna, ben],
+      matches: [match],
+    );
+    final tournament =
+        CreatedTournament(
+            name: 'Gruppenturnier',
+            players: const [anna, ben],
+            stages: const [TournamentStage(name: 'Gruppen', type: 'groups')],
+            runStages: [
+              GroupTournamentRunStage(
+                name: 'Gruppen',
+                groupPlayType: 'round_robin',
+                groups: [group],
+                qualificationPlan: null,
+                tieBreakers: const [],
+              ),
+            ],
+          )
+          ..withdrawals.add(
+            PlayerWithdrawal(
+              playerKey: 'anna',
+              mode: WithdrawalResultMode.loseOpen,
+              createdAt: DateTime.utc(2025, 4, 2),
+              stageIndex: 0,
+            ),
+          );
+
+    expect(const PlayerWithdrawalService().reconcile(tournament), isTrue);
+    expect(match.homeLegs, isNull);
+    expect(match.awayLegs, isNull);
+    expect(match.homeSets, isNull);
+    expect(match.awaySets, isNull);
+    expect(match.outcomeWinnerParticipantId, ben.tournamentIdentity);
+    expect(match.winner?.tournamentIdentity, ben.tournamentIdentity);
+    final standings = const GroupStandingsEngine().calculate(group, ['points']);
+
+    expect(standings.first.player.tournamentIdentity, ben.tournamentIdentity);
+    expect(standings.first.points, 3);
+    expect(standings.last.points, 0);
+    expect(standings.every((standing) => standing.legsFor == 0), isTrue);
+    expect(standings.every((standing) => standing.legsAgainst == 0), isTrue);
   });
 
   test(

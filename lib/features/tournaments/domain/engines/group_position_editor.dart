@@ -112,8 +112,7 @@ class GroupPositionEditor {
         ..clearOutcome()
         ..withdrawalSignature = null
         ..withdrawalIgnored = false
-        ..withdrawalHadResult = false
-        ..bestPerformances = [];
+        ..withdrawalHadResult = false;
     }
     return true;
   }
