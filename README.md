@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 5.5.2+202** – Eindeutige widerrufbare Live-Veröffentlichungen, atomare Workspace-Manifeste mit Papierkorb, turnierweite Ressourcenbudgets und abgesicherte Elo-/Ergebniswiederherstellung. Die Live-Migration ist im Zielprojekt angewendet; Viewer-Deployment, echter Mehrgeräte-Abgleich und Windows-In-App-Upgrade bleiben separate Abnahmen. Details: [Release-Notes](docs/releases/v5.5.2+202.md) · [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 5.5.2+202** – Eindeutige widerrufbare Live-Veröffentlichungen, atomare Workspace-Manifeste mit Papierkorb, turnierweite Ressourcenbudgets und abgesicherte Elo-/Ergebniswiederherstellung. Live-Migration und Viewer-Deployment sind bestätigt; ein echter Mehrgeräte-Abgleich und das Windows-In-App-Upgrade mit Bestandsdaten bleiben separate Abnahmen. Details: [Release-Notes](docs/releases/v5.5.2+202.md) · [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
