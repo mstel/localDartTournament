@@ -17,13 +17,12 @@ class MatchResult {
     this.outcomeReason,
   });
 
-  const MatchResult.annulled()
+  const MatchResult.annulled({this.bestPerformances = const []})
     : homeLegs = null,
       homeSets = null,
       awaySets = null,
       awayLegs = null,
       isAnnulled = true,
-      bestPerformances = const [],
       scratchedPlayer = null,
       kratzerBonusLives = const [],
       kratzerLifeChanges = const [],
@@ -31,13 +30,12 @@ class MatchResult {
       outcomeWinnerParticipantId = null,
       outcomeReason = null;
 
-  const MatchResult.cleared()
+  const MatchResult.cleared({this.bestPerformances = const []})
     : homeLegs = null,
       homeSets = null,
       awaySets = null,
       awayLegs = null,
       isAnnulled = false,
-      bestPerformances = const [],
       scratchedPlayer = null,
       kratzerBonusLives = const [],
       kratzerLifeChanges = const [],
@@ -63,12 +61,12 @@ class MatchResult {
     required this.outcome,
     this.outcomeWinnerParticipantId,
     this.outcomeReason,
+    this.bestPerformances = const [],
   }) : homeLegs = null,
        awayLegs = null,
        homeSets = null,
        awaySets = null,
        isAnnulled = false,
-       bestPerformances = const [],
        scratchedPlayer = null,
        kratzerBonusLives = const [],
        kratzerLifeChanges = const [];

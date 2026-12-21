@@ -157,9 +157,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final rankingCheckbox = find.byType(CheckboxListTile);
-      expect(rankingCheckbox, findsOneWidget);
-      await tester.tap(rankingCheckbox);
+      final rankingChoice = find.byType(RadioListTile<String>);
+      expect(rankingChoice, findsOneWidget);
+      await tester.tap(rankingChoice);
       await tester.pumpAndSettle();
 
       expect(tournament.countsForRanking, isFalse);
@@ -267,12 +267,14 @@ void main() {
     expect(tournament.countsForRanking, isTrue);
     expect(tournament.rankingIds, ['ranking-2026']);
     expect(immediateStorage.lastSaved?.rankingIds, ['ranking-2026']);
-    expect(
-      tester
-          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
-          .where((tile) => tile.value == true),
-      hasLength(1),
-    );
+    final rankingChoices = find.byType(RadioListTile<String>);
+    expect(rankingChoices, findsNWidgets(2));
+    await tester.tap(find.text('Rangliste 2025'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zuweisung speichern'));
+    await tester.pumpAndSettle();
+    expect(tournament.rankingIds, ['ranking-2025']);
+    expect(immediateStorage.lastSaved?.rankingIds, ['ranking-2025']);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

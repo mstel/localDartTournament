@@ -211,7 +211,7 @@ class _TournamentRankingAssignmentState
                 const SizedBox(height: 4),
                 const Text(
                   'Dieses abgeschlossene Turnier wird erst nach dem Speichern '
-                  'in den ausgewählten Ranglisten berücksichtigt.',
+                  'in genau einer ausgewählten Rangliste berücksichtigt.',
                 ),
                 if (rankings.isEmpty)
                   const Padding(
@@ -221,23 +221,38 @@ class _TournamentRankingAssignmentState
                     ),
                   )
                 else
-                  for (final ranking in rankings)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(ranking.name),
-                      value: _selectedIds.contains(ranking.id),
-                      onChanged: _saving
+                  AbsorbPointer(
+                    absorbing: _saving,
+                    child: RadioGroup<String>(
+                      groupValue: _selectedIds.isEmpty
                           ? null
-                          : (selected) => setState(() {
-                              if (selected == true) {
-                                _selectedIds
-                                  ..clear()
-                                  ..add(ranking.id);
-                              } else {
-                                _selectedIds.remove(ranking.id);
-                              }
-                            }),
+                          : _selectedIds.first,
+                      onChanged: (selected) {
+                        if (_saving || selected == null) return;
+                        setState(() {
+                          _selectedIds
+                            ..clear()
+                            ..add(selected);
+                        });
+                      },
+                      child: Column(
+                        children: [
+                          for (final ranking in rankings)
+                            RadioListTile<String>(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(ranking.name),
+                              value: ranking.id,
+                            ),
+                        ],
+                      ),
                     ),
+                  ),
+                TextButton(
+                  onPressed: _saving || _selectedIds.isEmpty
+                      ? null
+                      : () => setState(_selectedIds.clear),
+                  child: const Text('Keine Rangliste zuweisen'),
+                ),
                 if (_saveError != null)
                   Text(
                     _saveError!,

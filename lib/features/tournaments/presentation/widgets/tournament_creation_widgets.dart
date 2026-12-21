@@ -885,10 +885,13 @@ class _GroupQualificationSetup extends StatelessWidget {
   final ValueChanged<String> onAdvancementPolicyChanged;
 
   List<String> _validationMessages(QualificationPlan? plan) {
-    if (autoAdjust || plan == null) {
+    if (plan == null) {
       return const [];
     }
-    return const QualificationPlanEngine().validationMessages(plan);
+    return const QualificationPlanEngine().validationMessages(
+      plan,
+      groupSizes: groupSizes,
+    );
   }
 
   bool get _isManualMode => !autoAdjust;

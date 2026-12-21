@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/engines/group_position_editor.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 
@@ -128,7 +129,15 @@ void main() {
     final firstMatch = stage.groups.first.matches.first
       ..isAnnulled = true
       ..startedAt = DateTime(2026)
-      ..boardNumber = 3;
+      ..boardNumber = 3
+      ..bestPerformances = const [
+        BestPerformance(
+          type: BestPerformanceType.score180,
+          playerName: 'Teilnehmer 1',
+          participantId: 'generated-1',
+          value: 180,
+        ),
+      ];
     final first = stage.groups.first.players.first;
     final second = stage.groups.first.players.last;
 
@@ -139,6 +148,7 @@ void main() {
     expect(firstMatch.boardNumber, isNull);
     expect(firstMatch.homeLegs, isNull);
     expect(firstMatch.awayLegs, isNull);
+    expect(firstMatch.bestPerformances, hasLength(1));
   });
 
   test(

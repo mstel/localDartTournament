@@ -327,9 +327,12 @@ class RunningRulesDraft {
 
   bool hasChanges(TournamentStage stage, {TournamentStage? knockoutStage}) {
     final plan = planFor(stage.groupSizes);
-    final messages = autoAdjust || plan == null
+    final messages = plan == null
         ? const <String>[]
-        : const QualificationPlanEngine().validationMessages(plan);
+        : const QualificationPlanEngine().validationMessages(
+            plan,
+            groupSizes: stage.groupSizes,
+          );
     final knockout = knockoutStage ?? stage;
     final knockoutIsPlayedFully =
         knockout.knockoutAdvancingCount == null ||
@@ -462,9 +465,12 @@ class _RunningTournamentRulesPanelState
   Widget _groupSection() {
     final groupSizes = widget.stage.groupSizes;
     final plan = widget.draft.planFor(groupSizes);
-    final messages = widget.draft.autoAdjust || plan == null
+    final messages = plan == null
         ? const <String>[]
-        : const QualificationPlanEngine().validationMessages(plan);
+        : const QualificationPlanEngine().validationMessages(
+            plan,
+            groupSizes: groupSizes,
+          );
     final manualMode = widget.draft.isManualMode;
     final canUseLargerGroup = QualificationPlanEngine.canUseLargerGroupPolicy(
       groupSizes,
@@ -501,6 +507,10 @@ class _RunningTournamentRulesPanelState
             _changed();
           },
         ),
+        for (final message in messages) ...[
+          const SizedBox(height: 8),
+          QualificationErrorBanner(message: message),
+        ],
         const SizedBox(height: 12),
         ExpansionTile(
           key: const ValueKey('running-rules-qualification-details'),
@@ -617,10 +627,6 @@ class _RunningTournamentRulesPanelState
             const SizedBox(height: 12),
             QualificationRuleSummary(qualificationPlan: plan),
             if (plan != null) ...[],
-            for (final message in messages) ...[
-              const SizedBox(height: 8),
-              QualificationErrorBanner(message: message),
-            ],
             const SizedBox(height: 12),
             QualificationGroupPreview(
               groupSizes: groupSizes,

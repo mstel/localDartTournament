@@ -685,6 +685,49 @@ void main() {
   );
 
   test(
+    'Windows startup failure overrides an already written activation marker',
+    () async {
+      if (!Platform.isWindows) return;
+
+      final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final where = p.join(systemRoot, 'System32', 'where.exe');
+      const id = 'build-12-123';
+      final activeFile = p.join(temp.path, 'active.json');
+      final activationFailedFile = p.join(temp.path, 'activation-failed.txt');
+      final startedFile = p.join(temp.path, 'restart.started');
+      final logFile = p.join(temp.path, 'restart.log');
+      final failureFile = p.join(temp.path, 'update-failure.txt');
+      await File(
+        activeFile,
+      ).writeAsString(jsonEncode({'schemaVersion': 1, 'id': id, 'build': 12}));
+      await File(
+        activationFailedFile,
+      ).writeAsString('Startup nach Datensperre fehlgeschlagen.');
+      final command = DesktopUpdateLauncher.windowsScript(
+        where,
+        id,
+        2147483647,
+        activeFile: activeFile,
+        startedFile: startedFile,
+        logFile: logFile,
+        failureFile: failureFile,
+        originalExe: where,
+        storageLockFile: p.join(temp.path, 'app.lock'),
+        activationFailedFile: activationFailedFile,
+      );
+
+      final result = await runWindowsScript(command);
+
+      expect(result.exitCode, 0, reason: '${result.stderr}\n${result.stdout}');
+      final log = await File(logFile).readAsString();
+      expect(log, contains('Die neue App meldete einen Startfehler.'));
+      expect(log, contains('Ursprüngliche App wurde als Fallback gestartet'));
+      expect(log, isNot(contains('Update wurde erfolgreich aktiviert')));
+      expect(await File(failureFile).exists(), isTrue);
+    },
+  );
+
+  test(
     'Windows restart closes same-name app instances across install paths',
     () async {
       if (!Platform.isWindows) return;

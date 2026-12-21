@@ -15,6 +15,35 @@ class TournamentCreationController {
   final TournamentStorage? _storage;
   final DirectorModeDefaults defaults;
 
+  static List<TournamentStage> assignSwissPairingSeeds(
+    List<TournamentStage> stages, {
+    required int Function() seedGenerator,
+  }) => List.unmodifiable([
+    for (final stage in stages)
+      if (stage.isGroupStage &&
+          (stage.groupPlayType == 'swiss' ||
+              stage.groupPlayTypes.contains('swiss')) &&
+          stage.swissFirstRoundSeed == 0)
+        stage.copyWith(
+          swissFirstRoundSeed: _nextSwissSeed(seedGenerator),
+          swissFirstRoundAlgorithmVersion: 2,
+        )
+      else
+        stage,
+  ]);
+
+  static int _nextSwissSeed(int Function() seedGenerator) {
+    final seed = seedGenerator();
+    if (seed <= 0) {
+      throw ArgumentError.value(
+        seed,
+        'seedGenerator',
+        'Seed muss positiv sein.',
+      );
+    }
+    return seed;
+  }
+
   bool hasRecordedResults(CreatedTournament tournament) =>
       tournament.runStages.any((stage) {
         if (stage is GroupTournamentRunStage) {

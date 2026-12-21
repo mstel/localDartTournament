@@ -47,7 +47,7 @@ class _ChallongeLocalImportPageState extends State<ChallongeLocalImportPage> {
   List<LocalRanking> _rankings = [];
   final Map<String, String?> _assignments = {};
   final Set<String> _remember = {};
-  final Set<String> _selectedRankings = {};
+  String? _selectedRanking;
   bool _countsForRanking = false;
   bool _busy = false;
   String? _message;
@@ -179,10 +179,8 @@ class _ChallongeLocalImportPageState extends State<ChallongeLocalImportPage> {
       _message = null;
     });
     try {
-      if (_countsForRanking && _selectedRankings.isEmpty) {
-        throw const FormatException(
-          'Bitte mindestens eine Rangliste auswählen.',
-        );
+      if (_countsForRanking && _selectedRanking == null) {
+        throw const FormatException('Bitte genau eine Rangliste auswählen.');
       }
       if (_sources.isEmpty) {
         throw const FormatException(
@@ -206,7 +204,7 @@ class _ChallongeLocalImportPageState extends State<ChallongeLocalImportPage> {
         final tournament = source.convert(
           profiles,
           countsForRanking: _countsForRanking,
-          rankingIds: _selectedRankings.toList(),
+          rankingIds: [?_selectedRanking],
           allowUnlinkedPlayers: true,
         );
         await _storage.saveTournament(tournament);
@@ -373,15 +371,22 @@ class _ChallongeLocalImportPageState extends State<ChallongeLocalImportPage> {
             onChanged: (value) => setState(() => _countsForRanking = value),
           ),
           if (_countsForRanking) ...[
-            for (final ranking in _rankings)
-              CheckboxListTile(
-                title: Text(ranking.name),
-                value: _selectedRankings.contains(ranking.id),
-                onChanged: (value) => setState(() {
-                  value == true
-                      ? _selectedRankings.add(ranking.id)
-                      : _selectedRankings.remove(ranking.id);
-                }),
+            const Text('Genau eine Rangliste auswählen:'),
+            if (_rankings.isEmpty)
+              const Text('Es sind keine lokalen Ranglisten verfügbar.')
+            else
+              RadioGroup<String>(
+                groupValue: _selectedRanking,
+                onChanged: (value) => setState(() => _selectedRanking = value),
+                child: Column(
+                  children: [
+                    for (final ranking in _rankings)
+                      RadioListTile<String>(
+                        title: Text(ranking.name),
+                        value: ranking.id,
+                      ),
+                  ],
+                ),
               ),
           ],
           for (final tournament in _sources) ...[

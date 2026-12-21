@@ -6,6 +6,7 @@ import 'package:dart_tournament_manager/features/tournaments/domain/tournament_p
 import 'package:dart_tournament_manager/features/tournaments/domain/planning_duration.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/result_entry.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/models/match_result.dart';
+import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
 import 'package:dart_tournament_manager/tournament_workspace.dart'
     show ProductionTournamentRuntime, TournamentFormatPlannerDialog;
 
@@ -381,6 +382,18 @@ void main() {
     MatchResult? result;
     final home = TournamentPlayer.generated(1);
     final away = TournamentPlayer.generated(2);
+    const historicalPerformance = BestPerformance(
+      type: BestPerformanceType.score180,
+      playerName: 'Teilnehmer 1',
+      participantId: 'generated-1',
+      value: 180,
+    );
+    final match = GroupMatch(
+      round: 1,
+      homePlayer: home,
+      awayPlayer: away,
+      bestPerformances: const [historicalPerformance],
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -389,14 +402,8 @@ void main() {
               onPressed: () async {
                 result = await showDialog<MatchResult>(
                   context: context,
-                  builder: (_) => ResultDialog(
-                    match: GroupMatch(
-                      round: 1,
-                      homePlayer: home,
-                      awayPlayer: away,
-                    ),
-                    allowAdministration: true,
-                  ),
+                  builder: (_) =>
+                      ResultDialog(match: match, allowAdministration: true),
                 );
               },
               child: const Text('Öffnen'),
@@ -442,6 +449,56 @@ void main() {
     expect(result?.outcome, MatchOutcome.disqualified);
     expect(result?.outcomeWinnerParticipantId, home.tournamentIdentity);
     expect(result?.outcomeReason, 'Verstoß gegen die Turnierordnung');
+    expect(result?.bestPerformances, [historicalPerformance]);
+  });
+
+  testWidgets('disabling performance entry keeps existing match records', (
+    tester,
+  ) async {
+    MatchResult? result;
+    const historicalPerformance = BestPerformance(
+      type: BestPerformanceType.score180,
+      playerName: 'Alex',
+      participantId: 'alex-id',
+      value: 180,
+    );
+    final match = GroupMatch(
+      round: 1,
+      homePlayer: TournamentPlayer.create(name: 'Alex', isGenerated: false),
+      awayPlayer: TournamentPlayer.create(name: 'Robin', isGenerated: false),
+      bestPerformances: const [historicalPerformance],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<MatchResult>(
+                  context: context,
+                  builder: (_) => ResultDialog(match: match),
+                );
+              },
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    final performanceToggle = find.byType(CheckboxListTile);
+    await tester.ensureVisible(performanceToggle);
+    await tester.tap(performanceToggle);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('home-legs-field')), '2');
+    await tester.enterText(find.byKey(const ValueKey('away-legs-field')), '0');
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+
+    expect(result?.bestPerformances, [historicalPerformance]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an annulled knockout remains unresolved by policy', (

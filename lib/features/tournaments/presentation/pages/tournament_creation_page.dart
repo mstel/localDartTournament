@@ -2859,8 +2859,14 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
               (_effectiveCountsForRanking && _localRankingIds.isNotEmpty)
           ? await _loadGroupRatings()
           : const <String, int>{};
+      final seededStages = existing == null
+          ? TournamentCreationController.assignSwissPairingSeeds(
+              preparedStages,
+              seedGenerator: () => Random.secure().nextInt(0x7ffffffe) + 1,
+            )
+          : preparedStages;
       final stages = List<TournamentStage>.unmodifiable([
-        for (final stage in preparedStages)
+        for (final stage in seededStages)
           stage.isGroupStage
               ? stage.copyWith(
                   groupMatchmakingRatings: loadedGroupRatings.isEmpty

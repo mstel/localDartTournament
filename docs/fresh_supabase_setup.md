@@ -28,6 +28,11 @@ Betriebssystem Netzwerkzugriffe beim Beenden nicht zuverlässig abwartet.
    [`202611240001_workspace_sync_head_cas.sql`](../supabase/migrations/202611240001_workspace_sync_head_cas.sql)
    ausführen. Bestehende Installationen führen nur diese Migration aus; sie
    ändert weder lokale Daten noch vorhandene Backup-Objekte.
+
+Dieses Fresh-Setup wird manuell im SQL Editor eingerichtet und nicht über die
+gesamte historische `supabase/migrations`-Kette verwaltet. `supabase db push`
+kann daher ältere, für das frühere Community-Schema bestimmte Migrationen als
+ausstehend anbieten. Diese nicht ungeprüft auf das Fresh-Projekt anwenden.
 3. Unter **Authentication → Users** ein Betreiberkonto anlegen und die
    E-Mail-Adresse bestätigen.
 4. Beim Flutter-Start die URL und den Publishable Key des eigenen Projekts

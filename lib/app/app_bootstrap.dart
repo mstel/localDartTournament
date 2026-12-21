@@ -19,7 +19,20 @@ class AppBootstrap {
     PerformanceDiagnostics.start();
     if (_instance != null) return null;
     await DesktopUpdateLauncher.forward(args);
-    await SupabaseAccountBootstrap.initialize();
+    try {
+      await SupabaseAccountBootstrap.initialize();
+    } catch (error, stack) {
+      ApplicationErrorLog.unawaitedWrite(
+        'Account bootstrap failed',
+        error,
+        stack,
+      );
+      await DesktopUpdateLauncher.reportActivationFailure(
+        args,
+        'Die Kontokonfiguration konnte nicht initialisiert werden: $error',
+      );
+      return 'Die Kontokonfiguration konnte nicht initialisiert werden: $error';
+    }
     try {
       final store = await TournamentStorage().storageFile();
       _instance = await AppInstanceLock.acquire(
@@ -37,24 +50,6 @@ class AppBootstrap {
       );
       return 'Die App ist bereits geöffnet oder der Datenordner ist nicht zugänglich. '
           'Schließe weitere Instanzen und starte die App erneut.';
-    }
-    // Acknowledge the update as soon as this process owns the data lock. The
-    // Windows helper waits for this marker before it releases the update; doing
-    // it after backup recovery could exceed its activation timeout and make a
-    // successful start look like a failed update.
-    try {
-      await DesktopUpdateLauncher.acknowledge(args);
-    } catch (error, stack) {
-      ApplicationErrorLog.unawaitedWrite(
-        'Desktop update activation failed',
-        error,
-        stack,
-      );
-      await DesktopUpdateLauncher.reportActivationFailure(
-        args,
-        'Die Update-Aktivierung ist fehlgeschlagen: $error',
-      );
-      return 'Desktop-Update konnte nicht aktiviert werden. Starte die ursprüngliche App mit --desktop-update-original.';
     }
     BackupService? backupService;
     try {

@@ -12,6 +12,9 @@ Phasen.
 
 ## Verteilung von Weiterkommensplätzen
 
+- Die angeforderte Zahl muss zwischen 1 und der Zahl der tatsächlich
+  teilnehmenden Personen liegen. Eine zu hohe Zahl wird nicht stillschweigend
+  gekürzt, sondern mit der maximal möglichen Zahl zurückgewiesen.
 - **Automatisch** verteilt zunächst möglichst gleich viele feste Plätze je
   Gruppe. Verbleibende Plätze werden als Vergleichsplätze behandelt. Wenn die
   Gruppen unterschiedlich groß sind und der Größenbonus alle Restplätze

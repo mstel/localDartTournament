@@ -192,9 +192,64 @@ void main() {
     final restored = TournamentStage.fromJson(configured.toJson());
     expect(restored.swissFirstRoundMode, 'ratings');
     expect(restored.swissFirstRoundSeed, 73421);
-    expect(restored.swissFirstRoundAlgorithmVersion, 1);
+    expect(restored.swissFirstRoundAlgorithmVersion, 2);
     expect(
       () => SwissEngine.build(players, 3, pairingAlgorithmVersion: 2),
+      returnsNormally,
+    );
+  });
+  test(
+    'version 2 random and rating seeding ignore input order and use their seed',
+    () {
+      final players = List.generate(
+        8,
+        (index) => TournamentPlayer.generated(index + 1),
+      );
+      final ratings = {
+        for (final player in players) player.tournamentIdentity: 100,
+      };
+      String pairs(
+        List<TournamentPlayer> order, {
+        required String mode,
+        required int seed,
+      }) =>
+          SwissEngine.build(
+                order,
+                1,
+                firstRoundMode: mode,
+                pairingSeed: seed,
+                pairingAlgorithmVersion: 2,
+                ratings: ratings,
+              )
+              .where((match) => match.round == 1)
+              .map((match) {
+                final names = [
+                  match.homePlayer!.tournamentIdentity,
+                  match.awayPlayer!.tournamentIdentity,
+                ]..sort();
+                return names.join('|');
+              })
+              .join(';');
+
+      final reversed = players.reversed.toList();
+      expect(
+        pairs(players, mode: 'random', seed: 73421),
+        pairs(reversed, mode: 'random', seed: 73421),
+      );
+      expect(
+        pairs(players, mode: 'ratings', seed: 73421),
+        pairs(reversed, mode: 'ratings', seed: 73421),
+      );
+      expect(
+        pairs(players, mode: 'ratings', seed: 73421),
+        isNot(pairs(players, mode: 'ratings', seed: 73422)),
+      );
+    },
+  );
+  test('Swiss rejects duplicate participant identities before pairing', () {
+    final duplicate = TournamentPlayer.generated(1);
+    expect(
+      () => SwissEngine.build([duplicate, duplicate], 1),
       throwsArgumentError,
     );
   });

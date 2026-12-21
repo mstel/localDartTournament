@@ -688,6 +688,7 @@ class _ResultDialogState extends State<ResultDialog> {
           outcomeReason: _selectedOutcome == MatchOutcome.disqualified
               ? _outcomeReasonController.text.trim()
               : null,
+          bestPerformances: widget.match.bestPerformances,
         ),
       );
       return;
@@ -724,9 +725,7 @@ class _ResultDialogState extends State<ResultDialog> {
       MatchResult(
         homeLegs: homeLegs,
         awayLegs: awayLegs,
-        bestPerformances: _recordBestPerformances
-            ? _bestPerformances
-            : const [],
+        bestPerformances: _bestPerformances,
       ),
     );
   }
@@ -800,7 +799,9 @@ class _ResultDialogState extends State<ResultDialog> {
   }
 
   void _annul() {
-    Navigator.of(context).pop(const MatchResult.annulled());
+    Navigator.of(context).pop(
+      MatchResult.annulled(bestPerformances: widget.match.bestPerformances),
+    );
   }
 
   @override
@@ -1033,7 +1034,6 @@ class _ResultDialogState extends State<ResultDialog> {
                 title: const Text('Bestleistung erfassen'),
                 onChanged: (value) => setState(() {
                   _recordBestPerformances = value ?? false;
-                  if (!_recordBestPerformances) _bestPerformances = [];
                 }),
               ),
               if (_recordBestPerformances)
@@ -1053,8 +1053,11 @@ class _ResultDialogState extends State<ResultDialog> {
                 widget.match.awayLegs != null ||
                 widget.match.isAnnulled))
           TextButton.icon(
-            onPressed: () =>
-                Navigator.of(context).pop(const MatchResult.cleared()),
+            onPressed: () => Navigator.of(context).pop(
+              MatchResult.cleared(
+                bestPerformances: widget.match.bestPerformances,
+              ),
+            ),
             icon: const Icon(Icons.delete_outline),
             label: const Text('Ergebnis entfernen'),
           ),

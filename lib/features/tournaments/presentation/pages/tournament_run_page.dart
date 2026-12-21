@@ -1762,7 +1762,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         ..startedAt = null
         ..startedPlayers = null
         ..boardNumber = null
-        ..bestPerformances = const []
         ..achievementNotifications = const [];
       if (match.isDecider && stage is GroupTournamentRunStage) {
         for (final group in stage.groups) {
@@ -2954,7 +2953,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final now = DateTime.now();
     final simulatedEnd = DateTime.utc(2000).add(simulation.elapsed);
     final timeOffset = now.difference(simulatedEnd);
-    final adoptedStage = simulation.tournament.runStages[stageIndex];
+    final adoptedStage = simulation.stageForAdoption(stageIndex);
     for (final match in _matchesForStage(adoptedStage)) {
       if (!match.hasResult) continue;
       if (match.startedAt != null) {
@@ -4954,7 +4953,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       final plan = draft.planFor(updatedStage.groupSizes);
       final validation = plan == null
           ? const <String>[]
-          : const QualificationPlanEngine().validationMessages(plan);
+          : const QualificationPlanEngine().validationMessages(
+              plan,
+              groupSizes: updatedStage.groupSizes,
+            );
       if (validation.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -11225,8 +11227,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           ..startedAt = null
           ..startedPlayers = null
           ..boardNumber = null
-          ..finishedAt = null
-          ..bestPerformances = [];
+          ..finishedAt = null;
         if (currentStage is KnockoutTournamentRunStage &&
             currentStage.isKratzer &&
             match.isKratzer) {

@@ -22,14 +22,15 @@ class QualificationPlanEngine {
     Map<String, QualificationPlaceStatus>? placeStatuses,
   }) {
     final groupCount = groupSizes.length;
+    final requestedTotal = max(0, totalQualifiers);
     final maximumQualifiers = groupSizes.fold<int>(
       0,
       (sum, size) => sum + max(0, size),
     );
-    final cappedTotal = min(max(0, totalQualifiers), maximumQualifiers);
+    final cappedTotal = min(requestedTotal, maximumQualifiers);
     if (groupCount == 0) {
       return QualificationPlan.immutable(
-        totalQualifiers: 0,
+        totalQualifiers: requestedTotal,
         fixedPerGroup: 0,
         extraCount: 0,
         extraRank: 1,
@@ -96,7 +97,7 @@ class QualificationPlanEngine {
                 .reduce(max);
 
       return QualificationPlan.immutable(
-        totalQualifiers: cappedTotal,
+        totalQualifiers: requestedTotal,
         fixedPerGroup: baseFixedPerGroup,
         extraCount: extraCount,
         extraRank: extraRank,
@@ -159,7 +160,7 @@ class QualificationPlanEngine {
               .reduce(max);
 
     return QualificationPlan.immutable(
-      totalQualifiers: cappedTotal,
+      totalQualifiers: requestedTotal,
       fixedPerGroup: baseFixedPerGroup,
       extraCount: extraCount,
       extraRank: extraRank,
@@ -173,7 +174,21 @@ class QualificationPlanEngine {
     );
   }
 
-  List<String> validationMessages(QualificationPlan plan) {
+  List<String> validationMessages(
+    QualificationPlan plan, {
+    List<int>? groupSizes,
+  }) {
+    if (groupSizes != null) {
+      final maximumQualifiers = groupSizes.fold<int>(
+        0,
+        (sum, size) => sum + max(0, size),
+      );
+      if (plan.totalQualifiers > maximumQualifiers) {
+        return [
+          'Es können höchstens $maximumQualifiers Teilnehmende weiterkommen.',
+        ];
+      }
+    }
     final fixedTotal = plan.fixedByGroup.fold<int>(
       0,
       (sum, value) => sum + value,

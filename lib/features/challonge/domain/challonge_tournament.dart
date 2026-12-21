@@ -110,7 +110,12 @@ class ChallongeTournament {
   }) {
     if (countsForRanking && rankingIds.isEmpty) {
       throw const FormatException(
-        'Für die Elo-Wertung mindestens eine Rangliste auswählen.',
+        'Für die Elo-Wertung genau eine Rangliste auswählen.',
+      );
+    }
+    if (rankingIds.toSet().length > 1) {
+      throw const FormatException(
+        'Ein Turnier kann nur einer Rangliste zugewiesen werden.',
       );
     }
     final players = {

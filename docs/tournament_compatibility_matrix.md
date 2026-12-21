@@ -8,7 +8,7 @@ Zustandsänderungen abgedeckt sind.
 | Phasenfolge / Kombination | Fachlich erlaubt | Technisch implementiert | Integration getestet | Nachweis oder offene Prüfung |
 | --- | --- | --- | --- | --- |
 | Round Robin → Single-KO | Ja | Ja | Teilweise | `tournament_simulation_scenarios.dart`: „Doppel: Gruppen und KO“, „13 Teilnehmer in drei Gruppen mit sechs KO-Teilnehmer“; Korrektur über mehrere Folgephasen wird separat geprüft. |
-| Swiss → Single-KO | Ja | Ja | Teilweise | Szenario „Swiss mit Freilosen und KO“; Engine und Invalidator haben gezielte Tests, ein kompletter Reload-Korrektur-Ablauf bleibt offen. |
+| Swiss → Single-KO | Ja | Ja | Teilweise | Szenario „Swiss mit Freilosen und KO“; Engine und Invalidator haben gezielte Tests. Erstrunden-Algorithmus v2 ist seed-reproduzierbar und unabhängig von Eingangsreihenfolge; ein kompletter Reload-Korrektur-Ablauf bleibt offen. |
 | Swiss → Double-KO | Ja | Ja | Repräsentativ | Produktionslaufzeit-Matrix; Reset-Final und Swiss-Korrektur zusätzlich über Engine-/Invalidierungs-Tests. |
 | Gruppen ungleicher Größe → KO | Ja, bei passender Qualifikationszahl | Ja | Teilweise | „Challonge 37“ und „13 Teilnehmer in drei Gruppen“; Gleichstände sind nicht mit jeder Verteilung kombiniert. |
 | Gemischte Gruppen-Spielarten in einer Phase | Nein, aktuelle Produktregel | Datenmodell kann es abbilden; UI bietet es nicht an | Nicht getestet | Eine gemeinsame phasenweite Tie-Breaker-Reihenfolge gilt für alle Gruppen. |
