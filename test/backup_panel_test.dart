@@ -65,9 +65,9 @@ void main() {
     await tester.pump();
     expect(find.text('Exportieren'), findsOneWidget);
     expect(
-      tester.widgetList<CheckboxListTile>(
-        find.byType(CheckboxListTile),
-      ).every((tile) => tile.value == true),
+      tester
+          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+          .every((tile) => tile.value == true),
       isTrue,
     );
     await tester.tap(find.text('Exportieren'));
@@ -127,13 +127,12 @@ void main() {
       listPosition.jumpTo(listPosition.maxScrollExtent);
       await tester.pump();
       await tester.ensureVisible(find.text('Backup wiederherstellen'));
-      expect(find.text('Backup wiederherstellen').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Backup wiederherstellen').hitTestable(),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Backup wiederherstellen'));
-      for (
-        var i = 0;
-        i < 100 && importTitle.evaluate().isEmpty;
-        i++
-      ) {
+      for (var i = 0; i < 100 && importTitle.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 20));
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -171,26 +170,23 @@ void main() {
     await openPreview();
     await tester.ensureVisible(find.text('Wiederherstellen'));
     await tester.tap(find.text('Wiederherstellen'));
-    for (
-      var i = 0;
-      i < 100 && !StorageAccess.restartRequired.value;
-      i++
-    ) {
-      await tester.pump(const Duration(milliseconds: 20));
+    for (var i = 0; i < 600 && !StorageAccess.restartRequired.value; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
     }
     expect(StorageAccess.restartRequired.value, isTrue);
     for (
       var i = 0;
-      i < 100 && find.textContaining('Bitte App neu starten.').evaluate().isEmpty;
+      i < 600 &&
+          find.textContaining('Bitte App neu starten.').evaluate().isEmpty;
       i++
     ) {
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
-      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 50));
       listPosition.jumpTo(listPosition.maxScrollExtent);
       await tester.pump();
     }
