@@ -226,7 +226,46 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
               'Beta-Versionen können noch Fehler enthalten. Auch nach dem Ausschalten werden nur höhere Build-Nummern installiert; ein Downgrade erfolgt nicht.',
             ),
           if (_installed != null) Text('Installiert: $_installed'),
-          SelectableText(_status),
+          if (_status.contains('fehlgeschlagen') ||
+              _status.contains('konnte nicht'))
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SelectableText(
+                        _status,
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Meldung schließen',
+                      onPressed: () => setState(
+                        () => _status = 'Updates aus mstel/localDartTournament.',
+                      ),
+                      icon: Icon(
+                        Icons.close,
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            SelectableText(_status),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy || _loadingPreferences ? null : _check,

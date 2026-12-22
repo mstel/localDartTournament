@@ -84,18 +84,7 @@ class _DataPanel extends StatelessWidget {
       children: [
         const TournamentTrashPanel(),
         const SizedBox(height: 12),
-        const DefaultsTransferPanel(),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.restart_alt),
-            title: const Text('Lokale App-Daten zurücksetzen'),
-            subtitle: const Text(
-              'Sichert lokale Dateien bytegetreu; Cloud und andere Geräte bleiben unberührt.',
-            ),
-            onTap: onReset,
-          ),
-        ),
+        DefaultsTransferPanel(onResetLocalData: onReset),
       ],
     ),
   );
@@ -121,6 +110,7 @@ class _DefaultsPanel extends StatelessWidget {
           subtitle: const Text(
             'Legt Spielleiter-Modus, Spielplan, Vorschläge und Sprachausgabe für neue Turniere und Ligaspiele fest.',
           ),
+          trailing: const Icon(Icons.chevron_right),
           onTap: () => showDirectorModeDefaultsDialog(context),
         ),
       ),
@@ -129,8 +119,9 @@ class _DefaultsPanel extends StatelessWidget {
           leading: const Icon(Icons.auto_awesome_outlined),
           title: const Text('Passende Turnierform finden'),
           subtitle: const Text(
-            'Zeitberechnung und Strafpunkte für die Turniersuche.',
+            'Zeitberechnung und Standardwerte für die Turniersuche.',
           ),
+          trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const PlanningParametersPage(),

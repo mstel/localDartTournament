@@ -409,11 +409,13 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.phaseActions != null)
+        if (widget.phaseActions != null) ...[
           Align(
-            alignment: AlignmentDirectional.centerEnd,
+            alignment: AlignmentDirectional.centerStart,
             child: widget.phaseActions!,
           ),
+          const SizedBox(height: 8),
+        ],
         // Category Filter Segmented Button: "Offene Begegnungen" (default), "Bereits gespielt", "Alle Begegnungen"
         LayoutBuilder(
           builder: (context, constraints) {
@@ -894,6 +896,10 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
                           labelText: 'Gruppe',
                           border: OutlineInputBorder(),
                           isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
                         ),
                         items: [
                           const DropdownMenuItem(

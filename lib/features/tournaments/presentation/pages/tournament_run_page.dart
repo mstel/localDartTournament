@@ -3239,7 +3239,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                   key: const ValueKey('second-screen-open'),
                   onPressed: _openSecondScreen,
                   icon: const Icon(Icons.open_in_new),
-                  label: const Text('Infobildschirm öffnen (2. Monitor)'),
+                  label: const Text('Infobildschirm öffnen'),
                 ),
                 FilledButton.tonalIcon(
                   key: const ValueKey('second-screen-info-toggle'),
@@ -3249,8 +3249,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                   icon: const Icon(Icons.info_outline),
                   label: Text(
                     _secondScreenInfoVisible
-                        ? 'Turnierinfos ausblenden (2. Monitor)'
-                        : 'Turnierinfos einblenden (2. Monitor)',
+                        ? 'Turnierinfos ausblenden'
+                        : 'Turnierinfos einblenden',
                   ),
                 ),
                 if (_canShowSecondScreenGroups)
@@ -3260,9 +3260,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                         ? _showSecondScreenGroups
                         : null,
                     icon: const Icon(Icons.groups_outlined),
-                    label: const Text(
-                      'Gruppenzuweisung einblenden (2. Monitor)',
-                    ),
+                    label: const Text('Gruppenzuweisung einblenden'),
                   ),
               ];
               if (constraints.maxWidth >= 680) {

@@ -258,7 +258,7 @@ class _GroupTable extends StatelessWidget {
                       ),
                       if (group.preferredCopies > 1)
                         Text(
-                          '(Seite ${copyIndex + 1})',
+                          'Block ${copyIndex + 1}',
                           style: TextStyle(
                             color: palette.mutedText,
                             fontSize: 11,

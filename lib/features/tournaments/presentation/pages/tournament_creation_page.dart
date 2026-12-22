@@ -3786,16 +3786,21 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       ),
                       onPressed: _pickTournamentName,
                       icon: const Icon(Icons.folder_open_outlined),
-                      label: const Text('Name eines anderen Turniers öffnen'),
+                      label: const Text('Turniername laden'),
                     );
-                    final saveButton = FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      onPressed: _saveTournamentNameDraft,
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('Namen speichern'),
-                    );
+                    final hasName = _tournamentNameController.text
+                        .trim()
+                        .isNotEmpty;
+                    final saveButton = hasName
+                        ? OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: _saveTournamentNameDraft,
+                            icon: const Icon(Icons.save_outlined),
+                            label: const Text('Namen speichern'),
+                          )
+                        : null;
                     final datePicker = TournamentDatePickerField(
                       value: _tournamentDate,
                       onChanged: (date) => setState(() {
@@ -3822,7 +3827,7 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: [pickNameButton, saveButton],
+                            children: [pickNameButton, ?saveButton],
                           ),
                           const SizedBox(height: 12),
                           datePicker,
@@ -3842,8 +3847,10 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                               child: Row(
                                 children: [
                                   Expanded(child: pickNameButton),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: saveButton),
+                                  if (saveButton != null) ...[
+                                    const SizedBox(width: 8),
+                                    Expanded(child: saveButton),
+                                  ],
                                 ],
                               ),
                             ),
@@ -4010,11 +4017,41 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                 }
               },
               children: [
-                Text(
-                  'Phasen',
-                  style: textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Phasen',
+                            style: textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text('Name: ${_defaultStageName()}'),
+                        ],
+                      ),
+                    ),
+                    IconButton.filled(
+                      key: const ValueKey('save-stage-button'),
+                      onPressed:
+                          (_stages.any((stage) => stage.type == 'kratzer') &&
+                                  _editingStageIndex == null) ||
+                              _currentStageMaterializedSlotCount() >
+                                  TournamentEngine.maximumMatchesPerPhase
+                          ? null
+                          : _saveStage,
+                      icon: Icon(
+                        _editingStageIndex == null ? Icons.add : Icons.check,
+                      ),
+                      tooltip: _editingStageIndex == null
+                          ? 'Phase hinzufügen'
+                          : 'Phase speichern',
+                      style: filledIconButtonStyle(context),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 if (_stages.any((stage) => stage.type == 'kratzer') &&
@@ -4025,29 +4062,6 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                       'Ein Kratzer-Turnier besteht nur aus dieser einen Phase. Entferne oder bearbeite sie, um die Konfiguration zu ändern.',
                     ),
                   ),
-                Text('Name: ${_defaultStageName()}'),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: IconButton.filled(
-                    key: const ValueKey('save-stage-button'),
-                    onPressed:
-                        (_stages.any((stage) => stage.type == 'kratzer') &&
-                                _editingStageIndex == null) ||
-                            _currentStageMaterializedSlotCount() >
-                                TournamentEngine.maximumMatchesPerPhase
-                        ? null
-                        : _saveStage,
-                    icon: Icon(
-                      _editingStageIndex == null ? Icons.add : Icons.check,
-                    ),
-                    tooltip: _editingStageIndex == null
-                        ? 'Phase hinzufügen'
-                        : 'Phase speichern',
-                    style: filledIconButtonStyle(context),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 KeyedSubtree(
                   key: _stageTypeAnchorKey,
                   child: DropdownButtonFormField<String>(

@@ -950,12 +950,32 @@ class _MonthBar extends StatelessWidget {
     required this.max,
   });
   final int month, count, max;
+  static const _monthNames = [
+    'Jan',
+    'Feb',
+    'Mär',
+    'Apr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Dez',
+  ];
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       children: [
-        SizedBox(width: 38, child: Text('$month.')),
+        SizedBox(
+          width: 38,
+          child: Text(
+            month >= 1 && month <= 12 ? _monthNames[month - 1] : '$month.',
+          ),
+        ),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),

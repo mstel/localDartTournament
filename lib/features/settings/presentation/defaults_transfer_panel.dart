@@ -9,9 +9,10 @@ import '../../../app/application_error_log.dart';
 import '../data/defaults_transfer_service.dart';
 
 class DefaultsTransferPanel extends StatefulWidget {
-  const DefaultsTransferPanel({super.key, this.service});
+  const DefaultsTransferPanel({super.key, this.service, this.onResetLocalData});
 
   final DefaultsTransferService? service;
+  final VoidCallback? onResetLocalData;
 
   @override
   State<DefaultsTransferPanel> createState() => _DefaultsTransferPanelState();
@@ -233,6 +234,12 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
             icon: Icons.upload_file_outlined,
             onTap: _busy ? null : _import,
           ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      SportMenuGroup(
+        title: 'Diagnose & Zurücksetzen',
+        actions: [
           SportMenuAction(
             label: 'Fehlerlogs exportieren',
             description:
@@ -240,6 +247,14 @@ class _DefaultsTransferPanelState extends State<DefaultsTransferPanel> {
             icon: Icons.receipt_long_outlined,
             onTap: _busy ? null : _exportLogs,
           ),
+          if (widget.onResetLocalData != null)
+            SportMenuAction(
+              label: 'Lokale App-Daten zurücksetzen',
+              description:
+                  'Sichert lokale Dateien bytegetreu; Cloud und andere Geräte bleiben unberührt.',
+              icon: Icons.restart_alt,
+              onTap: _busy ? null : widget.onResetLocalData,
+            ),
         ],
       ),
       if (_busy)

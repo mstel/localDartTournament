@@ -540,11 +540,11 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                       value: '${stats.draws}',
                     ),
                     _StatCard(
-                      label: 'Walkover-Siege',
+                      label: 'Nichtantritt-Siege',
                       value: '${stats.walkoverWins}',
                     ),
                     _StatCard(
-                      label: 'Walkover-Niederlagen',
+                      label: 'Nichtantritt-Niederlagen',
                       value: '${stats.walkoverLosses}',
                     ),
                     _StatCard(
@@ -738,14 +738,19 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 220,
     child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value, style: Theme.of(context).textTheme.headlineSmall),
-            Text(label),
-          ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 104),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(value, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 4),
+              Text(label),
+            ],
+          ),
         ),
       ),
     ),

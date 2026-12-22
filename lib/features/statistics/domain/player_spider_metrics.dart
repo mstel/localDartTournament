@@ -27,7 +27,7 @@ class PlayerSpiderValues {
     'Scoring',
     'Average',
     'Checkout%',
-    'Bestleistungen pro Teilnahme',
+    'Bestleistungen',
     'Siegesrate',
   ];
 

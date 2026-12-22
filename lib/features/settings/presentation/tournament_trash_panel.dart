@@ -157,7 +157,7 @@ class _TournamentTrashPanelState extends State<TournamentTrashPanel> {
         subtitle: Text(
           _busy
               ? 'Wird geladen …'
-              : '${_entries.length} wiederherstellbare Turnier-Version(en)',
+              : '${_entries.length} wiederherstellbare Turnierversion(en)',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [

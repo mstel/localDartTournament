@@ -286,7 +286,7 @@ class _PerformanceChartPainter extends CustomPainter {
       canvas.drawLine(Offset(graph.left, y), Offset(graph.right, y), gridPaint);
       final value = axisMaximum - axisRange * fraction;
       axisLabel.text = TextSpan(
-        text: value.toStringAsFixed(series == 2 ? 0 : 1),
+        text: value.toStringAsFixed(series == 2 && axisRange >= 4 ? 0 : 1),
         style: TextStyle(color: textColor, fontSize: 10),
       );
       axisLabel.layout(maxWidth: left - 6);

@@ -196,7 +196,7 @@ class _PerformanceStatisticsDetailSectionState
               ),
             ),
             Wrap(
-              spacing: 16,
+              spacing: 8,
               runSpacing: 8,
               children: [
                 _AnnualValue(label: 'Partien', value: '$matches'),
@@ -331,5 +331,9 @@ class _AnnualValue extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Chip(label: Text('$label: $value'));
+  Widget build(BuildContext context) => Chip(
+    visualDensity: VisualDensity.compact,
+    labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+    label: Text('$label: $value'),
+  );
 }

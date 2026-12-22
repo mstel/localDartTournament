@@ -895,7 +895,6 @@ class _ResultDialogState extends State<ResultDialog> {
                   _error = null;
                 }),
               ),
-            if (widget.allowAdministration) const MatchOutcomeMatrixInfo(),
             if (_isSharedDecider)
               const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
             if (_isSharedDecider ||
@@ -1064,6 +1063,10 @@ class _ResultDialogState extends State<ResultDialog> {
                   initial: _bestPerformances,
                   onChanged: (items) => _bestPerformances = items,
                 ),
+            ],
+            if (widget.allowAdministration) ...[
+              const SizedBox(height: 8),
+              const MatchOutcomeMatrixInfo(),
             ],
           ],
         ),

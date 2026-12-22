@@ -606,17 +606,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 }
                 return Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Lokales Supabase-Anmeldeprotokoll:'),
-                      SelectableText(snapshot.data!.path),
-                      OutlinedButton.icon(
-                        onPressed: _exportDiagnostics,
-                        icon: const Icon(Icons.save_alt),
-                        label: const Text('Diagnosedatei exportieren'),
-                      ),
-                    ],
+                  child: Tooltip(
+                    message: 'Protokoll: ${snapshot.data!.path}',
+                    child: OutlinedButton.icon(
+                      onPressed: _exportDiagnostics,
+                      icon: const Icon(Icons.save_alt),
+                      label: const Text('Diagnosedatei exportieren'),
+                    ),
                   ),
                 );
               },

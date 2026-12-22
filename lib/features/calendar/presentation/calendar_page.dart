@@ -501,11 +501,6 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Kalender')),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: _saving ? null : _addEvent,
-      icon: const Icon(Icons.add),
-      label: const Text('Termin hinzufügen'),
-    ),
     body: SafeArea(
       child: FutureBuilder<List<CalendarEvent>>(
         future: _events,
@@ -513,11 +508,24 @@ class _CalendarPageState extends State<CalendarPage> {
           final events = snapshot.data ?? const <CalendarEvent>[];
           final monthEvents = _eventsInMonth(events);
           return AdaptiveContentList(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
             children: [
-              Text(
-                'Vereinskalender',
-                style: Theme.of(context).textTheme.headlineSmall,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    'Vereinskalender',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _addEvent,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Termin hinzufügen'),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               const Text(

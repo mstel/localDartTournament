@@ -356,9 +356,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Nächste Partie:'), findsNWidgets(3));
-    expect(find.textContaining('Alternative Partie:'), findsNWidgets(3));
-    expect(find.textContaining('Wenigste Spiele:'), findsNWidgets(6));
+    expect(find.text('Nächste Partie'), findsNWidgets(3));
+    expect(find.text('Alternative'), findsNWidgets(3));
+    expect(find.textContaining('Wenigste Spiele:'), findsNWidgets(3));
     expect(
       find.byKey(const ValueKey('global-waitlist-entry-3')),
       findsOneWidget,
@@ -1450,7 +1450,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final chooseMatch = find.text('Andere Partie wählen').first;
+    final chooseMatch = find.text('Partie wählen').first;
     await tester.ensureVisible(chooseMatch);
     await tester.tap(chooseMatch);
     await tester.pumpAndSettle();
@@ -1645,19 +1645,27 @@ void main() {
 
     final board = find.byKey(const ValueKey('director-board-1'));
     expect(
-      find.descendant(
-        of: board,
-        matching: find.text(
-          'Nächste Partie: ${recommendation.next.entry.match.participantShortLabel}',
-        ),
-      ),
+      find.descendant(of: board, matching: find.text('Nächste Partie')),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: board,
         matching: find.text(
-          'Alternative Partie: ${recommendation.alternative!.entry.match.participantShortLabel}',
+          recommendation.next.entry.match.participantShortLabel,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: board, matching: find.text('Alternative')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: board,
+        matching: find.text(
+          recommendation.alternative!.entry.match.participantShortLabel,
         ),
       ),
       findsOneWidget,
@@ -1669,9 +1677,9 @@ void main() {
         .map((text) => text.data ?? '')
         .where(
           (text) =>
-              text.startsWith('Nächste Partie: ') ||
-              text.startsWith('Alternative Partie: ') ||
-              text.startsWith('Weitere Partie: '),
+              text == 'Nächste Partie' ||
+              text == 'Alternative' ||
+              text == 'Weitere',
         );
     expect(suggestionLabels.length, lessThanOrEqualTo(3));
 

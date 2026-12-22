@@ -812,91 +812,105 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
                                 .toSet()
                                 .toList()
                               ..sort((a, b) => b.compareTo(a));
-                        return AdaptiveTileLayout(
-                          minTileWidth: 170,
-                          children: [
-                            _sortDropdown(),
-                            DropdownButtonFormField<_TournamentListingKind>(
-                              key: const ValueKey('tournament-kind-filter'),
-                              initialValue: _listingKind,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Turnierart',
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: _TournamentListingKind.all,
-                                  child: Text('Alle Turniere'),
-                                ),
-                                DropdownMenuItem(
-                                  value: _TournamentListingKind.ranking,
-                                  child: Text('Nur Ranglistenturniere'),
-                                ),
-                                DropdownMenuItem(
-                                  value: _TournamentListingKind.normal,
-                                  child: Text('Nur normale Turniere'),
-                                ),
-                                DropdownMenuItem(
-                                  value: _TournamentListingKind.kratzer,
-                                  child: Text('Nur Kratzer-Turniere'),
-                                ),
-                              ],
-                              onChanged: (value) => setState(
-                                () => _listingKind =
-                                    value ?? _TournamentListingKind.all,
-                              ),
+                        final filters = [
+                          _sortDropdown(),
+                          DropdownButtonFormField<_TournamentListingKind>(
+                            key: const ValueKey('tournament-kind-filter'),
+                            initialValue: _listingKind,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Turnierart',
                             ),
-                            DropdownButtonFormField<int?>(
-                              key: const ValueKey('tournament-year-filter'),
-                              initialValue: _yearFilter,
+                            items: const [
+                              DropdownMenuItem(
+                                value: _TournamentListingKind.all,
+                                child: Text('Alle Turniere'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TournamentListingKind.ranking,
+                                child: Text('Nur Ranglistenturniere'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TournamentListingKind.normal,
+                                child: Text('Nur normale Turniere'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TournamentListingKind.kratzer,
+                                child: Text('Nur Kratzer-Turniere'),
+                              ),
+                            ],
+                            onChanged: (value) => setState(
+                              () => _listingKind =
+                                  value ?? _TournamentListingKind.all,
+                            ),
+                          ),
+                          DropdownButtonFormField<int?>(
+                            key: const ValueKey('tournament-year-filter'),
+                            initialValue: _yearFilter,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Jahr',
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('Alle Jahre'),
+                              ),
+                              for (final year in years)
+                                DropdownMenuItem<int?>(
+                                  value: year,
+                                  child: Text('$year'),
+                                ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _yearFilter = value),
+                          ),
+                          if (rankingSnapshot.hasError)
+                            Text(
+                              'Ranglistenfilter konnten nicht geladen werden: ${rankingSnapshot.error}',
+                            )
+                          else
+                            DropdownButtonFormField<String?>(
+                              key: const ValueKey('tournament-ranking-filter'),
+                              initialValue: _rankingFilter,
                               isExpanded: true,
                               decoration: const InputDecoration(
-                                labelText: 'Jahr',
+                                labelText: 'Rangliste',
                               ),
                               items: [
-                                const DropdownMenuItem<int?>(
+                                const DropdownMenuItem<String?>(
                                   value: null,
-                                  child: Text('Alle Jahre'),
+                                  child: Text('Alle Ranglisten'),
                                 ),
-                                for (final year in years)
-                                  DropdownMenuItem<int?>(
-                                    value: year,
-                                    child: Text('$year'),
+                                for (final ranking
+                                    in rankingSnapshot.data ?? const [])
+                                  DropdownMenuItem<String?>(
+                                    value: ranking.id,
+                                    child: Text(ranking.name),
                                   ),
                               ],
                               onChanged: (value) =>
-                                  setState(() => _yearFilter = value),
+                                  setState(() => _rankingFilter = value),
                             ),
-                            if (rankingSnapshot.hasError)
-                              Text(
-                                'Ranglistenfilter konnten nicht geladen werden: ${rankingSnapshot.error}',
-                              )
-                            else
-                              DropdownButtonFormField<String?>(
-                                key: const ValueKey(
-                                  'tournament-ranking-filter',
-                                ),
-                                initialValue: _rankingFilter,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Rangliste',
-                                ),
-                                items: [
-                                  const DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text('Alle Ranglisten'),
-                                  ),
-                                  for (final ranking
-                                      in rankingSnapshot.data ?? const [])
-                                    DropdownMenuItem<String?>(
-                                      value: ranking.id,
-                                      child: Text(ranking.name),
-                                    ),
+                        ];
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth >= 820) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (var i = 0; i < filters.length; i++) ...[
+                                    if (i > 0) const SizedBox(width: 12),
+                                    Expanded(child: filters[i]),
+                                  ],
                                 ],
-                                onChanged: (value) =>
-                                    setState(() => _rankingFilter = value),
-                              ),
-                          ],
+                              );
+                            }
+                            return AdaptiveTileLayout(
+                              minTileWidth: 170,
+                              children: filters,
+                            );
+                          },
                         );
                       },
                     ),
@@ -941,22 +955,21 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
                         icon: const Icon(Icons.file_open_outlined),
                         label: const Text('Einzelturnier importieren'),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ChallongeLocalImportPage(),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ChallongeLocalImportPage(),
+                          ),
+                        );
+                        _reloadTournaments();
+                      },
+                      icon: const Icon(Icons.sync_alt),
+                      label: const Text(
+                        'Challonge-Turniere importieren / exportieren',
                       ),
-                    );
-                    _reloadTournaments();
-                  },
-                  icon: const Icon(Icons.sync_alt),
-                  label: const Text(
-                    'Challonge-Turniere importieren / exportieren',
-                  ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 if (snapshot.connectionState == ConnectionState.waiting &&

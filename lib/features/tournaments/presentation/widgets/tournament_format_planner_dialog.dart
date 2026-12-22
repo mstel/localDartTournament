@@ -147,41 +147,50 @@ class _TournamentFormatPlannerDialogState
   }) => Card(
     key: ValueKey(key),
     color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 116),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(value),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: !enabled
-                ? OutlinedButton(onPressed: null, child: const Text('Ändern'))
-                : selected
-                ? FilledButton.tonal(
-                    onPressed: _calculating ? null : onPressed,
-                    child: const Text('Ändern'),
-                  )
-                : OutlinedButton(
-                    onPressed: _calculating ? null : onPressed,
-                    child: const Text('Ändern'),
-                  ),
-          ),
-        ],
+                const SizedBox(height: 8),
+                Text(value),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: !enabled
+                  ? OutlinedButton(onPressed: null, child: const Text('Ändern'))
+                  : selected
+                  ? FilledButton.tonal(
+                      onPressed: _calculating ? null : onPressed,
+                      child: const Text('Ändern'),
+                    )
+                  : OutlinedButton(
+                      onPressed: _calculating ? null : onPressed,
+                      child: const Text('Ändern'),
+                    ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -602,7 +611,7 @@ class _TournamentFormatPlannerDialogState
                   ),
                   _numberField(
                     _minimumMatches,
-                    'Mindestens Begegnungen/Teilnehmer',
+                    'Mindestspiele / Spieler',
                   ),
                 ],
               ),
@@ -633,7 +642,7 @@ class _TournamentFormatPlannerDialogState
                     icon: Icons.timer_outlined,
                     title: 'Wunschdauer',
                     value:
-                        '${_targetHours.text} Std. ${_targetMinutes.text.padLeft(2, '0')} Min. · Ähnliche Vorschläge',
+                        '${_targetHours.text} Std. ${_targetMinutes.text.padLeft(2, '0')} Min.',
                     selected: _useTargetDuration,
                     onPressed: _pickTargetDuration,
                     enabled: !_considerBestWorstCase,

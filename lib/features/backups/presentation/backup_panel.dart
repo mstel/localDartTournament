@@ -146,18 +146,7 @@ class _BackupPanelState extends State<BackupPanel> {
         const CloudBackupPanel(),
         const SizedBox(height: 12),
         const MonthlyStatisticsImportPanel(),
-        const SizedBox(height: 12),
-        const Text(
-          'Sichere Turniere mit Ergebnissen, lokale Teilnehmerprofile, '
-          'Ranglisten, Monatsstatistiken und Einstellungen in einer Datei. Das Supabase-Backup '
-          'wird separat mit dem Betreiberkonto gespeichert und wiederhergestellt.',
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Die Datei ist nicht verschlüsselt und enthält Teilnehmer-, Turnier- und '
-          'Geräteeinstellungen. Bewahre lokale Exportdateien geschützt auf.',
-        ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         SportMenuGroup(
           title: 'Sicherung verwalten',
           actions: [
@@ -174,6 +163,20 @@ class _BackupPanelState extends State<BackupPanel> {
               onTap: _busy ? null : _import,
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'Sichere Turniere mit Ergebnissen, lokale Teilnehmerprofile, '
+              'Ranglisten, Monatsstatistiken und Einstellungen in einer Datei. '
+              'Das Supabase-Backup wird separat mit dem Betreiberkonto gespeichert. '
+              'Lokale Exportdateien sind unverschlüsselt und sollten geschützt '
+              'aufbewahrt werden.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ),
         if (_busy)
           const Padding(

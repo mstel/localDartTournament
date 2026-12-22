@@ -1506,92 +1506,188 @@ class _TournamentDirectorDashboardState
                           const SizedBox.shrink(),
                         if (!blocked && boardSuggestions.isNotEmpty)
                           for (final assignment in boardSuggestions.take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Tooltip(
-                                    message:
-                                        assignment.entry.match.participantLabel,
-                                    child: Text(
-                                      '${assignment.isPlayabilityFallback
-                                          ? 'Spielbare Alternative (außer Reihenfolge): '
-                                          : identical(assignment.entry.match, suggestion?.entry.match)
-                                          ? 'Nächste Partie: '
-                                          : identical(assignment.entry.match, alternative?.entry.match)
-                                          ? 'Alternative Partie: '
-                                          : 'Weitere Partie: '}${assignment.entry.match.participantShortLabel}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ),
-                                  if (_prioritySettings.enabled &&
-                                      effectiveDynamicOrder &&
-                                      t.leagueMatch == null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        'Wenigste Spiele: ${state.fewestMatchesLabel(assignment.entry)}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: _palette.mutedText,
-                                            ),
-                                      ),
-                                    ),
-                                  if (widget.onStartOnBoard != null &&
-                                      running == null)
-                                    Tooltip(
-                                      message:
-                                          'Partie auf ${t.boardDisplayName(board)} starten',
-                                      child: FilledButton.tonalIcon(
-                                        onPressed:
-                                            (widget.isSimulationMode
-                                                ? widget.canStartSimulationMatch
-                                                          ?.call(
-                                                            assignment
-                                                                .entry
-                                                                .match,
-                                                            board,
-                                                          ) ==
-                                                      true
-                                                : widget.canOperate &&
-                                                      state.canStart(
-                                                        assignment.entry,
-                                                      ))
-                                            ? () => _act(
-                                                () => widget.onStartOnBoard!(
-                                                  board,
-                                                  match: assignment.entry.match,
-                                                ),
-                                              )
-                                            : null,
-                                        icon: const Icon(
-                                          Icons.play_arrow_rounded,
-                                          size: 18,
+                            Builder(
+                              builder: (context) {
+                                final isPrimary = identical(
+                                  assignment.entry.match,
+                                  suggestion?.entry.match,
+                                );
+                                final prefix = assignment.isPlayabilityFallback
+                                    ? 'Spielbare Alternative'
+                                    : isPrimary
+                                    ? 'Nächste Partie'
+                                    : identical(
+                                        assignment.entry.match,
+                                        alternative?.entry.match,
+                                      )
+                                    ? 'Alternative'
+                                    : 'Weitere';
+                                final startEnabled = widget.isSimulationMode
+                                    ? widget.canStartSimulationMatch?.call(
+                                            assignment.entry.match,
+                                            board,
+                                          ) ==
+                                          true
+                                    : widget.canOperate &&
+                                          state.canStart(assignment.entry);
+                                final onStart = startEnabled
+                                    ? () => _act(
+                                        () => widget.onStartOnBoard!(
+                                          board,
+                                          match: assignment.entry.match,
                                         ),
-                                        label: Text(t.boardDisplayName(board)),
-                                        style:
-                                            Theme.of(context).brightness ==
-                                                Brightness.light
-                                            ? FilledButton.styleFrom(
-                                                backgroundColor: Theme.of(
-                                                  context,
-                                                ).colorScheme.surface,
-                                                foregroundColor: Theme.of(
-                                                  context,
-                                                ).colorScheme.primary,
-                                              )
-                                            : null,
-                                      ),
-                                    ),
-                                ],
-                              ),
+                                      )
+                                    : null;
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: isPrimary
+                                      ? Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(
+                                              prefix,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(
+                                                    color: _palette.mutedText,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Tooltip(
+                                              message: assignment
+                                                  .entry
+                                                  .match
+                                                  .participantLabel,
+                                              child: Text(
+                                                assignment
+                                                    .entry
+                                                    .match
+                                                    .participantShortLabel,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                            if (_prioritySettings.enabled &&
+                                                effectiveDynamicOrder &&
+                                                t.leagueMatch == null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 2,
+                                                ),
+                                                child: Text(
+                                                  'Wenigste Spiele: ${state.fewestMatchesLabel(assignment.entry)}',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            _palette.mutedText,
+                                                      ),
+                                                ),
+                                              ),
+                                            if (widget.onStartOnBoard != null &&
+                                                running == null) ...[
+                                              const SizedBox(height: 6),
+                                              Tooltip(
+                                                message:
+                                                    'Partie auf ${t.boardDisplayName(board)} starten',
+                                                child: FilledButton.tonalIcon(
+                                                  onPressed: onStart,
+                                                  icon: const Icon(
+                                                    Icons.play_arrow_rounded,
+                                                    size: 18,
+                                                  ),
+                                                  label: Text(
+                                                    t.boardDisplayName(board),
+                                                  ),
+                                                  style:
+                                                      Theme.of(
+                                                            context,
+                                                          ).brightness ==
+                                                          Brightness.light
+                                                      ? FilledButton.styleFrom(
+                                                          backgroundColor:
+                                                              Theme.of(context)
+                                                                  .colorScheme
+                                                                  .surface,
+                                                          foregroundColor:
+                                                              Theme.of(context)
+                                                                  .colorScheme
+                                                                  .primary,
+                                                        )
+                                                      : null,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        )
+                                      : Row(
+                                          children: [
+                                            Expanded(
+                                              child: Tooltip(
+                                                message: assignment
+                                                    .entry
+                                                    .match
+                                                    .participantLabel,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      prefix,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: _palette
+                                                                .mutedText,
+                                                          ),
+                                                    ),
+                                                    Text(
+                                                      assignment
+                                                          .entry
+                                                          .match
+                                                          .participantShortLabel,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: Theme.of(
+                                                        context,
+                                                      ).textTheme.bodySmall,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            if (widget.onStartOnBoard != null &&
+                                                running == null) ...[
+                                              const SizedBox(width: 8),
+                                              Tooltip(
+                                                message:
+                                                    'Partie auf ${t.boardDisplayName(board)} starten',
+                                                child: FilledButton.tonalIcon(
+                                                  onPressed: onStart,
+                                                  icon: const Icon(
+                                                    Icons.play_arrow_rounded,
+                                                    size: 16,
+                                                  ),
+                                                  label: const Text('Start'),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                );
+                              },
                             ),
                         if (running == null)
                           Padding(
@@ -1612,7 +1708,7 @@ class _TournamentDirectorDashboardState
                                       icon: const Icon(
                                         Icons.swap_horiz_rounded,
                                       ),
-                                      label: const Text('Andere Partie wählen'),
+                                      label: const Text('Partie wählen'),
                                     ),
                                   ),
                                   if (!mergedBoards.contains(board))
