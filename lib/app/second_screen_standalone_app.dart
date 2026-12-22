@@ -119,11 +119,13 @@ class _SecondScreenStandalonePageState
     _isLoadingTournament = true;
     try {
       final storage = TournamentStorage();
-      final tournaments = await storage.loadTournaments();
-      final matched = resolveSecondScreenTournament(
-        tournaments,
-        tournamentId: widget.tournamentId,
-      );
+      final tournamentId = widget.tournamentId;
+      final matched = tournamentId != null && tournamentId.isNotEmpty
+          ? await storage.loadTournamentById(tournamentId)
+          : resolveSecondScreenTournament(
+              await storage.loadTournaments(),
+              tournamentId: tournamentId,
+            );
 
       if (!mounted) return;
       if (_loading ||

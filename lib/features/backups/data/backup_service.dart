@@ -203,11 +203,15 @@ class BackupService {
   Future<Map<String, Uint8List?>> exportStoreFiles() =>
       _snapshot(consistentDatabase: true);
 
-  Future<Uint8List> encodeStoreFiles(Map<String, Uint8List?> snapshot) async {
+  void validateStoreFiles(Map<String, Uint8List?> snapshot) {
     if (snapshot.length != names.length ||
         !snapshot.keys.toSet().containsAll(names)) {
       throw ArgumentError('Unvollständige Speicherorte');
     }
+  }
+
+  Future<Uint8List> encodeStoreFiles(Map<String, Uint8List?> snapshot) async {
+    validateStoreFiles(snapshot);
     final bytes = _encode(snapshot);
     await inspect(bytes);
     return bytes;

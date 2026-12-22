@@ -144,7 +144,7 @@ class SupabaseBackupRepository {
     required BackupService backups,
     required int expectedRevision,
   }) async {
-    await backups.encodeStoreFiles(storeFiles);
+    backups.validateStoreFiles(storeFiles);
     final archive = IncrementalWorkspaceArchive.fromStoreFiles(storeFiles);
     final currentHead = await _readWorkspaceHead();
     final currentRevision = (currentHead?['revision'] as num?)?.toInt() ?? 0;

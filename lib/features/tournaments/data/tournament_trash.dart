@@ -1,9 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../shared/persistence/app_data_directory.dart';
 import '../../../shared/persistence/storage_access.dart';
 import '../domain/tournament_models.dart';
+
+String _encodeTrashDocument(Map<String, dynamic> document) =>
+    jsonEncode(document);
 
 /// Warum eine Turnier-Version im lokalen Papierkorb liegt.
 enum TournamentTrashReason {
@@ -131,7 +136,7 @@ class TournamentTrash {
       name: tournament.name,
       savedAt: now,
       reason: reason,
-      tournamentJson: CreatedTournament.fromJson(tournament.toJson()).toJson(),
+      tournamentJson: tournament.toJson(),
       note: note,
     );
     entries.removeWhere((item) => now.difference(item.savedAt) > maxAge);
@@ -179,7 +184,10 @@ class TournamentTrash {
   Future<List<TrashedTournament>> _readEntriesUnlocked() async {
     final file = await storageFile();
     if (!await file.exists()) return <TrashedTournament>[];
-    final decoded = jsonDecode(await file.readAsString());
+    final content = await file.readAsString();
+    final decoded = content.length >= 256 * 1024
+        ? await compute(jsonDecode, content)
+        : jsonDecode(content);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Ungültiger lokaler Papierkorb.');
     }
@@ -215,7 +223,8 @@ class TournamentTrash {
       'entries': [for (final entry in entries) entry.toJson()],
     };
     final temporary = File('${file.path}.tmp');
-    await temporary.writeAsString(jsonEncode(document), flush: true);
+    final encoded = await compute(_encodeTrashDocument, document);
+    await temporary.writeAsString(encoded, flush: true);
     await temporary.rename(file.path);
   }
 }

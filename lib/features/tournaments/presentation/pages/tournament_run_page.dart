@@ -2368,10 +2368,9 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         setState(() => _secondScreenDetected = detected);
       }
       if (!detected) return;
-      final stored = (await _tournamentStorage.loadTournaments())
-          .where((candidate) => candidate.id == widget.tournament.id)
-          .cast<CreatedTournament>()
-          .firstOrNull;
+      final stored = await _tournamentStorage.loadTournamentById(
+        widget.tournament.id,
+      );
       if (stored == null || !mounted) return;
       final visible = stored.secondScreenTournamentInfo?.visible ?? false;
       if (visible != _secondScreenInfoVisible) {

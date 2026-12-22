@@ -60,13 +60,16 @@ class TournamentStorage {
   static const _maximumDocumentBytes = 128 * 1024 * 1024;
 
   static final Map<String, _TournamentStorageCacheEntry> _cache = {};
+  static final Map<String, String> _verifiedArchiveSignatures = {};
 
   @visibleForTesting
   static void clearCache([String? path]) {
     if (path != null) {
       _cache.remove(path);
+      _verifiedArchiveSignatures.remove(path);
     } else {
       _cache.clear();
+      _verifiedArchiveSignatures.clear();
     }
   }
 
@@ -110,7 +113,7 @@ class TournamentStorage {
     return copy;
   }
 
-  Future<Map<String, dynamic>> _readDocument() async {
+  Future<Map<String, dynamic>> _readDocument({bool clone = true}) async {
     final file = await _storageFile();
     if (!await file.exists()) {
       _cache.remove(file.path);
@@ -121,7 +124,7 @@ class TournamentStorage {
     if (cached != null &&
         cached.lastModified == stat.modified &&
         cached.fileLength == stat.size) {
-      return _cloneDocument(cached.document);
+      return clone ? _cloneDocument(cached.document) : cached.document;
     }
 
     if (stat.size > _maximumDocumentBytes) {
@@ -346,6 +349,28 @@ class TournamentStorage {
 
   Future<List<CreatedTournament>> loadTournaments() =>
       _locked(_loadTournamentsUnlocked);
+
+  /// Lädt gezielt ein einzelnes Turnier anhand seiner [id], ohne das gesamte
+  /// Archiv für alle anderen Turniere zu deserialisieren.
+  Future<CreatedTournament?> loadTournamentById(String id) => _locked(() async {
+    final archived = await _archivedTournamentById(id);
+    final active = await _activeDatabase.loadActiveTournamentCopy(id);
+    if (active == null) return archived;
+    if (active.finishedAt != null && archived != null) {
+      await _activeDatabase.deleteActiveTournamentCopy(active.id);
+      return archived;
+    }
+    if (active.finishedAt == null &&
+        archived?.finishedAt != null &&
+        !active.reopenedForCorrections) {
+      await _protectCompletedArchiveFromStaleCopy(archived!, active);
+      return archived;
+    }
+    if (archived == null || !archived.updatedAt.isAfter(active.updatedAt)) {
+      return active;
+    }
+    return archived;
+  });
 
   Future<List<TournamentConflict>> detectTournamentConflicts() =>
       _locked(() async {
@@ -744,13 +769,27 @@ class TournamentStorage {
   }
 
   Future<void> _ensureArchiveLayout() => _locked(() async {
-    final master = await _readDocument();
-    if (_migrateLegacyBestPerformances(master)) {
-      master.remove('archiveGeneration');
-      await _writeDocument(master);
+    final file = await _storageFile();
+    final cached = _cache[file.path];
+    final master = await _readDocument(clone: false);
+    final schemaVersion = master['schemaVersion'] as int? ?? 1;
+    if (schemaVersion < _schemaVersion &&
+        _migrateLegacyBestPerformances(master)) {
+      final mutable = _cloneDocument(master);
+      mutable.remove('archiveGeneration');
+      await _writeDocument(mutable);
+      return;
     }
     final generation = master['archiveGeneration'];
     final indexFile = await _archiveIndexFile();
+    final signature = cached == null || generation is! String
+        ? null
+        : '${cached.lastModified.microsecondsSinceEpoch}:${cached.fileLength}:$generation';
+    if (signature != null &&
+        _verifiedArchiveSignatures[file.path] == signature &&
+        await indexFile.exists()) {
+      return;
+    }
     if (generation is String && await indexFile.exists()) {
       Object? index;
       try {
@@ -758,7 +797,12 @@ class TournamentStorage {
       } on FormatException {
         // Force a rebuild below.
       }
-      if (await _archiveIndexIsValid(index, generation)) return;
+      if (await _archiveIndexIsValid(index, generation)) {
+        if (signature != null) {
+          _verifiedArchiveSignatures[file.path] = signature;
+        }
+        return;
+      }
     }
     await _ensureRankingYearArchives(master);
   });
@@ -795,11 +839,11 @@ class TournamentStorage {
   }
 
   Future<CreatedTournament?> _archivedTournamentById(String id) async {
-    final document = await _readDocument();
+    final document = await _readDocument(clone: false);
     for (final item in document['tournaments'] as List? ?? const []) {
       if (item is! Map<String, dynamic>) continue;
-      final candidate = CreatedTournament.fromJson(item);
-      if (candidate.id == id) return candidate;
+      if (item['id'] != id) continue;
+      return CreatedTournament.fromJson(item);
     }
     return null;
   }
