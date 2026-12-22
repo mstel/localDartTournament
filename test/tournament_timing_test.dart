@@ -97,6 +97,7 @@ void main() {
     m.finishedAt = start.add(const Duration(minutes: 12));
     m.homeLegs = 2;
     m.awayLegs = 0;
+    t.completedStageIndexes.add(0);
     TournamentTiming.capture(t, const TournamentPlanningParameters());
     final stats = TournamentTiming.snapshot(
       t,

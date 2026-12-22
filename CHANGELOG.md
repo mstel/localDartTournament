@@ -1,4 +1,11 @@
 
+# 6.0.2+209
+
+- **Zweitmonitor & Turnierabschluss:** `TournamentTiming.capture` setzt `finishedAt` bei regulären Turnieren nun erst, wenn auch die letzte Phase explizit über *Turnier abschließen* beendet wurde (`completedStageIndexes`). Damit erscheint der *Turnier abgeschlossen*-Screen auf dem Zweitmonitor (und die Live-Deaktivierung) nicht mehr direkt nach dem Eintragen der letzten Partie.
+- **KO-Zwischenstände & Status-Spalte:** `Tabellen & Zwischenstände` zeigt in *Übersicht*, *Leitung* und auf dem Zweitmonitor bei KO-Phasen nun direkt die KO-Zwischenstandstabelle statt eines Platzhalter-Hinweises. Die Status-Spalte weist `Turniersieger`, `Ausgeschieden · X. Platz`, `Ausgeschieden (Runde)` und `Im Turnier (Runde)` explizit aus.
+- **Ergebniseingabe-Dialog:** *Ergebnisarten und ihre Folgen* ist als kompakter `?`-Hilfebutton neben der *Abschlussart* untergebracht. Die Abstände zwischen *Abschlussart*, *Sieger* und der größer dargestellten Paarung wurden sauber vergrößert. Bei nicht-regulärer Abschlussart (z. B. *Annulliert*) erscheint nach dreimaligem Antippen der Score-Felder ein direkter Hinweis inkl. Schnellwechsel auf *Reguläres Ergebnis*.
+- **Vereinsstatistiken (Gesamter Zeitraum):** Die Jahresvergleichs-Tabelle enthält zusätzlich *Bestes Scoring / Monat*, *Bester Average / Monat* und *Bestes Checkout / Monat*; darunter vergleichen Jahres-Graphen den Monatsbestwert (durchgezogen) und den Jahresdurchschnitt (gestrichelt) über die Jahre.
+
 # 6.0.1+208
 
 - **Spielerprofil Spider-Chart & Verlaufsdiagramm:** Der Vergleichs-Spider nutzt bei gewähltem Jahr nun ausschließlich Durchschnitt und Maximum desselben Jahres (und derselben Rangliste). Fehlende Daten für eine Achse starten auf der 50%-Mittellinie statt bei 0%, leere Kategorie-Graphen (z. B. fehlende Checkout-Daten) werden ausgeblendet und Spieler unter 10 Partien in einem Jahr werden im Spider-Chart auf den Vereinsdurchschnitt gedeckelt (inkl. Hinweis beim Hover) und verzerren nicht mehr das Vereinsmaximum.

@@ -11,6 +11,7 @@ import '../../../../../app/christmas_decorations.dart';
 import '../../../../../app/theme_controller.dart';
 import '../../../../../shared/theme/tournament_display_palette.dart';
 
+import '../../../domain/knockout_round_names.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../domain/tournament_activity_entry.dart';
 import '../../../domain/engines/placement_engine.dart';
@@ -1255,10 +1256,14 @@ class _TournamentSecondScreenViewState
 
   void _checkTournamentCompletion() {
     if (widget.tournament.finishedAt == null ||
-        widget.tournament.reopenedForCorrections ||
-        _completionObservedAt != null) {
+        widget.tournament.reopenedForCorrections) {
+      if (_completionObservedAt != null) {
+        _completionObservedAt = null;
+        if (mounted) setState(() {});
+      }
       return;
     }
+    if (_completionObservedAt != null) return;
     _completionObservedAt = DateTime.now();
     _completionWatchTimer?.cancel();
     if (mounted) setState(() {});
@@ -5318,29 +5323,281 @@ class _TournamentSecondScreenViewState
     }
 
     final colors = _displayColors(context);
+    final rows = stage is KnockoutTournamentRunStage
+        ? _computeSecondScreenKnockoutStandings(stage)
+        : const <
+            ({
+              String rankLabel,
+              String name,
+              String statusLabel,
+              int wins,
+              int legsFor,
+              int legsAgainst,
+            })
+          >[];
     return Card(
       color: colors.card,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'KO-Phase: ${stage.name}',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: colors.text,
+            if (showHeader) ...[
+              Text(
+                'KO-Phase: ${stage.name} · Tabellen & Zwischenstände',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: colors.text,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Aktuelle Begegnungen und Paarungen siehe Spielansetzungen.',
-              style: TextStyle(color: colors.mutedText),
-            ),
+              const SizedBox(height: 10),
+            ],
+            if (rows.isEmpty)
+              Text(
+                'Noch keine Teilnehmer im KO-Baum.',
+                style: TextStyle(color: colors.mutedText),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  columnSpacing: 14,
+                  horizontalMargin: 4,
+                  headingRowHeight: 36,
+                  dataRowMinHeight: 36,
+                  dataRowMaxHeight: 42,
+                  columns: [
+                    DataColumn(
+                      label: Text('#', style: TextStyle(color: colors.text)),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Teilnehmer',
+                        style: TextStyle(color: colors.text),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Status',
+                        style: TextStyle(color: colors.text),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text('S', style: TextStyle(color: colors.text)),
+                      numeric: true,
+                    ),
+                    DataColumn(
+                      label: Text('Legs', style: TextStyle(color: colors.text)),
+                      numeric: true,
+                    ),
+                  ],
+                  rows: [
+                    for (final row in rows)
+                      DataRow(
+                        cells: [
+                          DataCell(
+                            Text(
+                              row.rankLabel,
+                              style: TextStyle(color: colors.text),
+                            ),
+                          ),
+                          DataCell(
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 180),
+                              child: Text(
+                                row.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.text,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              row.statusLabel,
+                              style: TextStyle(color: colors.mutedText),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              '${row.wins}',
+                              style: TextStyle(color: colors.text),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              '${row.legsFor}:${row.legsAgainst}',
+                              style: TextStyle(color: colors.text),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  List<
+    ({
+      String rankLabel,
+      String name,
+      String statusLabel,
+      int wins,
+      int legsFor,
+      int legsAgainst,
+    })
+  >
+  _computeSecondScreenKnockoutStandings(KnockoutTournamentRunStage stage) {
+    final participantsById = <String, TournamentPlayer>{};
+    for (final match in [
+      for (final round in stage.rounds) ...round,
+      ...stage.placementMatches,
+    ]) {
+      if (match.homePlayer != null) {
+        participantsById[match.homePlayer!.tournamentIdentity] =
+            match.homePlayer!;
+      }
+      if (match.awayPlayer != null) {
+        participantsById[match.awayPlayer!.tournamentIdentity] =
+            match.awayPlayer!;
+      }
+    }
+    if (participantsById.isEmpty) return const [];
+
+    final fixedPlace = <String, int>{};
+    if (stage.rounds.isNotEmpty && stage.rounds.last.length == 1) {
+      final finalMatch = stage.rounds.last.single;
+      if (finalMatch.hasResult && finalMatch.winner != null) {
+        fixedPlace[finalMatch.winner!.tournamentIdentity] = 1;
+        if (finalMatch.loser != null) {
+          fixedPlace[finalMatch.loser!.tournamentIdentity] = 2;
+        }
+      }
+    }
+    for (final placement in stage.placementMatches) {
+      final rank = placement.placementRank;
+      if (rank == null || !placement.hasResult || placement.winner == null) {
+        continue;
+      }
+      fixedPlace.putIfAbsent(placement.winner!.tournamentIdentity, () => rank);
+      if (placement.loser != null) {
+        fixedPlace.putIfAbsent(
+          placement.loser!.tournamentIdentity,
+          () => rank + 1,
+        );
+      }
+    }
+
+    final wins = <String, int>{};
+    final losses = <String, int>{};
+    final legsFor = <String, int>{};
+    final legsAgainst = <String, int>{};
+    final highestRound = <String, int>{};
+    for (var r = 0; r < stage.rounds.length; r++) {
+      for (final match in stage.rounds[r]) {
+        for (final p in [match.homePlayer, match.awayPlayer]) {
+          if (p != null) {
+            final id = p.tournamentIdentity;
+            highestRound[id] = max(highestRound[id] ?? 0, r);
+          }
+        }
+        if (!match.hasResult) continue;
+        final hId = match.homePlayer?.tournamentIdentity;
+        final aId = match.awayPlayer?.tournamentIdentity;
+        final hLegs = match.homeLegs ?? 0;
+        final aLegs = match.awayLegs ?? 0;
+        if (hId != null) {
+          legsFor[hId] = (legsFor[hId] ?? 0) + hLegs;
+          legsAgainst[hId] = (legsAgainst[hId] ?? 0) + aLegs;
+        }
+        if (aId != null) {
+          legsFor[aId] = (legsFor[aId] ?? 0) + aLegs;
+          legsAgainst[aId] = (legsAgainst[aId] ?? 0) + hLegs;
+        }
+        final winnerId = match.winner?.tournamentIdentity;
+        final loserId = match.loser?.tournamentIdentity;
+        if (winnerId != null) wins[winnerId] = (wins[winnerId] ?? 0) + 1;
+        if (loserId != null) losses[loserId] = (losses[loserId] ?? 0) + 1;
+      }
+    }
+    for (final match in stage.placementMatches) {
+      if (!match.hasResult) continue;
+      final hId = match.homePlayer?.tournamentIdentity;
+      final aId = match.awayPlayer?.tournamentIdentity;
+      if (hId != null) {
+        legsFor[hId] = (legsFor[hId] ?? 0) + (match.homeLegs ?? 0);
+        legsAgainst[hId] = (legsAgainst[hId] ?? 0) + (match.awayLegs ?? 0);
+      }
+      if (aId != null) {
+        legsFor[aId] = (legsFor[aId] ?? 0) + (match.awayLegs ?? 0);
+        legsAgainst[aId] = (legsAgainst[aId] ?? 0) + (match.homeLegs ?? 0);
+      }
+      final winnerId = match.winner?.tournamentIdentity;
+      if (winnerId != null) wins[winnerId] = (wins[winnerId] ?? 0) + 1;
+    }
+
+    final players = participantsById.values.toList();
+    players.sort((a, b) {
+      final aId = a.tournamentIdentity;
+      final bId = b.tournamentIdentity;
+      final aFixed = fixedPlace[aId];
+      final bFixed = fixedPlace[bId];
+      if (aFixed != null && bFixed != null) return aFixed.compareTo(bFixed);
+      if (aFixed != null) return -1;
+      if (bFixed != null) return 1;
+      final aOut = (losses[aId] ?? 0) >= stage.eliminationLossLimit;
+      final bOut = (losses[bId] ?? 0) >= stage.eliminationLossLimit;
+      if (aOut != bOut) return aOut ? 1 : -1;
+      final roundCmp = (highestRound[bId] ?? 0).compareTo(
+        highestRound[aId] ?? 0,
+      );
+      if (roundCmp != 0) return roundCmp;
+      final winCmp = (wins[bId] ?? 0).compareTo(wins[aId] ?? 0);
+      if (winCmp != 0) return winCmp;
+      final lossCmp = (losses[aId] ?? 0).compareTo(losses[bId] ?? 0);
+      if (lossCmp != 0) return lossCmp;
+      final aDiff = (legsFor[aId] ?? 0) - (legsAgainst[aId] ?? 0);
+      final bDiff = (legsFor[bId] ?? 0) - (legsAgainst[bId] ?? 0);
+      if (aDiff != bDiff) return bDiff.compareTo(aDiff);
+      return a.name.compareTo(b.name);
+    });
+
+    final totalRounds = stage.rounds.length;
+    return [
+      for (var i = 0; i < players.length; i++)
+        () {
+          final player = players[i];
+          final id = player.tournamentIdentity;
+          final place = fixedPlace[id];
+          final roundIdx = highestRound[id] ?? 0;
+          final roundLabel = stage.eliminationLossLimit == 1 && totalRounds > 0
+              ? knockoutRoundName(roundIdx, totalRounds)
+              : 'Runde ${roundIdx + 1}';
+          final isEliminated = (losses[id] ?? 0) >= stage.eliminationLossLimit;
+          final status = place == 1
+              ? 'Turniersieger'
+              : place != null
+              ? 'Ausgeschieden · $place. Platz'
+              : isEliminated
+              ? 'Ausgeschieden ($roundLabel)'
+              : 'Im Turnier ($roundLabel)';
+          return (
+            rankLabel: '${place ?? (i + 1)}.',
+            name: player.name,
+            statusLabel: status,
+            wins: wins[id] ?? 0,
+            legsFor: legsFor[id] ?? 0,
+            legsAgainst: legsAgainst[id] ?? 0,
+          );
+        }(),
+    ];
   }
 
   String _kratzerTieBehaviorHelp(

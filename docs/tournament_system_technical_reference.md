@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v6.0.1+208`
+**Zielstand:** Release `v6.0.2+209`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.1+208,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.2+209,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -807,7 +807,7 @@ weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `6.0.1+208`; die Windows-Upgrade-Abnahme
+- `pubspec.yaml` Zielversion: `6.0.2+209`; die Windows-Upgrade-Abnahme
   (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`) ist erfolgreich
   abgenommen, der Zielstand ist veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.

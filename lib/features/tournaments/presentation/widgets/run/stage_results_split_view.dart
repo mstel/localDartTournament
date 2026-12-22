@@ -1366,7 +1366,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
                   columns: const [
                     DataColumn(label: Text('#')),
                     DataColumn(label: Text('Teilnehmer')),
-                    DataColumn(label: Text('Stand')),
+                    DataColumn(label: Text('Status')),
                     DataColumn(label: Text('S'), numeric: true),
                     DataColumn(label: Text('Legs'), numeric: true),
                   ],
@@ -1574,11 +1574,17 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           final id = player.tournamentIdentity;
           final place = fixedPlace[id];
           final roundIdx = highestRound[id] ?? 0;
-          final status = place != null
-              ? 'Platz $place'
-              : stage.eliminationLossLimit == 1 && totalRounds > 0
+          final roundLabel = stage.eliminationLossLimit == 1 && totalRounds > 0
               ? knockoutRoundName(roundIdx, totalRounds)
               : 'Runde ${roundIdx + 1}';
+          final isEliminated = (losses[id] ?? 0) >= stage.eliminationLossLimit;
+          final status = place == 1
+              ? 'Turniersieger'
+              : place != null
+              ? 'Ausgeschieden · $place. Platz'
+              : isEliminated
+              ? 'Ausgeschieden ($roundLabel)'
+              : 'Im Turnier ($roundLabel)';
           return _KoStandingRow(
             rankLabel: '${place ?? (i + 1)}.',
             player: player,

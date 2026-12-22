@@ -270,81 +270,121 @@ class _SetResultDialogState extends State<SetResultDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.allowAdministration && !isSharedDecider)
-              DropdownButtonFormField<MatchOutcome>(
-                key: const ValueKey('match-outcome-selector'),
-                initialValue: selectedOutcome,
-                decoration: const InputDecoration(labelText: 'Abschlussart'),
-                items: [
-                  const DropdownMenuItem(
-                    value: MatchOutcome.regular,
-                    child: MatchOutcomeTooltipItem(
-                      outcome: MatchOutcome.regular,
-                      label: 'Reguläres Ergebnis',
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<MatchOutcome>(
+                      key: const ValueKey('match-outcome-selector'),
+                      initialValue: selectedOutcome,
+                      decoration: const InputDecoration(
+                        labelText: 'Abschlussart',
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: MatchOutcome.regular,
+                          child: MatchOutcomeTooltipItem(
+                            outcome: MatchOutcome.regular,
+                            label: 'Reguläres Ergebnis',
+                          ),
+                        ),
+                        if (widget.match.homePlayer != null ||
+                            widget.match.awayPlayer != null) ...[
+                          const DropdownMenuItem(
+                            value: MatchOutcome.walkover,
+                            child: MatchOutcomeTooltipItem(
+                              outcome: MatchOutcome.walkover,
+                              label: 'Nichtantritt',
+                            ),
+                          ),
+                          const DropdownMenuItem(
+                            value: MatchOutcome.forfeit,
+                            child: MatchOutcomeTooltipItem(
+                              outcome: MatchOutcome.forfeit,
+                              label: 'Aufgabe während des Matches',
+                            ),
+                          ),
+                          const DropdownMenuItem(
+                            value: MatchOutcome.disqualified,
+                            child: MatchOutcomeTooltipItem(
+                              outcome: MatchOutcome.disqualified,
+                              label: 'Disqualifikation · kein regulärer Sieg',
+                            ),
+                          ),
+                        ],
+                        if (widget.match.isDecider &&
+                            widget.match.players.isNotEmpty &&
+                            widget.match.players.length >= 2 &&
+                            widget.match.players.length <= 4)
+                          const DropdownMenuItem(
+                            value: MatchOutcome.sharedDecider,
+                            child: MatchOutcomeTooltipItem(
+                              outcome: MatchOutcome.sharedDecider,
+                              label: 'Gemeinsames Stechen · Sieger auswählen',
+                            ),
+                          ),
+                        const DropdownMenuItem(
+                          value: MatchOutcome.abandoned,
+                          child: MatchOutcomeTooltipItem(
+                            outcome: MatchOutcome.abandoned,
+                            label: 'Abgebrochen · Wiederholung offen',
+                          ),
+                        ),
+                        const DropdownMenuItem(
+                          value: MatchOutcome.voided,
+                          child: MatchOutcomeTooltipItem(
+                            outcome: MatchOutcome.voided,
+                            label: 'Annulliert · ohne Wertung',
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) => setState(() {
+                        selectedOutcome = value ?? MatchOutcome.regular;
+                        error = null;
+                      }),
                     ),
                   ),
-                  if (widget.match.homePlayer != null ||
-                      widget.match.awayPlayer != null) ...[
-                    const DropdownMenuItem(
-                      value: MatchOutcome.walkover,
-                      child: MatchOutcomeTooltipItem(
-                        outcome: MatchOutcome.walkover,
-                        label: 'Nichtantritt',
-                      ),
-                    ),
-                    const DropdownMenuItem(
-                      value: MatchOutcome.forfeit,
-                      child: MatchOutcomeTooltipItem(
-                        outcome: MatchOutcome.forfeit,
-                        label: 'Aufgabe während des Matches',
-                      ),
-                    ),
-                    const DropdownMenuItem(
-                      value: MatchOutcome.disqualified,
-                      child: MatchOutcomeTooltipItem(
-                        outcome: MatchOutcome.disqualified,
-                        label: 'Disqualifikation · kein regulärer Sieg',
-                      ),
-                    ),
-                  ],
-                  if (widget.match.isDecider &&
-                      widget.match.players.isNotEmpty &&
-                      widget.match.players.length >= 2 &&
-                      widget.match.players.length <= 4)
-                    const DropdownMenuItem(
-                      value: MatchOutcome.sharedDecider,
-                      child: MatchOutcomeTooltipItem(
-                        outcome: MatchOutcome.sharedDecider,
-                        label: 'Gemeinsames Stechen · Sieger auswählen',
-                      ),
-                    ),
-                  const DropdownMenuItem(
-                    value: MatchOutcome.abandoned,
-                    child: MatchOutcomeTooltipItem(
-                      outcome: MatchOutcome.abandoned,
-                      label: 'Abgebrochen · Wiederholung offen',
-                    ),
-                  ),
-                  const DropdownMenuItem(
-                    value: MatchOutcome.voided,
-                    child: MatchOutcomeTooltipItem(
-                      outcome: MatchOutcome.voided,
-                      label: 'Annulliert · ohne Wertung',
-                    ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: const ValueKey('match-outcome-help-button'),
+                    tooltip: 'Ergebnisarten und ihre Folgen',
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Ergebnisarten und ihre Folgen'),
+                          content: const SingleChildScrollView(
+                            child: SizedBox(
+                              width: 460,
+                              child: MatchOutcomeMatrixInfo(),
+                            ),
+                          ),
+                          actions: [
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(),
+                              child: const Text('Schließen'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.help_outline),
                   ),
                 ],
-                onChanged: (value) => setState(() {
-                  selectedOutcome = value ?? MatchOutcome.regular;
-                  error = null;
-                }),
               ),
             if (isSharedDecider)
-              const Text('Gemeinsames Stechen: einen Sieger auswählen.'),
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text('Gemeinsames Stechen: einen Sieger auswählen.'),
+              ),
             if (isSharedDecider ||
                 widget.allowAdministration &&
                     (selectedOutcome == MatchOutcome.walkover ||
                         selectedOutcome == MatchOutcome.forfeit ||
                         selectedOutcome == MatchOutcome.disqualified ||
-                        selectedOutcome == MatchOutcome.sharedDecider))
+                        selectedOutcome == MatchOutcome.sharedDecider)) ...[
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const ValueKey('match-outcome-winner-selector'),
                 initialValue: selectedOutcomeWinner,
@@ -366,6 +406,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   error = null;
                 }),
               ),
+            ],
             if (selectedOutcome == MatchOutcome.disqualified)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -380,7 +421,15 @@ class _SetResultDialogState extends State<SetResultDialog> {
                   onChanged: (_) => setState(() => error = null),
                 ),
               ),
-            if (!isSharedDecider) Text(widget.format.label),
+            if (!isSharedDecider) ...[
+              const SizedBox(height: 12),
+              Text(
+                widget.format.label,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
             if (!isSharedDecider) ...[
               const SizedBox(height: 16),
               scoreRow('Gewonnene Sets', 0),
@@ -409,10 +458,6 @@ class _SetResultDialogState extends State<SetResultDialog> {
                 error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            ],
-            if (widget.allowAdministration) ...[
-              const SizedBox(height: 8),
-              const MatchOutcomeMatrixInfo(),
             ],
           ],
         ),

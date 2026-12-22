@@ -284,10 +284,12 @@ class TournamentTiming {
         /* Incomplete legacy configurations have no planning baseline. */
       }
     }
+    final lastStageIndex = tournament.stages.length - 1;
     final complete =
         tournament.leagueMatch?.complete ??
-        (tournament.stages.isNotEmpty &&
+        (lastStageIndex >= 0 &&
             tournament.runStages.length == tournament.stages.length &&
+            tournament.completedStageIndexes.contains(lastStageIndex) &&
             scheduledGames.isNotEmpty &&
             scheduledGames.every((m) => m.isResolved));
     if (tournament.reopenedForCorrections) {
