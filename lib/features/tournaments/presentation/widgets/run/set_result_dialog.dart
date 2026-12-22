@@ -277,6 +277,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
                     child: DropdownButtonFormField<MatchOutcome>(
                       key: const ValueKey('match-outcome-selector'),
                       initialValue: selectedOutcome,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Abschlussart',
                       ),
@@ -388,6 +389,7 @@ class _SetResultDialogState extends State<SetResultDialog> {
               DropdownButtonFormField<String>(
                 key: const ValueKey('match-outcome-winner-selector'),
                 initialValue: selectedOutcomeWinner,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Sieger'),
                 items: [
                   for (final player in [
