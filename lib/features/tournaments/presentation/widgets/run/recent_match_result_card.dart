@@ -6,6 +6,7 @@ import '../../../../rankings/application/tournament_match_elo_service.dart';
 import '../../../application/player_withdrawal_service.dart';
 import '../../../domain/engines/group_standings_engine.dart';
 import '../../../domain/engines/qualification_certainty.dart';
+import '../../../domain/knockout_round_names.dart';
 import '../../../domain/tournament_models.dart';
 import '../../../../statistics/domain/best_performance.dart';
 
@@ -57,6 +58,7 @@ class RecentMatchResultLogEntry extends StatelessWidget {
         ? null
         : _recentPlayerStatus(tournament, match, awayPlayer);
     final time = match.finishedAt?.toLocal();
+    final koContextLabel = _knockoutMatchContextLabel(tournament, match);
     final homeTextSpan = TextSpan(
       children: [
         TextSpan(
@@ -123,6 +125,14 @@ class RecentMatchResultLogEntry extends StatelessWidget {
                           ),
                           if (awayIsWinner) homeTextSpan else awayTextSpan,
                         ],
+                        if (koContextLabel != null)
+                          TextSpan(
+                            text: ' · $koContextLabel',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontSize: 12,
+                            ),
+                          ),
                         if (showBoardNumber && match.boardNumber != null)
                           TextSpan(
                             text:
@@ -295,6 +305,37 @@ class RecentMatchResultLogEntry extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _knockoutMatchContextLabel(
+  CreatedTournament tournament,
+  GroupMatch match,
+) {
+  final rawLabel = match.label?.trim();
+  if (rawLabel != null && rawLabel.isNotEmpty) {
+    return rawLabel;
+  }
+  for (final stage in tournament.runStages) {
+    if (stage is! KnockoutTournamentRunStage || stage.isKratzer) continue;
+    if (stage.placementMatches.contains(match)) {
+      final place = match.placementRank;
+      if (place != null) {
+        return place == 3
+            ? 'Spiel um Platz 3'
+            : 'Platz $place/${place + 1}';
+      }
+      return 'Platzierungsspiel';
+    }
+    for (var i = 0; i < stage.rounds.length; i++) {
+      if (stage.rounds[i].contains(match)) {
+        if (stage.eliminationLossLimit == 1) {
+          return knockoutRoundName(i, stage.rounds.length);
+        }
+        return 'Runde ${i + 1}';
+      }
+    }
+  }
+  return null;
 }
 
 String _recentKratzerScoreLabel(GroupMatch match) {

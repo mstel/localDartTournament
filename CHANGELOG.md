@@ -1,4 +1,11 @@
 
+# 6.0.0+207
+
+- **KO-Zwischenstände & Live-Ticker:** In *Partien & Ergebnisse* wird bei KO-Phasen rechts unter *KO Baum öffnen* nun die Tabelle *Tabellen & Zwischenstände* angezeigt (sortiert nach KO-Platzierung, optionalen Platzierungsspielen und bei Gleichstand nach der Bewertung vorangehender Gruppen-/Schweizer-System-Phasen). Im Live-Ticker wird bei KO-Partien die genaue Runden- bzw. Platzierungsbezeichnung (`Achtelfinale`, `Viertelfinale`, `Halbfinale`, `Finale`, `Spiel um Platz 3`, `Platz 5/6` usw.) mit angezeigt.
+- **Leitung & Abstände:** Im Reiter *Leitung* stehen die Aktionsbuttons (`Phasenaktionen`, `Bestleistung erfassen`, `Tabellen & Zwischenstände`) nun direkt über den Boards. In *Partien & Ergebnisse* wurde der Abstand zwischen *Phasenaktionen* und der Segment-Leiste vergrößert und einheitlich linksbündig ausgerichtet.
+- **Wiederöffnen & KO-Folgekorrekturen:** `reopenedForCorrections` bleibt beim Zwischenphasen-Abschluss während einer Korrektur-Session aktiv, sodass Speichern, Undo, Zurücksetzen und erneutes Live-Veröffentlichen eines wiedergeöffneten Turniers fehlerfrei funktionieren. Bei nachträglicher Siegeränderung in einer KO-Phase fragt die App nun gezielt, ob Folgeergebnisse auf den neuen Teilnehmer übertragen oder der betroffene KO-Strang (mit Papierkorb-Snapshot) zurückgesetzt werden soll.
+- **Dokumentation:** `docs/tournament_system_technical_reference.md` auf `TournamentSettings.schemaVersion == 3`, einheitliche Capability-basierte Live-Webansicht (Abschnitt 10), abgenommenen Windows-Updater und elf KI-Hinweise (Abschnitt 14) bereinigt.
+
 # 5.5.6+206
 
 - **Gruppenzuweisung & Zweitmonitor:** Bei der manuellen Board-Zuweisung vor bestätigter Gruppenzuweisung erscheint nun ein Bestätigungsdialog; nach Bestätigung gelten die Gruppen automatisch als zugewiesen und werden im Zweitmonitor statt *Warte auf Gruppenzuweisung* direkt angezeigt.

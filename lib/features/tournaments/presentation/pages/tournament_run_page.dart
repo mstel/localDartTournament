@@ -5,6 +5,8 @@ String _bestPerformanceActivityKey(Map<String, dynamic> performance) =>
 
 enum _TieResolutionChoice { random, deciderRoundRobin, deciderShared, manual }
 
+enum _KoCorrectionPolicy { transfer, reset }
+
 const _randomKratzerHandicapSelection = '__random_kratzer_handicap__';
 
 class TournamentRunPage extends StatelessWidget {
@@ -6059,6 +6061,69 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       if (confirmed != true || !mounted) return;
     }
 
+    _KoCorrectionPolicy? koCorrectionPolicy;
+    final previousKoWinner = match.winner;
+    final previousKoLoser = match.loser;
+    if (correctingExistingResult &&
+        currentStage is KnockoutTournamentRunStage &&
+        !currentStage.isKratzer) {
+      final nextKoWinner = _predictKnockoutWinner(match, result);
+      if (previousKoWinner != nextKoWinner &&
+          _hasDownstreamKnockoutActivity(
+            currentStage,
+            match,
+            previousKoWinner,
+            previousKoLoser,
+          )) {
+        koCorrectionPolicy = await showDialog<_KoCorrectionPolicy>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('KO-Folgepartien anpassen?'),
+            content: const Text(
+              'Durch das geänderte Ergebnis rückt ein anderer Teilnehmer '
+              'weiter, obwohl bereits Folgepartien gestartet oder beendet '
+              'wurden.\n\n'
+              '• Ergebnisse übertragen: Der neue Teilnehmer übernimmt die '
+              'bestehenden Folgepartien und deren Ergebnisse.\n'
+              '• KO-Strang zurücksetzen: Betroffene Folgepartien werden neu '
+              'ausgespielt; der vorherige Stand wird im Papierkorb gesichert.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Abbrechen'),
+              ),
+              OutlinedButton(
+                onPressed: () =>
+                    Navigator.pop(context, _KoCorrectionPolicy.reset),
+                child: const Text('KO-Strang zurücksetzen'),
+              ),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.pop(context, _KoCorrectionPolicy.transfer),
+                child: const Text('Ergebnisse übertragen'),
+              ),
+            ],
+          ),
+        );
+        if (koCorrectionPolicy == null || !mounted) return;
+        if (koCorrectionPolicy == _KoCorrectionPolicy.reset) {
+          final snapshot = CreatedTournament.fromJson(
+            widget.tournament.toJson(),
+          );
+          try {
+            await _tournamentStorage.snapshotTournament(
+              snapshot,
+              reason: TournamentTrashReason.reset,
+              note: 'Vor KO-Korrektur: $matchDescription',
+            );
+          } catch (_) {
+            // Checkpoint rollback below still guards local state.
+          }
+        }
+      }
+    }
+
     final checkpoint = ResultEntryPerformanceTrace.measureSync(
       'runtime_checkpoint',
       () => TournamentRuntimeCheckpoint.capture(widget.tournament),
@@ -6180,6 +6245,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           _advanceKratzerRound(stage);
         }
         if (correctingExistingResult) {
+          if (koCorrectionPolicy == _KoCorrectionPolicy.transfer &&
+              currentStage is KnockoutTournamentRunStage) {
+            final nextKoWinner = match.winner;
+            final nextKoLoser = match.loser;
+            _transferKnockoutDownstreamPlayer(
+              currentStage,
+              match,
+              previousPlayer: previousKoWinner,
+              nextPlayer: nextKoWinner,
+            );
+            _transferKnockoutDownstreamPlayer(
+              currentStage,
+              match,
+              previousPlayer: previousKoLoser,
+              nextPlayer: nextKoLoser,
+            );
+          }
           _invalidateDownstreamRunStages(_activeStageIndex);
         }
         _advanceKnockoutWinners(startStageIndex: _activeStageIndex);
@@ -7142,6 +7224,119 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     return archive?.usesNativeLogic == true &&
         archive?.mode == 'double elimination' &&
         stage.matches.every((match) => match.isResolved);
+  }
+
+  TournamentPlayer? _predictKnockoutWinner(
+    GroupMatch match,
+    MatchResult result,
+  ) {
+    if (result.isAnnulled || result.outcome == MatchOutcome.voided) {
+      return null;
+    }
+    if (result.outcomeWinnerParticipantId != null) {
+      if (match.homePlayer?.tournamentIdentity ==
+          result.outcomeWinnerParticipantId) {
+        return match.homePlayer;
+      }
+      if (match.awayPlayer?.tournamentIdentity ==
+          result.outcomeWinnerParticipantId) {
+        return match.awayPlayer;
+      }
+    }
+    final homeScore = result.homeSets ?? result.homeLegs;
+    final awayScore = result.awaySets ?? result.awayLegs;
+    if (homeScore == null || awayScore == null || homeScore == awayScore) {
+      return null;
+    }
+    return homeScore > awayScore ? match.homePlayer : match.awayPlayer;
+  }
+
+  bool _hasDownstreamKnockoutActivity(
+    KnockoutTournamentRunStage stage,
+    GroupMatch sourceMatch,
+    TournamentPlayer? previousWinner,
+    TournamentPlayer? previousLoser,
+  ) {
+    final trackedIds = <String>{
+      if (previousWinner != null) previousWinner.tournamentIdentity,
+      if (previousLoser != null) previousLoser.tournamentIdentity,
+    };
+    if (trackedIds.isEmpty) return false;
+    final downstream = <GroupMatch>[
+      for (final round in stage.rounds)
+        for (final candidate in round)
+          if (!identical(candidate, sourceMatch) &&
+              candidate.round > sourceMatch.round)
+            candidate,
+      ...stage.placementMatches,
+    ];
+    for (final candidate in downstream) {
+      if (!candidate.hasResult && candidate.startedAt == null) continue;
+      final homeId = candidate.homePlayer?.tournamentIdentity;
+      final awayId = candidate.awayPlayer?.tournamentIdentity;
+      if ((homeId != null && trackedIds.contains(homeId)) ||
+          (awayId != null && trackedIds.contains(awayId))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _transferKnockoutDownstreamPlayer(
+    KnockoutTournamentRunStage stage,
+    GroupMatch sourceMatch, {
+    required TournamentPlayer? previousPlayer,
+    required TournamentPlayer? nextPlayer,
+  }) {
+    if (previousPlayer == null ||
+        nextPlayer == null ||
+        previousPlayer.tournamentIdentity == nextPlayer.tournamentIdentity) {
+      return;
+    }
+    final oldId = previousPlayer.tournamentIdentity;
+    final newId = nextPlayer.tournamentIdentity;
+    final downstream = <GroupMatch>[
+      for (final round in stage.rounds)
+        for (final candidate in round)
+          if (!identical(candidate, sourceMatch) &&
+              candidate.round > sourceMatch.round)
+            candidate,
+      ...stage.placementMatches,
+    ];
+    for (final candidate in downstream) {
+      final homeMatches = candidate.homePlayer?.tournamentIdentity == oldId;
+      final awayMatches = candidate.awayPlayer?.tournamentIdentity == oldId;
+      if (!homeMatches && !awayMatches) continue;
+      if (homeMatches) {
+        if (candidate.awayPlayer?.tournamentIdentity == newId) continue;
+        candidate.homePlayer = nextPlayer;
+      }
+      if (awayMatches) {
+        if (candidate.homePlayer?.tournamentIdentity == newId) continue;
+        candidate.awayPlayer = nextPlayer;
+      }
+      if (candidate.outcomeWinnerParticipantId == oldId) {
+        candidate.outcomeWinnerParticipantId = newId;
+      }
+      if (candidate.bestPerformances.isNotEmpty) {
+        candidate.bestPerformances = [
+          for (final perf in candidate.bestPerformances)
+            if (perf.playerName == previousPlayer.name &&
+                perf.playerProfileId ==
+                    previousPlayer.individuals.firstOrNull?.profileId)
+              BestPerformance(
+                type: perf.type,
+                playerName: nextPlayer.name,
+                playerProfileId: nextPlayer.individuals.firstOrNull?.profileId,
+                participantId: nextPlayer.tournamentIdentity,
+                value: perf.value,
+                details: perf.details,
+              )
+            else
+              perf,
+        ];
+      }
+    }
   }
 
   void _advanceWinnersInRounds(List<List<GroupMatch>> rounds) {
@@ -11135,11 +11330,11 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         'stage_completed',
         'Phase beendet: $completedStageName',
       );
-      // Nach einem erfolgreichen Abschluss ist die Korrekturphase wieder
-      // beendet - auch bei einer Zwischenphase. Andernfalls bliebe der
-      // abgeleitete Monitor-Fallback dauerhaft deaktiviert.
-      widget.tournament.reopenedForCorrections = false;
+      // Nach einem erfolgreichen Turnierabschluss ist die Korrekturphase wieder
+      // beendet. Bei einer Zwischenphase bleibt `reopenedForCorrections` aktiv,
+      // solange im Archiv noch ein früheres Abschlussdatum steht.
       if (!hasPhaseAfterCompletion) {
+        widget.tournament.reopenedForCorrections = false;
         widget.tournament.finishedAt ??= DateTime.now();
         widget.tournament.addActivity(
           'tournament_completed',

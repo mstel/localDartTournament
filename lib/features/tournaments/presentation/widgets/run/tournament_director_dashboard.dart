@@ -2049,6 +2049,10 @@ class _TournamentDirectorDashboardState
     ]);
 
     final boardOverview = _box([
+      if (widget.directorModeEnabled && stageActions != null) ...[
+        stageActions,
+        const Divider(height: 28),
+      ],
       Text('Boards', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       LayoutBuilder(
@@ -2065,10 +2069,6 @@ class _TournamentDirectorDashboardState
           return Wrap(spacing: 8, runSpacing: 8, children: cards);
         },
       ),
-      if (widget.directorModeEnabled && stageActions != null) ...[
-        const Divider(height: 28),
-        stageActions,
-      ],
     ]);
     final kratzerLivesPanel =
         stage is KnockoutTournamentRunStage && stage.isKratzer

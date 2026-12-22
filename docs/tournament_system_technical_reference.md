@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v5.5.6+206`
+**Zielstand:** Release `v6.0.0+207`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Prüf-/Zielstand für v5.5.6+206,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.0+207,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -749,30 +749,31 @@ den Layout-Widgets zu unterscheiden: ein Layout bestimmt dauerhafte Inhalte,
 eine Anfrage/Animation ist ein zeitweiliges Ereignis.
 
 Zusätzlich existiert eine optionale, schlanke Live-Webansicht. Die HTML-Seite
-wird über GitHub Pages ausgeliefert, Turnierdaten kommen weiterhin aus dem
-öffentlichen Supabase-Bucket. Supabase Storage und Edge Functions liefern auf
-der Standarddomain HTML mit `text/plain` und Sandbox-CSP aus und können den
-JavaScript-Viewer daher nicht hosten. Die Ansicht ist nicht derselbe Bildschirm
-wie der lokale Zweitmonitor. Siehe
+wird über GitHub Pages ausgeliefert; die Live-Daten liegen als
+Capability-geschützter Datensatz in `live_publications` (Supabase-Datenbank +
+Edge/RPC-Zugriff). Supabase Storage und Edge Functions liefern auf der
+Standarddomain HTML mit `text/plain` und Sandbox-CSP aus und können den
+JavaScript-Viewer daher nicht selbst hosten. Die Ansicht ist nicht derselbe
+Bildschirm wie der lokale Zweitmonitor. Siehe
 [live_tournament.md](live_tournament.md).
 
-Ein Live-Payload ist höchstens zwei Stunden ohne neues Ergebnis gültig.
-Die App veröffentlicht nur ein Turnier gleichzeitig, deaktiviert das
-Live-Kennzeichen beim Turnierende und blockiert das Schließen des Fensters,
-während der entfernte Widerruf noch aussteht. Beim Start anderer Turniere
-gibt es einen Konflikt hinweis. Die öffentliche Viewer-Datei blendet abgelaufene
-Payloads aus; der robuste serverseitige Widerruf hängt weiterhin vom Login und
-von der Löschfähigkeit des Supabase-Buckets ab.
+Jede Live-Veröffentlichung erzeugt eine zufällige `livePublicationId` und ein
+Widerrufstoken (`liveRevocationToken`). Ein Live-Payload ist höchstens zwei
+Stunden ohne neues Ergebnis gültig; abgelaufene Payloads werden im Viewer
+sofort ausgeblendet und serverseitig bereinigt. Die App deaktiviert das
+Live-Kennzeichen beim endgültigen Turnierabschluss (und bei erneut geöffneten
+Turnieren nach erneuter Aktivierung wieder aktiv) und blockiert das Schließen
+des Fensters, während ein entfernter Widerruf noch aussteht. Der Widerruf
+erfolgt gezielt über die `revoke_live_publication`-RPC mittels
+Betreiberkonto oder Widerrufstoken (bei älteren Legacy-Bucket-Einträgen über
+einen kompatiblen Fallback).
 
 Die Anwendung ist in der aktuellen Verfassung für den zentralen Betrieb an
 einem Gerät konzipiert. Lokale Dateien, SQLite-Daten, aktive Workspace-Revision,
 Desktopfenster und Live-Steuerung werden nicht als transaktionaler Mehrgeräte-
-Kollaborationdienst angeboten. Mehrere Geräte können denselben Account verwenden,
-aber konkurrierende lokale Änderungen werden nicht vollständig
-serverseitig mit Compare-and-Swap über JSON-Archiv und SQLite-Abstand
-absichert. Diese Einschränkung betrifft auch Live-Löschung und
-Arbeitsbereich-Synchronisation; für Turnierleitung und Datenerfassung ist
-ein zentraler aktiver Rechner vorgesehen.
+Kollaborationsdienst angeboten. Mehrere Geräte können denselben Account
+verwenden; für Turnierleitung und Datenerfassung ist ein zentraler aktiver
+Rechner vorgesehen.
 
 ## 11. Speicherung, Migration und Rückverfolgbarkeit
 
@@ -806,10 +807,11 @@ weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `5.5.6+206`; die echte Windows-Upgrade-Abnahme
-  steht noch aus, daher ist der Zielstand nicht veröffentlichungsfreigegeben.
+- `pubspec.yaml` Zielversion: `6.0.0+207`; die Windows-Upgrade-Abnahme
+  (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`) ist erfolgreich
+  abgenommen, der Zielstand ist veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.
-- TournamentSettings-Version: `2`.
+- TournamentSettings-Version: `3`.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
 
 Eine Änderung an `TournamentStage` allein aktualisiert nicht automatisch alte
@@ -888,7 +890,7 @@ Kombination mathematisch erschöpfend geprüft wurde.
   vollständige kartesische Produktmatrix aller Optionen. Neue freigegebene
   Kombinationen müssen dort als Produktionslaufzeit-Szenario ergänzt werden.
 
-## 14. Prüfung der zehn KI-Hinweise für v5.4.0
+## 14. Prüfung der elf KI-Hinweise für v5.4.0
 
 Die Hinweise wurden gegen Implementierung und vorhandene Tests geprüft. Eine
 fehlende gemeinsame Regel oder ein nicht getesteter Pfad ist nicht automatisch

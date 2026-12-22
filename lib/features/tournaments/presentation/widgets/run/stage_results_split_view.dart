@@ -414,7 +414,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
             alignment: AlignmentDirectional.centerStart,
             child: widget.phaseActions!,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
         ],
         // Category Filter Segmented Button: "Offene Begegnungen" (default), "Bereits gespielt", "Alle Begegnungen"
         LayoutBuilder(
@@ -1199,11 +1199,13 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
         final matchesSection = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.phaseActions != null)
+            if (widget.phaseActions != null) ...[
               Align(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: AlignmentDirectional.centerStart,
                 child: widget.phaseActions!,
               ),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<MatchCategoryFilter>(
@@ -1239,7 +1241,7 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           ],
         );
 
-        final bracketSection = stage.isKratzer
+        final bracketCard = stage.isKratzer
             ? _buildKratzerLifePanel(context, stage)
             : widget.bracketBuilder != null
             ? Card(
@@ -1284,27 +1286,309 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
               )
             : const SizedBox.shrink();
 
+        final rightColumn = stage.isKratzer
+            ? bracketCard
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  bracketCard,
+                  const SizedBox(height: 16),
+                  _buildKnockoutStandingsCard(context, stage),
+                ],
+              );
+
         if (isWide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 2, child: matchesSection),
-              const SizedBox(width: 16),
-              Expanded(flex: 1, child: bracketSection),
-            ],
+          return SingleChildScrollView(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: matchesSection),
+                const SizedBox(width: 16),
+                Expanded(flex: 1, child: rightColumn),
+              ],
+            ),
           );
         }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            matchesSection,
-            const SizedBox(height: 20),
-            bracketSection,
-          ],
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              matchesSection,
+              const SizedBox(height: 20),
+              rightColumn,
+            ],
+          ),
         );
       },
     );
+  }
+
+  Widget _buildKnockoutStandingsCard(
+    BuildContext context,
+    KnockoutTournamentRunStage stage,
+  ) {
+    final rows = _computeKnockoutStandings(stage);
+    final theme = Theme.of(context);
+    return Card(
+      key: const ValueKey('knockout-standings-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.table_chart_outlined, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Tabellen & Zwischenstände',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (rows.isEmpty)
+              const Text('Noch keine Teilnehmer im KO-Baum.')
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  columnSpacing: 12,
+                  horizontalMargin: 4,
+                  headingRowHeight: 34,
+                  dataRowMinHeight: 34,
+                  dataRowMaxHeight: 40,
+                  columns: const [
+                    DataColumn(label: Text('#')),
+                    DataColumn(label: Text('Teilnehmer')),
+                    DataColumn(label: Text('Stand')),
+                    DataColumn(label: Text('S'), numeric: true),
+                    DataColumn(label: Text('Legs'), numeric: true),
+                  ],
+                  rows: [
+                    for (final row in rows)
+                      DataRow(
+                        cells: [
+                          DataCell(Text(row.rankLabel)),
+                          DataCell(
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 150),
+                              child: Text(
+                                row.player.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          DataCell(Text(row.statusLabel)),
+                          DataCell(Text('${row.wins}')),
+                          DataCell(Text('${row.legsFor}:${row.legsAgainst}')),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<_KoStandingRow> _computeKnockoutStandings(
+    KnockoutTournamentRunStage stage,
+  ) {
+    final participantsById = <String, TournamentPlayer>{};
+    for (final match in [
+      for (final round in stage.rounds) ...round,
+      ...stage.placementMatches,
+    ]) {
+      if (match.homePlayer != null) {
+        participantsById[match.homePlayer!.tournamentIdentity] =
+            match.homePlayer!;
+      }
+      if (match.awayPlayer != null) {
+        participantsById[match.awayPlayer!.tournamentIdentity] =
+            match.awayPlayer!;
+      }
+    }
+    if (participantsById.isEmpty) return const [];
+
+    final fixedPlace = <String, int>{};
+    if (stage.rounds.isNotEmpty && stage.rounds.last.length == 1) {
+      final finalMatch = stage.rounds.last.single;
+      if (finalMatch.hasResult && finalMatch.winner != null) {
+        fixedPlace[finalMatch.winner!.tournamentIdentity] = 1;
+        if (finalMatch.loser != null) {
+          fixedPlace[finalMatch.loser!.tournamentIdentity] = 2;
+        }
+      }
+    }
+    for (final placement in stage.placementMatches) {
+      final rank = placement.placementRank;
+      if (rank == null || !placement.hasResult || placement.winner == null) {
+        continue;
+      }
+      fixedPlace.putIfAbsent(placement.winner!.tournamentIdentity, () => rank);
+      if (placement.loser != null) {
+        fixedPlace.putIfAbsent(
+          placement.loser!.tournamentIdentity,
+          () => rank + 1,
+        );
+      }
+    }
+
+    // Vorrunden-Wertung aus vorheriger Gruppen-/Swiss-Phase für Gleichstände.
+    final priorGroupOrder = <String, int>{};
+    final tournament = widget.tournament;
+    if (tournament != null) {
+      final currentIndex = tournament.runStages.indexOf(stage);
+      final searchLimit = currentIndex >= 0
+          ? currentIndex
+          : tournament.runStages.length;
+      for (var s = searchLimit - 1; s >= 0; s--) {
+        final prev = tournament.runStages[s];
+        if (prev is! GroupTournamentRunStage) continue;
+        final combined = <({int place, PlayerStanding standing})>[];
+        for (final group in prev.groups) {
+          final table = widget.standingsFor(group, prev.tieBreakers);
+          for (var i = 0; i < table.length; i++) {
+            combined.add((place: i, standing: table[i]));
+          }
+        }
+        combined.sort((a, b) {
+          final p = a.place.compareTo(b.place);
+          if (p != 0) return p;
+          final pts = b.standing.points.compareTo(a.standing.points);
+          if (pts != 0) return pts;
+          final diff = b.standing.legDifference.compareTo(
+            a.standing.legDifference,
+          );
+          if (diff != 0) return diff;
+          return b.standing.legsFor.compareTo(a.standing.legsFor);
+        });
+        for (var i = 0; i < combined.length; i++) {
+          priorGroupOrder.putIfAbsent(
+            combined[i].standing.player.tournamentIdentity,
+            () => i,
+          );
+        }
+        break;
+      }
+    }
+
+    final wins = <String, int>{};
+    final losses = <String, int>{};
+    final legsFor = <String, int>{};
+    final legsAgainst = <String, int>{};
+    final highestRound = <String, int>{};
+    for (var r = 0; r < stage.rounds.length; r++) {
+      for (final match in stage.rounds[r]) {
+        for (final p in [match.homePlayer, match.awayPlayer]) {
+          if (p != null) {
+            final id = p.tournamentIdentity;
+            highestRound[id] = math.max(highestRound[id] ?? 0, r);
+          }
+        }
+        if (!match.hasResult) continue;
+        final hId = match.homePlayer?.tournamentIdentity;
+        final aId = match.awayPlayer?.tournamentIdentity;
+        final hLegs = match.homeLegs ?? 0;
+        final aLegs = match.awayLegs ?? 0;
+        if (hId != null) {
+          legsFor[hId] = (legsFor[hId] ?? 0) + hLegs;
+          legsAgainst[hId] = (legsAgainst[hId] ?? 0) + aLegs;
+        }
+        if (aId != null) {
+          legsFor[aId] = (legsFor[aId] ?? 0) + aLegs;
+          legsAgainst[aId] = (legsAgainst[aId] ?? 0) + hLegs;
+        }
+        final winnerId = match.winner?.tournamentIdentity;
+        final loserId = match.loser?.tournamentIdentity;
+        if (winnerId != null) wins[winnerId] = (wins[winnerId] ?? 0) + 1;
+        if (loserId != null) losses[loserId] = (losses[loserId] ?? 0) + 1;
+      }
+    }
+    for (final match in stage.placementMatches) {
+      if (!match.hasResult) continue;
+      final hId = match.homePlayer?.tournamentIdentity;
+      final aId = match.awayPlayer?.tournamentIdentity;
+      if (hId != null) {
+        legsFor[hId] = (legsFor[hId] ?? 0) + (match.homeLegs ?? 0);
+        legsAgainst[hId] = (legsAgainst[hId] ?? 0) + (match.awayLegs ?? 0);
+      }
+      if (aId != null) {
+        legsFor[aId] = (legsFor[aId] ?? 0) + (match.awayLegs ?? 0);
+        legsAgainst[aId] = (legsAgainst[aId] ?? 0) + (match.homeLegs ?? 0);
+      }
+      final winnerId = match.winner?.tournamentIdentity;
+      if (winnerId != null) wins[winnerId] = (wins[winnerId] ?? 0) + 1;
+    }
+
+    final players = participantsById.values.toList();
+    players.sort((a, b) {
+      final aId = a.tournamentIdentity;
+      final bId = b.tournamentIdentity;
+      final aFixed = fixedPlace[aId];
+      final bFixed = fixedPlace[bId];
+      if (aFixed != null && bFixed != null) return aFixed.compareTo(bFixed);
+      if (aFixed != null) return -1;
+      if (bFixed != null) return 1;
+
+      final aOut = (losses[aId] ?? 0) >= stage.eliminationLossLimit;
+      final bOut = (losses[bId] ?? 0) >= stage.eliminationLossLimit;
+      if (aOut != bOut) return aOut ? 1 : -1;
+
+      final roundCmp = (highestRound[bId] ?? 0).compareTo(
+        highestRound[aId] ?? 0,
+      );
+      if (roundCmp != 0) return roundCmp;
+
+      final winCmp = (wins[bId] ?? 0).compareTo(wins[aId] ?? 0);
+      if (winCmp != 0) return winCmp;
+
+      final lossCmp = (losses[aId] ?? 0).compareTo(losses[bId] ?? 0);
+      if (lossCmp != 0) return lossCmp;
+
+      final aPrior = priorGroupOrder[aId];
+      final bPrior = priorGroupOrder[bId];
+      if (aPrior != null && bPrior != null && aPrior != bPrior) {
+        return aPrior.compareTo(bPrior);
+      }
+
+      final aDiff = (legsFor[aId] ?? 0) - (legsAgainst[aId] ?? 0);
+      final bDiff = (legsFor[bId] ?? 0) - (legsAgainst[bId] ?? 0);
+      if (aDiff != bDiff) return bDiff.compareTo(aDiff);
+
+      return a.name.compareTo(b.name);
+    });
+
+    final totalRounds = stage.rounds.length;
+    return [
+      for (var i = 0; i < players.length; i++)
+        () {
+          final player = players[i];
+          final id = player.tournamentIdentity;
+          final place = fixedPlace[id];
+          final roundIdx = highestRound[id] ?? 0;
+          final status = place != null
+              ? 'Platz $place'
+              : stage.eliminationLossLimit == 1 && totalRounds > 0
+              ? knockoutRoundName(roundIdx, totalRounds)
+              : 'Runde ${roundIdx + 1}';
+          return _KoStandingRow(
+            rankLabel: '${place ?? (i + 1)}.',
+            player: player,
+            statusLabel: status,
+            wins: wins[id] ?? 0,
+            legsFor: legsFor[id] ?? 0,
+            legsAgainst: legsAgainst[id] ?? 0,
+          );
+        }(),
+    ];
   }
 
   Widget _buildKratzerLifePanel(
@@ -1561,4 +1845,22 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
       ],
     );
   }
+}
+
+class _KoStandingRow {
+  const _KoStandingRow({
+    required this.rankLabel,
+    required this.player,
+    required this.statusLabel,
+    required this.wins,
+    required this.legsFor,
+    required this.legsAgainst,
+  });
+
+  final String rankLabel;
+  final TournamentPlayer player;
+  final String statusLabel;
+  final int wins;
+  final int legsFor;
+  final int legsAgainst;
 }
