@@ -49,10 +49,12 @@ class DesktopUpdateLauncher {
   static Future<Process> startWindowsHelper(
     String scriptPath, {
     String? workingDirectory,
+    ProcessStartMode mode = ProcessStartMode.normal,
   }) => Process.start(
     windowsPowerShellExecutable(),
     windowsPowerShellArguments(scriptPath),
     workingDirectory: workingDirectory,
+    mode: mode,
   );
 
   static Future<String?> target(Directory base, String id) async {
@@ -256,8 +258,10 @@ function Test-AppStorageAvailable {
     )
     \$handle.Lock(0, 1)
     \$handle.Unlock(0, 1)
+    \$script:lastStorageError = \$null
     return \$true
   } catch [System.IO.IOException] {
+    \$script:lastStorageError = "\$(\$_.Exception.GetType().FullName): \$(\$_.Exception.Message) (HRESULT: \$(\$_.Exception.HResult))"
     return \$false
   } finally {
     if (\$null -ne \$handle) { \$handle.Dispose() }
@@ -335,6 +339,9 @@ try {
     Start-Sleep -Milliseconds 250
   }
   if (@(Get-OriginalAppProcesses).Count -gt 0 -or -not (Test-AppStorageAvailable)) {
+    if (\$script:lastStorageError) {
+      Write-UpdateLog "Speichersperre weiterhin aktiv: \$(\$script:lastStorageError)"
+    }
     throw 'Der gemeinsame Datenordner ist noch durch eine andere App-Instanz gesperrt. Das Update wurde nicht gestartet.'
   }
   Write-UpdateLog 'Ursprüngliche App wurde beendet; starte die neue Version.'
@@ -454,13 +461,14 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
     );
     if (Platform.isWindows) {
       await failureFile.writeAsString(
-        'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}',
+        'Desktop-Update gestartet; die Aktivierung ist noch nicht bestätigt.\nLog: ${logFile.path}\n',
         flush: true,
       );
       try {
         await startWindowsHelper(
           script.path,
           workingDirectory: p.dirname(originalExe),
+          mode: ProcessStartMode.detached,
         );
       } catch (error) {
         const message = 'Update-Hilfsprogramm konnte nicht gestartet werden.';

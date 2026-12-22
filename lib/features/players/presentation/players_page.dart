@@ -177,7 +177,11 @@ class _PlayersPageState extends State<PlayersPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.statisticsOnly ? 'Statistik' : 'Teilnehmer'),
+        title: Text(
+          widget.statisticsOnly
+              ? 'Statistik'
+              : 'Spielerkatalog & Statistiken',
+        ),
       ),
       floatingActionButton: widget.statisticsOnly
           ? null
@@ -190,17 +194,23 @@ class _PlayersPageState extends State<PlayersPage> {
         child: FutureBuilder<List<PlayerProfile>>(
           future: _playersFuture,
           builder: (context, snapshot) {
-            final players = snapshot.data ?? const <PlayerProfile>[];
+            final players = List<PlayerProfile>.of(
+              snapshot.data ?? const <PlayerProfile>[],
+            )..sort(
+              (left, right) => left.displayName.toLowerCase().compareTo(
+                right.displayName.toLowerCase(),
+              ),
+            );
             return AdaptiveContentList(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
               children: [
                 SportPageHeading(
                   title: widget.statisticsOnly
                       ? 'Statistiken'
-                      : 'Teilnehmer verwalten',
+                      : 'Spielerkatalog & Statistiken',
                   subtitle: widget.statisticsOnly
                       ? 'Teilnehmer- und Ranglisten-Statistiken sowie Jahresrückblicke auswerten.'
-                      : 'Teilnehmerprofile anlegen und für Turniere vorbereiten.',
+                      : 'Teilnehmerprofile anlegen, Statistiken einsehen und Spieler vergleichen.',
                   icon: Icons.groups_outlined,
                 ),
                 const SizedBox(height: 24),
@@ -238,30 +248,67 @@ class _PlayersPageState extends State<PlayersPage> {
                   const SizedBox(height: 16),
                 ],
                 if (players.isNotEmpty) ...[
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      labelText: 'Teilnehmer suchen',
-                      hintText: 'Name, Spitzname oder ID eingeben…',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                setState(() {
-                                  _searchController.clear();
-                                  _searchQuery = '';
-                                });
-                              },
-                            )
-                          : null,
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onChanged: (val) {
-                      setState(() {
-                        _searchQuery = val.trim().toLowerCase();
-                      });
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final searchField = TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          labelText: 'Teilnehmer suchen',
+                          hintText: 'Name, Spitzname oder ID eingeben…',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    setState(() {
+                                      _searchController.clear();
+                                      _searchQuery = '';
+                                    });
+                                  },
+                                )
+                              : null,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            _searchQuery = val.trim().toLowerCase();
+                          });
+                        },
+                      );
+                      final compareButton = OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PlayerComparisonPage(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.compare_arrows_outlined),
+                        label: const Text('Spieler vergleichen'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                        ),
+                      );
+                      if (constraints.maxWidth < 520) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            searchField,
+                            if (!widget.statisticsOnly) ...[
+                              const SizedBox(height: 12),
+                              compareButton,
+                            ],
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: searchField),
+                          if (!widget.statisticsOnly) ...[
+                            const SizedBox(width: 12),
+                            compareButton,
+                          ],
+                        ],
+                      );
                     },
                   ),
                   const SizedBox(height: 16),

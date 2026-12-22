@@ -833,40 +833,61 @@ class _ResultDialogState extends State<ResultDialog> {
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Abschlussart'),
                 items: [
-                  DropdownMenuItem(
+                  const DropdownMenuItem(
                     value: MatchOutcome.regular,
-                    child: Text('Reguläres Ergebnis'),
+                    child: MatchOutcomeTooltipItem(
+                      outcome: MatchOutcome.regular,
+                      label: 'Reguläres Ergebnis',
+                    ),
                   ),
                   if (widget.match.homePlayer != null ||
                       widget.match.awayPlayer != null) ...[
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: MatchOutcome.walkover,
-                      child: Text('Walkover / Nichtantritt'),
+                      child: MatchOutcomeTooltipItem(
+                        outcome: MatchOutcome.walkover,
+                        label: 'Nichtantritt',
+                      ),
                     ),
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: MatchOutcome.forfeit,
-                      child: Text('Aufgabe während des Matches'),
+                      child: MatchOutcomeTooltipItem(
+                        outcome: MatchOutcome.forfeit,
+                        label: 'Aufgabe während des Matches',
+                      ),
                     ),
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: MatchOutcome.disqualified,
-                      child: Text('Disqualifikation · kein regulärer Sieg'),
+                      child: MatchOutcomeTooltipItem(
+                        outcome: MatchOutcome.disqualified,
+                        label: 'Disqualifikation · kein regulärer Sieg',
+                      ),
                     ),
                   ],
                   if (widget.match.isDecider &&
                       widget.match.players.isNotEmpty &&
                       widget.match.players.length >= 2 &&
                       widget.match.players.length <= 4)
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: MatchOutcome.sharedDecider,
-                      child: Text('Gemeinsames Stechen · Sieger auswählen'),
+                      child: MatchOutcomeTooltipItem(
+                        outcome: MatchOutcome.sharedDecider,
+                        label: 'Gemeinsames Stechen · Sieger auswählen',
+                      ),
                     ),
-                  DropdownMenuItem(
+                  const DropdownMenuItem(
                     value: MatchOutcome.abandoned,
-                    child: Text('Abgebrochen · Wiederholung offen'),
+                    child: MatchOutcomeTooltipItem(
+                      outcome: MatchOutcome.abandoned,
+                      label: 'Abgebrochen · Wiederholung offen',
+                    ),
                   ),
-                  DropdownMenuItem(
+                  const DropdownMenuItem(
                     value: MatchOutcome.voided,
-                    child: Text('Annulliert · ohne Wertung'),
+                    child: MatchOutcomeTooltipItem(
+                      outcome: MatchOutcome.voided,
+                      label: 'Annulliert · ohne Wertung',
+                    ),
                   ),
                 ],
                 onChanged: (outcome) => setState(() {

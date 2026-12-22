@@ -20,7 +20,7 @@ class FakePushRepository extends AppPushRepository {
     const PushDevice(
       id: 'device',
       name: 'Android Tablet mit einem langen Gerätenamen',
-      owner: 'ProfGans Test',
+      owner: 'mstel Test',
       platform: 'android',
     ),
   ];

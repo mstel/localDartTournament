@@ -9,7 +9,7 @@ import 'package:dart_tournament_manager/features/tournaments/data/tournament_sto
 import 'package:dart_tournament_manager/features/tournaments/domain/imported_tournament_archive.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_models.dart';
 import 'package:dart_tournament_manager/features/statistics/presentation/widgets/player_performance_trend_chart.dart';
-import 'package:dart_tournament_manager/features/statistics/presentation/player_statistics_page.dart';
+import 'package:dart_tournament_manager/features/players/presentation/players_page.dart';
 import 'package:dart_tournament_manager/features/statistics/presentation/local_player_statistics_page.dart';
 import 'package:dart_tournament_manager/features/statistics/presentation/widgets/player_performance_section.dart';
 import 'package:flutter/material.dart';
@@ -221,7 +221,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: PlayerStatisticsPage(database: _YearReviewDatabase())),
+      MaterialApp(home: PlayersPage(database: _YearReviewDatabase())),
     );
     await tester.pumpAndSettle();
 

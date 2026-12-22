@@ -308,7 +308,7 @@ void main() {
     await tester.ensureVisible(outcomeSelector);
     await tester.tap(outcomeSelector);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Walkover / Nichtantritt').last);
+    await tester.tap(find.text('Nichtantritt').last);
     await tester.pumpAndSettle();
     final winnerSelector = find.byKey(
       const ValueKey('match-outcome-winner-selector'),

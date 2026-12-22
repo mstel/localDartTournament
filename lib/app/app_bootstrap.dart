@@ -13,6 +13,14 @@ class AppBootstrap {
   AppBootstrap._();
   static AppInstanceLock? _instance;
 
+  static Future<void> releaseLock() async {
+    final instance = _instance;
+    _instance = null;
+    if (instance != null) {
+      await instance.release();
+    }
+  }
+
   static Future<String?> initialize({List<String> args = const []}) async {
     WidgetsFlutterBinding.ensureInitialized();
     ApplicationErrorLog.install();

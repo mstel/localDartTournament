@@ -118,6 +118,7 @@ class TournamentRunSimulation {
   final OrderOfPlayController _orderOfPlay = const OrderOfPlayController();
   final List<_SimulationSnapshot> _undoStack = [];
   final List<String> _eventLog = [];
+  final List<String> _unexpectedEventPopups = [];
   final Map<String, int> _durationByMatch = {};
   final Map<int, int> _boardAvailableAt = {};
   late _SimulationSnapshot _initialSnapshot;
@@ -153,6 +154,12 @@ class TournamentRunSimulation {
   bool get canUndo => _undoStack.isNotEmpty;
   bool get autoStartMatches => _autoStartMatches;
   List<String> get eventLog => List.unmodifiable(_eventLog);
+  List<String> takeUnexpectedEventPopups() {
+    if (_unexpectedEventPopups.isEmpty) return const [];
+    final items = List<String>.of(_unexpectedEventPopups);
+    _unexpectedEventPopups.clear();
+    return items;
+  }
   Duration get elapsed => Duration(seconds: _elapsedSeconds);
   int get stepCount => math.max(
     0,
@@ -766,6 +773,10 @@ class TournamentRunSimulation {
           'Unvorhergesehenes Ereignis: Ergebnis korrigiert '
           '(${match.participantShortLabel}).',
         );
+        _unexpectedEventPopups.add(
+          'In Runde ${_roundLabel(match, stageIndex)} wurde das Ergebnis von '
+          '${match.participantShortLabel} korrigiert.',
+        );
       });
       actions.add(() {
         final match = completed[_random.nextInt(completed.length)];
@@ -775,7 +786,84 @@ class TournamentRunSimulation {
           'Unvorhergesehenes Ereignis: Ergebnis zurückgesetzt '
           '(${match.participantShortLabel}).',
         );
+        _unexpectedEventPopups.add(
+          'In Runde ${_roundLabel(match, stageIndex)} wurde das Ergebnis von '
+          '${match.participantShortLabel} zurückgesetzt.',
+        );
       });
+    }
+
+    final outcomeCandidates = matches
+        .where(
+          (match) =>
+              match.hasPlayers &&
+              !match.isResolved &&
+              !match.isKratzer &&
+              !match.isDecider &&
+              match.homePlayer != null &&
+              match.awayPlayer != null,
+        )
+        .toList();
+    if (outcomeCandidates.isNotEmpty) {
+      actions.add(
+        () => _applyUnexpectedOutcome(
+          outcomeCandidates[_random.nextInt(outcomeCandidates.length)],
+          stageIndex,
+          MatchOutcome.walkover,
+        ),
+      );
+      actions.add(
+        () => _applyUnexpectedOutcome(
+          outcomeCandidates[_random.nextInt(outcomeCandidates.length)],
+          stageIndex,
+          MatchOutcome.forfeit,
+        ),
+      );
+      actions.add(
+        () => _applyUnexpectedOutcome(
+          outcomeCandidates[_random.nextInt(outcomeCandidates.length)],
+          stageIndex,
+          MatchOutcome.disqualified,
+        ),
+      );
+      actions.add(() {
+        final match =
+            outcomeCandidates[_random.nextInt(outcomeCandidates.length)];
+        _resetSimulatedResult(match);
+        match.matchOutcome = MatchOutcome.abandoned;
+        final round = _roundLabel(match, stageIndex);
+        final message =
+            'In Runde $round wurde die Partie ${match.participantShortLabel} '
+            'unterbrochen (Wiederholung offen).';
+        _appendLog('Unvorhergesehenes Ereignis: $message');
+        _unexpectedEventPopups.add(message);
+      });
+      final voidableCandidates = outcomeCandidates
+          .where(
+            (match) => !MatchResultPolicy.requiresWinner(
+              match: match,
+              stage: stage,
+            ),
+          )
+          .toList();
+      if (voidableCandidates.isNotEmpty) {
+        actions.add(() {
+          final match =
+              voidableCandidates[_random.nextInt(voidableCandidates.length)];
+          _resetSimulatedResult(match);
+          match
+            ..isAnnulled = true
+            ..matchOutcome = MatchOutcome.voided
+            ..finishedAt = _simulationTime;
+          _runtime.advance(now: _simulationTime);
+          final round = _roundLabel(match, stageIndex);
+          final message =
+              'In Runde $round wurde die Partie '
+              '${match.participantShortLabel} annulliert.';
+          _appendLog('Unvorhergesehenes Ereignis: $message');
+          _unexpectedEventPopups.add(message);
+        });
+      }
     }
 
     final availableBoards = [
@@ -870,6 +958,69 @@ class TournamentRunSimulation {
 
     if (actions.isEmpty) return;
     actions[_random.nextInt(actions.length)]();
+  }
+
+  String _roundLabel(GroupMatch match, int stageIndex) =>
+      match.round > 0 ? '${match.round}' : (match.label ?? '${stageIndex + 1}');
+
+  void _applyUnexpectedOutcome(
+    GroupMatch match,
+    int stageIndex,
+    MatchOutcome outcome,
+  ) {
+    final home = match.homePlayer!;
+    final away = match.awayPlayer!;
+    final homeWins = _random.nextInt(2) == 0;
+    final winner = homeWins ? home : away;
+    final loser = homeWins ? away : home;
+    final format =
+        _tournament.leagueMatch?.gameFormat ??
+        _tournament.stages[stageIndex].gameFormat;
+    final legsToWin = format.bestOfLegs ~/ 2 + 1;
+    final setsToWin = format.bestOfSets ~/ 2 + 1;
+
+    if (format.bestOfSets > 1) {
+      match
+        ..homeSets = homeWins ? setsToWin : 0
+        ..awaySets = homeWins ? 0 : setsToWin
+        ..homeLegs = homeWins ? setsToWin * legsToWin : 0
+        ..awayLegs = homeWins ? 0 : setsToWin * legsToWin;
+    } else {
+      match
+        ..homeSets = null
+        ..awaySets = null
+        ..homeLegs = homeWins ? legsToWin : 0
+        ..awayLegs = homeWins ? 0 : legsToWin;
+    }
+    if (outcome == MatchOutcome.forfeit) {
+      match.startedAt ??= _simulationTime;
+    } else {
+      match.startedAt = null;
+    }
+    match
+      ..isAnnulled = false
+      ..matchOutcome = outcome
+      ..outcomeWinnerParticipantId = winner.tournamentIdentity
+      ..boardNumber = null
+      ..finishedAt = _simulationTime;
+    _durationByMatch.remove(_keyForMatch(match));
+    _runtime.advance(now: _simulationTime);
+    final round = _roundLabel(match, stageIndex);
+    final message = switch (outcome) {
+      MatchOutcome.walkover =>
+        'In Runde $round ist ${loser.name} gegen ${winner.name} nicht angetreten.',
+      MatchOutcome.forfeit =>
+        'In Runde $round hat ${loser.name} während des Matches gegen '
+            '${winner.name} aufgegeben.',
+      MatchOutcome.disqualified =>
+        'In Runde $round wurde ${loser.name} gegen ${winner.name} '
+            'disqualifiziert.',
+      _ =>
+        'In Runde $round ist bei ${match.participantShortLabel} ein '
+            'Ereignis aufgetreten.',
+    };
+    _appendLog('Unvorhergesehenes Ereignis: $message');
+    _unexpectedEventPopups.add(message);
   }
 
   void _resetSimulatedResult(GroupMatch match) {

@@ -42,12 +42,20 @@ class _WithdrawalState extends State<PlayerWithdrawalDialog> {
 
   String _modeExplanation(WithdrawalResultMode value) => switch (value) {
     WithdrawalResultMode.loseOpen =>
-      'Bereits gespielte Partien bleiben unverändert. Die offenen Partien zählen als Niederlagen.',
-    WithdrawalResultMode.loseAll => 'Alle Partien zählen als Niederlagen.',
+      'Mit Wertung: Bereits gespielte Partien bleiben unverändert (inkl. '
+          'Rangliste/Elo). Offene Partien zählen kampflos 0:3 als Niederlage '
+          '(ohne Elo-Änderung).',
+    WithdrawalResultMode.loseAll =>
+      'Mit Wertung für Gegner: Alle Partien zählen 0:3 als Niederlage '
+          '(keine Ranglisten-/Elo-Wertung für den Ausgeschiedenen; Gegner '
+          'erhalten den kampflosen Sieg).',
     WithdrawalResultMode.ignoreOpen =>
-      'Bereits gespielte Partien bleiben gewertet; offene Partien beeinflussen die Rangliste nicht.',
+      'Teilweise ohne Wertung: Bereits gespielte Partien bleiben normal '
+          'gewertet (inkl. Elo). Offene Partien beeinflussen weder '
+          'Rangliste noch Elo.',
     WithdrawalResultMode.ignoreAll =>
-      'Keine Partie dieses Turniers fließt für diesen Teilnehmer in die Ranglistenwertung ein.',
+      'Komplett ohne Wertung: Keine Partie dieses Turniers fließt für '
+          'diesen Teilnehmer in Rangliste, Statistik oder Elo ein.',
   };
 
   List<

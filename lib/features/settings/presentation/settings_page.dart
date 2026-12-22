@@ -681,7 +681,10 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
           ),
           const SizedBox(height: 16),
           for (final category
-              in PlanningParameter.values.map((p) => p.category).toSet())
+              in PlanningParameter.values
+                  .where((p) => p.category != 'Bewertung (Strafpunkte)')
+                  .map((p) => p.category)
+                  .toSet())
             SportSettingsSection(
               key: _sections[category],
               title: category,
@@ -740,15 +743,11 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
           const SizedBox(height: 12),
           const SportSettingsSection(
             title: 'So wird gerechnet',
-            summary: 'Leg-Dauern, Strafpunkte und Bewertung erklärt',
+            summary: 'Leg-Dauern für die Turniersuche erklärt',
             icon: Icons.info_outline,
             children: [
               Text(
-                'Leg-Dauern sind Schätzwerte. Pro Match gilt der Mittelwert aus minimaler und maximaler Leg-Zahl: Bo3 = 2,5; Bo5 = 4; Bo101 = 76; Bo1 = 1 Leg. Bei Sets wird zusätzlich mit der mittleren Set-Zahl gerechnet. Double In verwendet die Double-Out-Dauer. Weniger Strafpunkte bedeuten eine bessere Platzierung. Teilnehmerzahl, Boards, Zeitfenster, Punktzahl und Checkout werden weiterhin je Turniersuche festgelegt.',
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Strafpunkte sind nur Bewertungsgewichte für die Sortierung der Turniervorschläge, keine Minuspunkte für Teilnehmer. Ein fehlendes Mindestspiel pro Teilnehmer wiegt standardmäßig 10.000 Punkte, eine Minute außerhalb des Zeitfensters 10 Punkte und eine Minute Abweichung von der Maximaldauer 1 Punkt. Bei der Suche nach einer Zielzeit wird außerdem berücksichtigt, wie nah ein Vorschlag an dieser Zeit liegt. Je niedriger der Gesamtwert, desto weiter oben steht der Vorschlag.',
+                'Leg-Dauern sind Schätzwerte. Pro Match gilt der Mittelwert aus minimaler und maximaler Leg-Zahl: Bo3 = 2,5; Bo5 = 4; Bo101 = 76; Bo1 = 1 Leg. Bei Sets wird zusätzlich mit der mittleren Set-Zahl gerechnet. Double In verwendet die Double-Out-Dauer. Teilnehmerzahl, Boards, Zeitfenster, Punktzahl und Checkout werden weiterhin je Turniersuche festgelegt.',
               ),
             ],
           ),

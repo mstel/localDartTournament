@@ -2264,6 +2264,12 @@ class _KnockoutBracketMatchCard extends StatelessWidget {
       allowsBye: match.allowsBye,
     );
 
+    final isActiveMatch =
+        match.startedAt != null &&
+        !match.hasResult &&
+        !match.isAnnulled &&
+        match.hasPlayers;
+
     return MatchStatisticsTapTarget(
       match: match,
       child: Container(
@@ -2271,7 +2277,12 @@ class _KnockoutBracketMatchCard extends StatelessWidget {
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: colorScheme.surface,
-          border: Border.all(color: colorScheme.outlineVariant),
+          border: Border.all(
+            color: isActiveMatch
+                ? appAccentColor(context)
+                : colorScheme.outlineVariant,
+            width: isActiveMatch ? 2 : 1,
+          ),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
@@ -2293,19 +2304,20 @@ class _KnockoutBracketMatchCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                IconButton.filledTonal(
-                  constraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 48,
+                if (canEditResult)
+                  IconButton.filledTonal(
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: match.hasPlayers
+                        ? () async => onEditResult(match)
+                        : null,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    tooltip: 'Ergebnis',
+                    style: filledIconButtonStyle(context),
                   ),
-                  padding: EdgeInsets.zero,
-                  onPressed: canEditResult && match.hasPlayers
-                      ? () async => onEditResult(match)
-                      : null,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  tooltip: 'Ergebnis',
-                  style: filledIconButtonStyle(context),
-                ),
               ],
             ),
             const SizedBox(height: 2),

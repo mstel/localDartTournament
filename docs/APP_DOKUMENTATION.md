@@ -27,7 +27,6 @@
    - [5.1 Supabase Cloud-Sync & Workspace-Sicherung](#51-supabase-cloud-sync--workspace-sicherung)
    - [5.2 Website Read-Only API (v1 & v2)](#52-website-read-only-api-v1--v2)
    - [5.3 Challonge-Import & Spieler-Matching](#53-challonge-import--spieler-matching)
-   - [5.4 Govee Smart-Lighting](#54-govee-smart-lighting)
 6. [Tastatursteuerung & Barrierefreiheit](#6-tastatursteuerung--barrierefreiheit)
 
 ---
@@ -87,7 +86,7 @@ Die Navigation basiert auf der responsiven `SportAppShell`:
     ├── 1. Daten (Cloud-Sync, Backups, lokaler Reset)
     ├── 2. Updates (In-App-Update Windows & Android)
     ├── 3. Darstellung (Vereinslogo, Themes, Dark Mode)
-    └── 4. Sonstige Einstellungen (Push, Insights, Govee, Auslosungsrad, Turnierformfinder, Tie-Breaker, Dev-Tools)
+    └── 4. Sonstige Einstellungen (Push, Insights, Auslosungsrad, Turnierformfinder, Tie-Breaker, Dev-Tools)
 ```
 
 ---
@@ -269,7 +268,6 @@ Erreichbar über das Zahnrad-Symbol oben rechts. Gegliedert in 4 Hauptbereiche:
 ### 4.4 Sonstige Einstellungen & Administration
 - **Push-Benachrichtigungen:** Sender- und Gerätekonfiguration für Spielaufrufe.
 - **Player Insight Defaults:** Globale Schwellenwerte für Hot Streaks, Angstgegner, Rivalen und Underdogs.
-- **Govee API-Key:** Hinterlegung des Schlüssels zur Steuerung von Vereinsheim-Lichtern.
 - **Auslosungsrad (Random Draw Tool):** Eigenständiges Glücksrad zur unabhängigen Gruppenauslosung.
 - **Turnierformfinder-Parameter:** Anpassung von Leg-Dauern, Wurfzeiten und Pufferzeiten für die KI-Kalkulation.
 - **Tie-Breaker-Standardwerte:** Festlegung der globalen Standardreihenfolge bei Punktegleichstand.
@@ -293,10 +291,6 @@ Erreichbar über das Zahnrad-Symbol oben rechts. Gegliedert in 4 Hauptbereiche:
 - Unterstützt Single KO, Double KO und Round Robin.
 - Intelligente Zuordnung von Challonge-Teilnehmern zu Profilen im Spielerkatalog oder Übernahme als Gastspieler.
 - Konvertierung in native, voll editierbare Turniere.
-
-### 5.4 Govee Smart-Lighting
-- Steuerung vernetzter Govee-Lampen über HTTP-API.
-- Automatische Lichteffekte bei Turnierereignissen (z. B. Aufruf, Sieg, 180er).
 
 ---
 

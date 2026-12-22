@@ -96,10 +96,10 @@ void main() {
         for (final label in [
           'Turniere',
           'Freundschafts- & Ligaspiele',
-          'Spielerkatalog',
+          'Spielerkatalog & Statistiken',
           'Vereinsstatistiken',
-          'Spielerstatistiken',
           'Ranglisten',
+          'Kalender',
         ]) {
           expect(find.text(label), findsWidgets);
         }

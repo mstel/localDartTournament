@@ -35,7 +35,7 @@ class _HomePageState extends State<HomePage> {
       () => _open(const TournamentHomePage(leagueMatchesOnly: true), 2),
     ),
     SportDestination(
-      'Spielerkatalog',
+      'Spielerkatalog & Statistiken',
       Icons.groups_outlined,
       () => _open(const PlayersPage(), 3),
     ),
@@ -45,19 +45,14 @@ class _HomePageState extends State<HomePage> {
       () => _open(const RankingYearReviewPage(), 4),
     ),
     SportDestination(
-      'Spielerstatistiken',
-      Icons.person_search_outlined,
-      () => _open(const PlayerStatisticsPage(), 5),
-    ),
-    SportDestination(
       'Ranglisten',
       Icons.leaderboard_outlined,
-      () => _open(RankingsPage(onOpenTournament: _openTournamentById), 6),
+      () => _open(RankingsPage(onOpenTournament: _openTournamentById), 5),
     ),
     SportDestination(
       'Kalender',
       Icons.calendar_month_outlined,
-      () => _open(CalendarPage(onOpenTournament: _openTournamentById), 7),
+      () => _open(CalendarPage(onOpenTournament: _openTournamentById), 6),
     ),
   ];
 
@@ -505,6 +500,73 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
     }
   }
 
+  Future<void> _importSingleTournament() async {
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Turnier-Export (JSON / HTML)',
+            extensions: ['json', 'html', 'htm'],
+          ),
+        ],
+      );
+      if (file == null || !mounted) return;
+      final content = await file.readAsString();
+      var imported = TournamentExport.decode(content);
+      final existing = await _storage.loadTournaments();
+      final duplicate = existing.any((item) => item.id == imported.id);
+      if (duplicate) {
+        if (!mounted) return;
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Turnier bereits vorhanden'),
+            content: Text(
+              'Das Turnier „${imported.name}“ existiert bereits lokal. '
+              'Soll es überschrieben oder als neue Kopie importiert werden?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Abbrechen'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(dialogContext).pop('copy'),
+                child: const Text('Als Kopie importieren'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop('overwrite'),
+                child: const Text('Überschreiben'),
+              ),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        if (choice == 'copy') {
+          final json = imported.toJson();
+          json['id'] = const Uuid().v4();
+          json['name'] = '${imported.name} (Import)';
+          imported = CreatedTournament.fromJson(json);
+        }
+      }
+      await _storage.saveTournament(imported);
+      if (!mounted) return;
+      _reloadTournaments();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Turnier „${imported.name}“ wurde importiert.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Turnier-Import fehlgeschlagen: $error'),
+        ),
+      );
+    }
+  }
+
   Future<void> _convertChallongeTournament(CreatedTournament tournament) async {
     if (_isConvertingTournament) return;
     final archive = tournament.importedArchive;
@@ -870,19 +932,30 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ChallongeLocalImportPage(),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _importSingleTournament,
+                      icon: const Icon(Icons.file_open_outlined),
+                      label: const Text('Einzelnes Turnier importieren'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ChallongeLocalImportPage(),
+                          ),
+                        );
+                        _reloadTournaments();
+                      },
+                      icon: const Icon(Icons.sync_alt),
+                      label: const Text(
+                        'Challonge-Turniere importieren / exportieren',
                       ),
-                    );
-                    _reloadTournaments();
-                  },
-                  icon: const Icon(Icons.sync_alt),
-                  label: const Text(
-                    'Challonge-Turniere importieren / exportieren',
-                  ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 if (snapshot.connectionState == ConnectionState.waiting &&

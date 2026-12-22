@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.2%2B202-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.4%2B204-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 5.5.2+202** – Eindeutige widerrufbare Live-Veröffentlichungen, atomare Workspace-Manifeste mit Papierkorb, turnierweite Ressourcenbudgets und abgesicherte Elo-/Ergebniswiederherstellung. Live-Migration und Viewer-Deployment sind bestätigt; ein echter Mehrgeräte-Abgleich und das Windows-In-App-Upgrade mit Bestandsdaten bleiben separate Abnahmen. Details: [Release-Notes](docs/releases/v5.5.2+202.md) · [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 5.5.4+204** – Auflösung offener Endplatzierungs-Gleichstände vor Turnierabschluss (inkl. Übernahme aus vorheriger Gruppenphase), ausgeblendete Strafpunkte-Gewichte in den Einstellungen, Einzelturnier-Import (JSON & HTML), *Spielerkatalog & Statistiken* sowie bereinigte Altlasten und Dokumentation. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -53,7 +53,6 @@ DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwalt
 - **Challonge-Import:** Nahtloser Import von Challonge-Turnieren inklusive Zuordnung zu Spielerkatalogen und rückwirkender Ranglistenberechnung.
 - **Supabase Cloud-Sync & Backups:** Kontobasierte Cloud-Sicherung, versionsbezogene SQLite-Sicherungen und lokaler Sicherheits-Reset.
 - **Website Read-Only API (v1 & v2):** Schreibgeschütztes Bereitstellen von Ranglisten, Profilen, Turnieren, Siegern, Phasenansichten, Win-Rate-Serien und Achievements für Vereinshomepages via Supabase Edge Function.
-- **Smart-Home-Licht (Govee):** Lichteffekte im Vereinsheim bei Aufrufen, Siegen oder Bestleistungen.
 - **In-App-Update:** Direkte Update-Installation für Windows und Android.
 
 ---
@@ -65,9 +64,9 @@ Die Navigation passt sich automatisch an das Display an (Sidebar auf Desktop-Mon
 | Menüpunkt | Beschreibung |
 |---|---|
 | **Übersicht** | Startseite mit Schnellstart, Schnellzugriffen, Cloud-Status und dynamischen rotierenden Infokarten (Turniere, Ranglisten, Bestleistungen). |
-| **Turniere** | Übersicht gespeicherter Turniere, Schnellsuche, Filter, Neuanlage, Schnellbearbeitung, Challonge-Import und Archivierung. |
-| **Spieler** | Zentraler Spielerkatalog, externe Kennungen (Autodarts, Scolia, 3K), Challonge-Links und detaillierte Spielerprofile. |
-| **Statistiken** | Ranglisten- und Vereins-Jahresrückblicke, Head-to-Head Spieler-Vergleich und Leistungsdiagramme. |
+| **Turniere** | Übersicht gespeicherter Turniere, Schnellsuche, Filter, Neuanlage, Schnellbearbeitung, Einzelturnier-Import (JSON/HTML), Challonge-Import und Archivierung. |
+| **Spielerkatalog & Statistiken** | Zentraler Spielerkatalog, externe Kennungen (Autodarts, Scolia, 3K), Challonge-Links, Spieler-Vergleich und detaillierte Spielerprofile. |
+| **Vereinsstatistiken** | Ranglisten- und Vereins-Jahresrückblicke, Bestleistungen und Leistungsdiagramme. |
 | **Ranglisten** | Elo- und Punkteranglisten, Tiersystem, chronologische Match-Historien, monatliche Vereinsperformance und PNG-Export. |
 | **Einstellungen** | Erreichbar über das Zahnrad oben rechts; unterteilt in *Daten*, *Updates*, *Darstellung* und *Sonstige Einstellungen*. |
 

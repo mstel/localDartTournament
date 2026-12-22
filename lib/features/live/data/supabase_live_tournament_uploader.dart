@@ -87,7 +87,10 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
     final response = _viewerHttpClient == null
         ? await http.get(uri, headers: client.storage.headers)
         : await _viewerHttpClient.get(uri, headers: client.storage.headers);
-    if (response.statusCode == 404) return null;
+    if (response.statusCode == 404 ||
+        (response.statusCode == 400 && _isNotFoundBody(response.body))) {
+      return null;
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(
         'Live-Daten konnten nicht gelesen werden (${response.statusCode}): '
@@ -95,6 +98,15 @@ class SupabaseLiveTournamentUploader implements LiveTournamentUploader {
       );
     }
     return response.bodyBytes;
+  }
+
+  bool _isNotFoundBody(String body) {
+    final lower = body.toLowerCase();
+    return lower.contains('nosuchkey') ||
+        lower.contains('not_found') ||
+        lower.contains('object not found') ||
+        lower.contains('"statuscode":"404"') ||
+        lower.contains('"statuscode":404');
   }
 
   @override

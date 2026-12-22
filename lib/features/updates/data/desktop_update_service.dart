@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
+import '../../../app/app_bootstrap.dart';
 import '../../../shared/persistence/storage_access.dart';
 import '../../backups/data/backup_service.dart';
 import '../application/app_update_service.dart';
@@ -121,6 +122,7 @@ class DesktopUpdateService extends AppUpdateService {
     await backup.writeAsBytes(bytes, flush: true);
     onInstallStatus?.call('Update-Hilfsprogramm wird gestartet.');
     await DesktopUpdateLauncher.restart(p.basename(staged!.path));
+    await AppBootstrap.releaseLock();
     StorageAccess.requireRestart(
       'Desktop-Update wird gestartet. Datensicherung: ${backup.path}',
     );

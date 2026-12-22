@@ -2872,10 +2872,23 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       setState(() {
         _viewStageIndex = simulation.tournament.activeStageIndex;
       });
+      _showUnexpectedSimulationPopups(simulation);
       if (!advanced && !simulation.isComplete) return;
     } catch (error) {
       _showSimulationError('Simulationsschritt fehlgeschlagen: $error');
     }
+  }
+
+  void _showUnexpectedSimulationPopups(TournamentRunSimulation simulation) {
+    final messages = simulation.takeUnexpectedEventPopups();
+    if (messages.isEmpty || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        content: Text(messages.join('\n')),
+      ),
+    );
   }
 
   Future<void> _simulateCurrentPhase() async {
@@ -2911,6 +2924,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
           setState(() {
             _viewStageIndex = simulation.tournament.activeStageIndex;
           });
+          _showUnexpectedSimulationPopups(simulation);
         },
         shouldContinue: () =>
             mounted && identical(_simulation, simulation) && _isSimulatingPhase,
@@ -11002,6 +11016,38 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final completedStageIndex = _activeStageIndex;
     final previousViewStageIndex = _viewStageIndex;
     final wasReopenedForCorrections = widget.tournament.reopenedForCorrections;
+    if (!hasPhaseAfterCompletion && activeStage is KnockoutTournamentRunStage) {
+      final outcome = await FinalRankingTieDialog.resolveBeforeFinish(
+        context: context,
+        tournament: widget.tournament,
+        stageIndex: _activeStageIndex,
+        stage: activeStage,
+      );
+      if (outcome == FinalTieResolutionOutcome.cancelled || !mounted) {
+        if (annulledSnapshot != null) {
+          setState(() {
+            for (final snapshot in annulledSnapshot!) {
+              snapshot.match
+                ..isAnnulled = snapshot.isAnnulled
+                ..matchOutcome = snapshot.outcome
+                ..outcomeWinnerParticipantId =
+                    snapshot.outcomeWinnerParticipantId
+                ..homeLegs = snapshot.homeLegs
+                ..homeSets = snapshot.homeSets
+                ..awayLegs = snapshot.awayLegs
+                ..awaySets = snapshot.awaySets;
+            }
+            _advanceKnockoutWinners();
+          });
+        }
+        return;
+      }
+      if (outcome == FinalTieResolutionOutcome.scheduledDecider) {
+        await _saveTournamentProgress();
+        if (mounted) setState(() {});
+        return;
+      }
+    }
     final advancingPlayers = hasPhaseAfterCompletion
         ? [
             ..._advancingPlayersFromStage(
@@ -13081,7 +13127,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                     .isGroupStage)
                               Card(
                                 child: ExpansionTile(
-                                  initiallyExpanded: true,
+                                  initiallyExpanded: false,
                                   leading: const Icon(Icons.swap_vert),
                                   title: const Text(
                                     'Tie Breaker Einstellungen',
@@ -13230,9 +13276,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                               const SizedBox(height: 12),
                               _rankingSettingsCard(),
                             ],
-                            if (widget.tournament.leagueMatch == null &&
-                                !widget.tournament.isKratzerTournament)
-                              const GoveeAmbiencePanel(),
                             if (widget.tournament.leagueMatch == null &&
                                 widget.tournament.countsForRanking &&
                                 !widget.tournament.players.any(

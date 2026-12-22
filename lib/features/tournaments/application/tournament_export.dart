@@ -16,6 +16,56 @@ class TournamentExport {
   static String encode(CreatedTournament tournament) =>
       const JsonEncoder.withIndent('  ').convert(document(tournament));
 
+  /// Decodes a single exported tournament from JSON (`dart-tournament-export`
+  /// or raw `CreatedTournament` JSON) or from an exported HTML overview.
+  static CreatedTournament decode(String content) {
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Die ausgewählte Datei ist leer.');
+    }
+    var jsonText = trimmed;
+    if (trimmed.startsWith('<')) {
+      final match = RegExp(
+        r'<script[^>]*\bid=["\x27]export["\x27][^>]*>([\s\S]*?)</script>',
+        caseSensitive: false,
+      ).firstMatch(trimmed);
+      if (match == null) {
+        throw const FormatException(
+          'In der HTML-Datei wurden keine exportierten Turnierdaten gefunden.',
+        );
+      }
+      jsonText = match.group(1)!.trim();
+    }
+    final decoded = jsonDecode(jsonText);
+    if (decoded is! Map) {
+      throw const FormatException('Ungültiges Turnier-Exportformat.');
+    }
+    final root = Map<String, dynamic>.from(decoded);
+    if (root['format'] == 'dart-tournament-export') {
+      final version = root['schemaVersion'];
+      if (version is int && version > schemaVersion) {
+        throw FormatException(
+          'Die Export-Version $version wird von dieser App-Version nicht unterstützt.',
+        );
+      }
+      final tournamentJson = root['tournament'];
+      if (tournamentJson is! Map) {
+        throw const FormatException(
+          'In der Exportdatei fehlt das Turnier-Objekt.',
+        );
+      }
+      return CreatedTournament.fromJson(
+        Map<String, dynamic>.from(tournamentJson),
+      );
+    }
+    if (root['id'] is String && root['name'] is String) {
+      return CreatedTournament.fromJson(root);
+    }
+    throw const FormatException(
+      'Die Datei enthält kein gültiges Einzelturnier-Format.',
+    );
+  }
+
   static String html(
     CreatedTournament tournament, {
     Map<String, Object?>? resultSummary,

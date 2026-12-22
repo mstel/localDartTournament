@@ -161,20 +161,34 @@ class RankingYearReviewService {
       final matches = _matches(tournament).toSet().toList();
       for (final match in matches) {
         if (!match.hasResult || match.withdrawalIgnored) continue;
-        final home = match.homePlayer?.profileId,
-            away = match.awayPlayer?.profileId;
-        if (home == null ||
-            away == null ||
-            !stats.containsKey(home) ||
-            !stats.containsKey(away)) {
-          continue;
+        final home = match.homePlayer?.profileId;
+        final away = match.awayPlayer?.profileId;
+        if (home != null && stats.containsKey(home)) {
+          stats[home]!.legsWon += match.homeLegs ?? 0;
+          stats[home]!.legsLost += match.awayLegs ?? 0;
         }
-        stats[home]!.legsWon += match.homeLegs ?? 0;
-        stats[home]!.legsLost += match.awayLegs ?? 0;
-        stats[away]!.legsWon += match.awayLegs ?? 0;
-        stats[away]!.legsLost += match.homeLegs ?? 0;
+        if (away != null && stats.containsKey(away)) {
+          stats[away]!.legsWon += match.awayLegs ?? 0;
+          stats[away]!.legsLost += match.homeLegs ?? 0;
+        }
+        final participantProfileByName = <String, String>{
+          for (final player in [
+            match.homePlayer,
+            match.awayPlayer,
+            ...match.players,
+          ])
+            if (player != null &&
+                player.profileId != null &&
+                stats.containsKey(player.profileId))
+              player.name.trim().toLowerCase(): player.profileId!,
+        };
         for (final performance in match.bestPerformances) {
-          final id = performance.playerProfileId;
+          final id =
+              performance.playerProfileId ??
+              participantProfileByName[performance.playerName
+                  .trim()
+                  .toLowerCase()] ??
+              profileIdByName[performance.playerName.trim().toLowerCase()];
           if (id == null || !stats.containsKey(id)) continue;
           final player = stats[id]!;
           player.bestPerformances++;

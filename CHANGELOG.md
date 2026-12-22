@@ -1,4 +1,20 @@
 
+# 5.5.4+204
+
+- **Gleichstände vor Turnierabschluss:** Offene Gleichstände in der Endplatzierung einer finalen KO-Phase werden nun **vor** dem endgültigen Turnierabschluss über `FinalRankingTieDialog` abgefragt statt erst nachträglich auf der Ergebnisseite. Zur Auswahl stehen neben Zufallsauslosung, manueller Reihenfolge und Stechen auch die Kriterien einer vorherigen Gruppenphase (Matchpunkte, Legdifferenz, gewonnene Legs, direkter Vergleich, Buchholz, Median-Buchholz, Elo).
+- **Einstellungen:** Die internen Sortiergewichte *Bewertung (Strafpunkte)* des Turnierformfinders wurden aus der Einstellungs-UI ausgeblendet.
+- **Tests & Dokumentation:** `test/app_push_test.dart` auf `mstel Test` bereinigt; `docs/responsive_design.md`, `README.md` und `CHANGELOG.md` auf Stand `5.5.4+204` gebracht.
+
+# 5.5.3+203
+
+- **Turnier-Einstellungen & Live-Daten:** Tie-Breaker-Einstellungen in laufenden Turnieren standardmäßig eingeklappt. Supabase-400/NoSuchKey-Antworten bei fehlenden Live-Objekten werden wie 404 behandelt, sodass das Aktivieren, Deaktivieren und Schließen von Live-Turnieren nicht mehr blockiert.
+- **Zweitmonitor KO-Baum:** Aktive Partien erhalten im KO-Baum die grüne Aktiv-Umrandung; der deaktivierte Stift-Button auf nicht editierbaren Ansichten (z. B. Zweitmonitor) wird ausgeblendet.
+- **Ergebniseingabe & Simulation:** „Walkover / Nichtantritt“ in „Nichtantritt“ umbenannt und alle Ergebnisarten sowie Ausstiegsmodi mit erklärenden Tooltips (inkl. Turnier-, Statistik- und Elo-Auswirkung) versehen. Unvorhergesehene Simulationsereignisse decken nun auch Nichtantritt, Aufgabe, Disqualifikation, Unterbrechung und Annullierung ab und melden Ereignisse per kurzem Hinweis-Popup.
+- **Vereinsstatistiken:** Bullseye Finishes werden in `RankingYearReviewService` nun auch über Teilnehmernamen bzw. Profile aufgelöst, wenn `playerProfileId` an der Bestleistung fehlt oder ein Match-Gegner kein Profil hat.
+- **Navigation & Einzelturnier-Import:** „Spielerstatistiken“ entfernt und in „Spielerkatalog & Statistiken“ (inkl. „Spieler vergleichen“) integriert. Einzelne Turniere können nun direkt über JSON- oder HTML-Exportdateien importiert werden (inkl. Duplikat-Abfrage: Überschreiben oder Kopie).
+- **Windows-Updater:** `AppBootstrap.releaseLock()` gibt `app.lock` vor dem `exit(0)` explizit frei; der Windows-Update-Helper wird mit `ProcessStartMode.detached` gestartet und protokolliert Sperrdetails im Fehlerfall.
+- **Aufräumarbeiten:** Govee-Integration und veraltete Scorer-/Autoscore-/Bot-Dokumentation entfernt.
+
 # 5.5.2+202
 
 - **Öffentliche Live-Daten:** Veröffentlichungen erhalten eindeutige IDs und
