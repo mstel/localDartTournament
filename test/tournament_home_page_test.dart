@@ -228,7 +228,7 @@ void main() {
       );
       expect(infoToggle, findsOneWidget);
       expect(tester.widget<FilledButton>(infoToggle).onPressed, isNull);
-      expect(find.text('Turnierinfos einblenden (2. Monitor)'), findsOneWidget);
+      expect(find.text('Turnierinfos einblenden'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('second-screen-groups-toggle')),
         findsOneWidget,

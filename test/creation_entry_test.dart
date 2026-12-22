@@ -65,8 +65,8 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.byType(TextField), findsWidgets);
-        expect(find.text('Name eines anderen Turniers öffnen'), findsOneWidget);
-        expect(find.text('Namen speichern'), findsOneWidget);
+        expect(find.text('Turniername laden'), findsOneWidget);
+        expect(find.text('Namen speichern'), findsNothing);
         if (previewFont.isNotEmpty) {
           await tester.runAsync(() async {
             final boundary =
@@ -89,6 +89,8 @@ void main() {
           find.byKey(const ValueKey('tournament-name-field')),
           'Open Cup',
         );
+        await tester.pumpAndSettle();
+        expect(find.text('Namen speichern'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('tournament-name-field')),
           findsOneWidget,

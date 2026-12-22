@@ -638,12 +638,15 @@ void main() {
         find.text('${_calendarMonthName(next.month)} ${next.year}'),
         findsOneWidget,
       );
-      expect(
-        find.text(
-          'Termine im ${next.month.toString().padLeft(2, '0')}.${next.year}',
-        ),
-        findsOneWidget,
+      final sectionHeading = find.text(
+        'Termine im ${next.month.toString().padLeft(2, '0')}.${next.year}',
       );
+      await tester.scrollUntilVisible(
+        sectionHeading,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(sectionHeading, findsOneWidget);
     },
   );
 

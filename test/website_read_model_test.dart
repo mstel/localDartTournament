@@ -595,7 +595,7 @@ void main() {
               'Scoring',
               'Average',
               'Checkout%',
-              'Bestleistungen pro Teilnahme',
+              'Bestleistungen',
               'Siegesrate',
             ],
           },

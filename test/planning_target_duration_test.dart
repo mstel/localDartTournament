@@ -57,10 +57,7 @@ void main() {
 
     expect(find.text('1 Std. 30 Min.'), findsOneWidget);
     expect(find.text('5 Std. 30 Min.'), findsOneWidget);
-    expect(
-      find.textContaining('3 Std. 30 Min. · Ähnliche Vorschläge'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('3 Std. 30 Min.'), findsOneWidget);
     await tester.ensureVisible(find.text('Turnierformen'));
     await tester.tap(find.text('Turnierformen'));
     await tester.pumpAndSettle();
