@@ -13191,11 +13191,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                         label: const Text('Übernehmen'),
                                       ),
                                     ),
-                                    if (widget
-                                        .tournament
-                                        .qualificationDecisionLog
-                                        .isNotEmpty)
-                                      Card(
+                                  ],
+                                ),
+                              ),
+                            if (widget
+                                    .tournament
+                                    .stages[_activeStageIndex]
+                                    .isGroupStage &&
+                                widget
+                                    .tournament
+                                    .qualificationDecisionLog
+                                    .isNotEmpty)
+                              Card(
                                         child: ExpansionTile(
                                           leading: const Icon(
                                             Icons.rule_outlined,
@@ -13260,9 +13267,6 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
                                           ],
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ),
                             // 4. Teilnehmer verwalten
                             if (widget.tournament.leagueMatch == null) ...[
                               const SizedBox(height: 12),

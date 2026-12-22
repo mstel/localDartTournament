@@ -4,6 +4,7 @@ import 'package:dart_tournament_manager/features/tournaments/domain/tournament_m
 import 'package:dart_tournament_manager/features/tournaments/data/app_database.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/pages/tournament_results_page.dart';
+import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/run/final_ranking_tie_dialog.dart';
 import 'package:dart_tournament_manager/features/tournaments/presentation/widgets/results/tournament_results_statistics.dart';
 import 'package:dart_tournament_manager/features/rankings/domain/local_ranking.dart';
 import 'package:dart_tournament_manager/features/statistics/domain/best_performance.dart';
@@ -79,38 +80,59 @@ void main() {
         completedStageIndexes: const {0},
         finishedAt: DateTime(2026, 1, 1, 12),
       );
-      final storage = _MemoryResultStorage();
+      final koStage = tournament.runStages.single as KnockoutTournamentRunStage;
+      FinalTieResolutionOutcome? outcome;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () async {
+                    outcome = await FinalRankingTieDialog.resolveBeforeFinish(
+                      context: context,
+                      tournament: tournament,
+                      stageIndex: 0,
+                      stage: koStage,
+                    );
+                  },
+                  child: const Text('Abschließen'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abschließen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Offener Gleichstand vor Turnierabschluss'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Manuell ordnen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nach unten').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Übernehmen'));
+      await tester.pumpAndSettle();
+
+      expect(outcome, FinalTieResolutionOutcome.proceedToFinish);
+      expect(tournament.qualificationDecisionLog.last.resolvedOrder, [
+        fourth.tournamentIdentity,
+        second.tournamentIdentity,
+      ]);
 
       await tester.pumpWidget(
         MaterialApp(
           home: TournamentResultsPage(
             tournament: tournament,
             database: _EmptyRankingDatabase(),
-            storage: storage,
+            storage: _MemoryResultStorage(),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).first, const Offset(0, -900));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Gleichstand manuell ordnen: Berta · Dora'),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Gleichstand manuell ordnen: Berta · Dora'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Nach unten').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Reihenfolge übernehmen'));
-      await tester.pumpAndSettle();
-
-      expect(storage.savedTournament, isNotNull);
-      final saved = CreatedTournament.fromJson(storage.savedTournament!);
-      expect(saved.qualificationDecisionLog.last.resolvedOrder, [
-        fourth.tournamentIdentity,
-        second.tournamentIdentity,
-      ]);
       expect(
         find.text('Offene Gleichstände in der Endplatzierung'),
         findsNothing,

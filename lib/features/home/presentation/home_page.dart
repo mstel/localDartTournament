@@ -922,40 +922,41 @@ class _TournamentHomePageState extends State<TournamentHomePage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _openCreationPage,
-                  icon: const Icon(Icons.add),
-                  label: Text(
-                    widget.leagueMatchesOnly
-                        ? 'Freundschafts- oder Ligaspiel anlegen'
-                        : 'Turnier erstellen',
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _importSingleTournament,
-                      icon: const Icon(Icons.file_open_outlined),
-                      label: const Text('Einzelnes Turnier importieren'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ChallongeLocalImportPage(),
-                          ),
-                        );
-                        _reloadTournaments();
-                      },
-                      icon: const Icon(Icons.sync_alt),
-                      label: const Text(
-                        'Challonge-Turniere importieren / exportieren',
+                    FilledButton.icon(
+                      onPressed: _openCreationPage,
+                      icon: const Icon(Icons.add),
+                      label: Text(
+                        widget.leagueMatchesOnly
+                            ? 'Freundschafts- oder Ligaspiel anlegen'
+                            : 'Turnier erstellen',
                       ),
                     ),
+                    if (!widget.leagueMatchesOnly)
+                      OutlinedButton.icon(
+                        onPressed: _importSingleTournament,
+                        icon: const Icon(Icons.file_open_outlined),
+                        label: const Text('Einzelturnier importieren'),
+                      ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ChallongeLocalImportPage(),
+                      ),
+                    );
+                    _reloadTournaments();
+                  },
+                  icon: const Icon(Icons.sync_alt),
+                  label: const Text(
+                    'Challonge-Turniere importieren / exportieren',
+                  ),
                 ),
                 const SizedBox(height: 20),
                 if (snapshot.connectionState == ConnectionState.waiting &&
