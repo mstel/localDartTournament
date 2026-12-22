@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../domain/player_spider_metrics.dart';
@@ -17,6 +19,7 @@ class PerformanceStatisticsDetailSection extends StatefulWidget {
   final List<PlayerMonthlyPerformance>? allEntries;
   final Future<PlayerSpiderComparison> Function(
     List<PlayerMonthlyPerformance> yearEntries,
+    int year,
   )?
   spiderBuilder;
 
@@ -47,10 +50,11 @@ class _PerformanceStatisticsDetailSectionState
 
   void _refreshSpider() {
     if (widget.spiderBuilder == null) return;
+    final source = widget.allEntries ?? widget.entries;
     final entries =
-        widget.entries.where((entry) => entry.year == _year).toList()
+        source.where((entry) => entry.year == _year).toList()
           ..sort((left, right) => left.month.compareTo(right.month));
-    _spiderFuture = widget.spiderBuilder!(entries);
+    _spiderFuture = widget.spiderBuilder!(entries, _year);
   }
 
   @override
@@ -128,34 +132,65 @@ class _PerformanceStatisticsDetailSectionState
                   return const SizedBox.shrink();
                 }
                 final hasPlayerData = entries.isNotEmpty;
+                final belowMatchThreshold = spider.player.matches < 10;
+                final thresholdNote = belowMatchThreshold
+                    ? 'Schwelle von 10 Partien nicht überschritten '
+                          '(${spider.player.matches}/10) – Ausschlag auf '
+                          'Vereinsdurchschnitt begrenzt.'
+                    : null;
                 return PlayerSpiderChart(
                   title: 'Leistungsprofil',
                   subtitle: hasPlayerData
-                      ? null
+                      ? belowMatchThreshold
+                            ? 'Hinweis: ${spider.player.matches} von 10 Partien '
+                                  '(Ausschlag auf Vereinsdurchschnitt begrenzt)'
+                            : null
                       : 'Keine Daten im ausgewählten Zeitraum – Vereinsdurchschnitt angezeigt',
                   metrics: [
                     for (var i = 0; i < PlayerSpiderValues.labels.length; i++)
-                      PlayerSpiderMetric(
-                        label: PlayerSpiderValues.labels[i],
-                        value: hasPlayerData ? spider.player.toList()[i] : 0,
-                        maxValue: spider.clubMax.toList()[i],
-                        averageValue: spider.clubAverage.toList()[i],
-                        normalizedValue: hasPlayerData
+                      () {
+                        final hasMetricData = _hasPlayerMetricData(
+                          entries,
+                          spider,
+                          i,
+                        );
+                        final avgNorm = _normalizedSpiderAverage(spider, i);
+                        final rawPlayerNorm = hasPlayerData && hasMetricData
                             ? _normalizedSpiderValue(spider, i)
-                            : 0,
-                        normalizedAverage: _normalizedSpiderAverage(spider, i),
-                        valueText: hasPlayerData
-                            ? _spiderValueText(spider.player.toList()[i], i)
-                            : '–',
-                        averageText: _spiderValueText(
-                          spider.clubAverage.toList()[i],
-                          i,
-                        ),
-                        maxText: _spiderValueText(
-                          spider.clubMax.toList()[i],
-                          i,
-                        ),
-                      ),
+                            : 0.5;
+                        final clampedPlayerNorm =
+                            hasPlayerData &&
+                                hasMetricData &&
+                                belowMatchThreshold
+                            ? math.min(rawPlayerNorm, avgNorm)
+                            : rawPlayerNorm;
+                        return PlayerSpiderMetric(
+                          label: PlayerSpiderValues.labels[i],
+                          value: hasPlayerData && hasMetricData
+                              ? spider.player.toList()[i]
+                              : 0,
+                          maxValue: spider.clubMax.toList()[i],
+                          averageValue: spider.clubAverage.toList()[i],
+                          normalizedValue: clampedPlayerNorm,
+                          normalizedAverage: avgNorm,
+                          valueText: hasPlayerData && hasMetricData
+                              ? _spiderValueText(spider.player.toList()[i], i)
+                              : '–',
+                          averageText: spider.clubMax.toList()[i] <= 0 && i != 4
+                              ? '–'
+                              : _spiderValueText(
+                                  spider.clubAverage.toList()[i],
+                                  i,
+                                ),
+                          maxText: spider.clubMax.toList()[i] <= 0 && i != 4
+                              ? '–'
+                              : _spiderValueText(
+                                  spider.clubMax.toList()[i],
+                                  i,
+                                ),
+                          note: thresholdNote,
+                        );
+                      }(),
                   ],
                   playerColor: Theme.of(context).colorScheme.primary,
                 );
@@ -272,29 +307,57 @@ class _PerformanceStatisticsDetailSectionState
     );
   }
 
+  bool _hasPlayerMetricData(
+    List<PlayerMonthlyPerformance> entries,
+    PlayerSpiderComparison spider,
+    int index,
+  ) {
+    if (entries.isEmpty) return false;
+    return switch (index) {
+      0 => entries.any((e) => e.scoring != null),
+      1 => entries.any((e) => e.average != null),
+      2 => entries.any((e) => e.checkoutRate != null),
+      _ => true,
+    };
+  }
+
   double _normalizedSpiderValue(PlayerSpiderComparison spider, int index) {
     final value = spider.player.toList()[index];
     final max = spider.clubMax.toList()[index];
-    if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
+    if (index == 4) {
+      if (spider.player.matches <= 0 && spider.clubAverage.matches <= 0) {
+        return 0.5;
+      }
+      return PlayerSpiderComparison.normalizeWinRate(value);
+    }
     if (index == 3) {
+      if (max <= 0 && spider.clubAverage.bestPerformanceRate <= 0) {
+        return 0.5;
+      }
       return PlayerSpiderComparison.normalizeBestPerformanceRate(
         spider.player.bestPerformanceRate,
       );
     }
-    if (max <= 0) return 0;
+    if (max <= 0) return 0.5;
     return (value / max).clamp(0.0, 1.0);
   }
 
   double _normalizedSpiderAverage(PlayerSpiderComparison spider, int index) {
     final value = spider.clubAverage.toList()[index];
     final max = spider.clubMax.toList()[index];
-    if (index == 4) return PlayerSpiderComparison.normalizeWinRate(value);
+    if (index == 4) {
+      if (spider.clubAverage.matches <= 0) return 0.5;
+      return PlayerSpiderComparison.normalizeWinRate(value);
+    }
     if (index == 3) {
+      if (max <= 0 && spider.clubAverage.bestPerformanceRate <= 0) {
+        return 0.5;
+      }
       return PlayerSpiderComparison.normalizeBestPerformanceRate(
         spider.clubAverage.bestPerformanceRate,
       );
     }
-    if (max <= 0) return 0;
+    if (max <= 0) return 0.5;
     return (value / max).clamp(0.0, 1.0);
   }
 

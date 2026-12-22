@@ -1,5 +1,6 @@
 import 'package:dart_tournament_manager/shared/widgets/adaptive_content.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:io';
 import '../application/app_update_service.dart';
 import '../application/desktop_update_launcher.dart';
@@ -267,9 +268,21 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
           else
             SelectableText(_status),
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy || _loadingPreferences ? null : _check,
-            child: const Text('Nach Updates suchen'),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              FilledButton(
+                onPressed: _busy || _loadingPreferences ? null : _check,
+                child: const Text('Nach Updates suchen'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('updates-whats-new-button'),
+                onPressed: _showWhatsNew,
+                icon: const Icon(Icons.new_releases_outlined),
+                label: const Text('Was ist neu'),
+              ),
+            ],
           ),
           if (_release != null) ...[
             Card(
@@ -338,4 +351,46 @@ class _AndroidUpdatesPanelState extends State<AndroidUpdatesPanel> {
       ],
     ),
   );
+
+  Future<void> _showWhatsNew() async {
+    String changelog;
+    try {
+      changelog = await rootBundle.loadString('CHANGELOG.md');
+    } catch (_) {
+      changelog = '';
+    }
+    final sections = _recentChangelogSections(changelog, maxEntries: 5);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Was ist neu'),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: sections.isEmpty
+                ? const Text('Noch keine Änderungsnotizen verfügbar.')
+                : SelectableText(sections.join('\n\n')),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Schließen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<String> _recentChangelogSections(String raw, {int maxEntries = 5}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const [];
+    final parts = trimmed.split(RegExp(r'(?=^# )', multiLine: true));
+    return parts
+        .map((section) => section.trim())
+        .where((section) => section.isNotEmpty)
+        .take(maxEntries)
+        .toList();
+  }
 }

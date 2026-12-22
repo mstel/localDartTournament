@@ -177,10 +177,14 @@ class RankingYearReviewService {
             match.awayPlayer,
             ...match.players,
           ])
-            if (player != null &&
-                player.profileId != null &&
-                stats.containsKey(player.profileId))
-              player.name.trim().toLowerCase(): player.profileId!,
+            if (player != null) ...{
+              if (player.profileId != null && stats.containsKey(player.profileId))
+                player.name.trim().toLowerCase(): player.profileId!,
+              for (final individual in player.individuals)
+                if (individual.profileId != null &&
+                    stats.containsKey(individual.profileId))
+                  individual.name.trim().toLowerCase(): individual.profileId!,
+            },
         };
         for (final performance in match.bestPerformances) {
           final id =

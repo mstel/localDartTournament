@@ -359,15 +359,28 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
-                            for (var i = 0; i < 12; i++)
-                              _MonthBar(
-                                month: i + 1,
-                                count: review.monthlyTournaments[i],
-                                max: review.monthlyTournaments.fold<int>(
-                                  0,
-                                  (a, b) => a > b ? a : b,
+                            if (review.monthlyTournaments.every((c) => c == 0))
+                              const Text(
+                                'Keine Turniere im gewählten Zeitraum vorhanden.',
+                              )
+                            else ...[
+                              for (
+                                var i = 0;
+                                i <=
+                                    review.monthlyTournaments.lastIndexWhere(
+                                      (c) => c > 0,
+                                    );
+                                i++
+                              )
+                                _MonthBar(
+                                  month: i + 1,
+                                  count: review.monthlyTournaments[i],
+                                  max: review.monthlyTournaments.fold<int>(
+                                    0,
+                                    (a, b) => a > b ? a : b,
+                                  ),
                                 ),
-                              ),
+                            ],
                           ] else ...[
                             Text(
                               'Turniere pro Jahr',
@@ -392,6 +405,7 @@ class _RankingYearReviewPageState extends State<RankingYearReviewPage> {
                           const SizedBox(height: 16),
                           RankingMonthlyClubPerformanceSection(
                             monthlyPerformance: review.monthlyClubPerformance,
+                            collapsible: _year == null,
                           ),
                           const SizedBox(height: 20),
                           Text(

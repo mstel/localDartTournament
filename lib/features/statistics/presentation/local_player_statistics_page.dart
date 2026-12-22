@@ -166,17 +166,24 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
 
   Future<PlayerSpiderComparison> _buildSpiderComparison({
     required List<PlayerMonthlyPerformance> performance,
+    required int year,
   }) async {
     final allTournaments = await _tournamentStorage.loadTournaments();
-    final tournamentsInYear = _selectedYear == null
-        ? allTournaments
-        : allTournaments.where((t) {
-            final date = t.tournamentDate ?? t.finishedAt ?? t.createdAt;
-            return date.toLocal().year == _selectedYear;
-          }).toList();
+    final tournamentsInYear = allTournaments.where((t) {
+      final date = (t.tournamentDate ?? t.finishedAt ?? t.createdAt).toLocal();
+      return date.year == year;
+    }).toList();
     final tournamentResults = const TournamentMonthlyResultCalculator()
         .calculate(tournamentsInYear);
-    final profiles = await _database.loadPlayerProfiles();
+    final allProfiles = await _database.loadPlayerProfiles();
+    final rankingRoster = _selectedRankingId == null
+        ? null
+        : (await _database.loadRankingPlayerIds(_selectedRankingId!)).toSet();
+    final profiles = rankingRoster == null
+        ? allProfiles
+        : allProfiles
+              .where((profile) => rankingRoster.contains(profile.id))
+              .toList();
     final cohortStats = <LocalPlayerStatistics>[];
     final cohortPerformance = <List<PlayerMonthlyPerformance>>[];
     for (final profile in profiles) {
@@ -187,15 +194,16 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
           ).forPlayersFromTournaments(
             {profile.id},
             tournamentsInYear,
-            year: _selectedYear,
+            year: year,
+            rankingId: _selectedRankingId,
           );
       final pRecorded = await _database.loadPlayerMonthlyPerformance(
         profile.id,
-        year: _selectedYear,
+        year: year,
       );
       final pImported = await _database.loadMonthlyPlayerPerformances({
         profile.id,
-      }, year: _selectedYear);
+      }, year: year);
       final pPerformance = aggregateMonthlyPlayerPerformances(
         combineMonthlyPlayerPerformances(
           recorded: pRecorded,
@@ -226,7 +234,8 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
         ).forPlayersFromTournaments(
           widget.profileIds,
           tournamentsInYear,
-          year: _selectedYear,
+          year: year,
+          rankingId: _selectedRankingId,
         );
     return PlayerSpiderComparison.build(
       player: PlayerSpiderValues.fromStats(
@@ -678,8 +687,8 @@ class _LocalPlayerStatisticsPageState extends State<LocalPlayerStatisticsPage> {
                 PerformanceStatisticsDetailSection(
                   entries: performance,
                   allEntries: performance,
-                  spiderBuilder: (entries) =>
-                      _buildSpiderComparison(performance: entries),
+                  spiderBuilder: (entries, year) =>
+                      _buildSpiderComparison(performance: entries, year: year),
                 ),
               ],
             );

@@ -12,6 +12,7 @@ class PlayerSpiderValues {
     this.bestPerformanceRate = 0,
     this.bestPerformancePerParticipation = 0,
     this.participations = 0,
+    this.matches = 0,
   });
 
   final double scoring;
@@ -21,6 +22,7 @@ class PlayerSpiderValues {
   final double bestPerformanceRate;
   final double bestPerformancePerParticipation;
   final int participations;
+  final int matches;
   final double winRate;
 
   static const labels = [
@@ -66,6 +68,7 @@ class PlayerSpiderValues {
           ? _bestPerformanceCount(stats) / stats.tournaments
           : 0,
       participations: stats.tournaments,
+      matches: stats.matches,
       winRate: stats.matchWinRate,
     );
   }
@@ -109,6 +112,7 @@ class PlayerSpiderValues {
     bestPerformanceRate: rate,
     bestPerformancePerParticipation: bestPerformancePerParticipation,
     participations: participations,
+    matches: matches,
     winRate: winRate,
   );
 }
@@ -165,7 +169,9 @@ class PlayerSpiderComparison {
     double avg(double Function(PlayerSpiderValues v) pick) =>
         values.map(pick).fold<double>(0, (sum, value) => sum + value) /
         values.length;
-    double maxValue(double Function(PlayerSpiderValues v) pick) => values
+    final eligibleForMax = values.where((v) => v.matches >= 10).toList();
+    final maxSource = eligibleForMax.isNotEmpty ? eligibleForMax : values;
+    double maxValue(double Function(PlayerSpiderValues v) pick) => maxSource
         .map(pick)
         .fold<double>(0, (max, value) => value > max ? value : max);
 

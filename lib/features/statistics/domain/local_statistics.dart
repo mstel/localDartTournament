@@ -171,12 +171,16 @@ class LocalStatisticsService {
     final database = this.database ?? LocalAppDatabase();
     final localProfiles = await database.loadPlayerProfiles();
     final ranking = await _rankingById(database, rankingId);
+    final rankingRoster = ranking == null
+        ? null
+        : (await database.loadRankingPlayerIds(ranking.id)).toSet();
     final tournaments = await (storage ?? TournamentStorage())
         .loadTournaments();
     return _forPlayers(
       ids,
       year: year,
       ranking: ranking,
+      rankingRoster: rankingRoster,
       localProfiles: localProfiles,
       tournaments: tournaments,
     );
@@ -191,10 +195,14 @@ class LocalStatisticsService {
     final database = this.database ?? LocalAppDatabase();
     final localProfiles = await database.loadPlayerProfiles();
     final ranking = await _rankingById(database, rankingId);
+    final rankingRoster = ranking == null
+        ? null
+        : (await database.loadRankingPlayerIds(ranking.id)).toSet();
     return _forPlayers(
       ids,
       year: year,
       ranking: ranking,
+      rankingRoster: rankingRoster,
       localProfiles: localProfiles,
       tournaments: tournaments,
     );
@@ -216,9 +224,34 @@ class LocalStatisticsService {
     Set<String> ids, {
     required int? year,
     required LocalRanking? ranking,
+    Set<String>? rankingRoster,
     required List<PlayerProfile> localProfiles,
     required Iterable<CreatedTournament> tournaments,
   }) async {
+    if (rankingRoster != null && !ids.any(rankingRoster.contains)) {
+      return LocalPlayerStatistics(
+        tournaments: 0,
+        matches: 0,
+        playedMatches: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        tournamentWins: 0,
+        walkoverWins: 0,
+        walkoverLosses: 0,
+        forfeitWins: 0,
+        forfeitLosses: 0,
+        disqualificationWins: 0,
+        disqualificationLosses: 0,
+        legsWon: 0,
+        legsLost: 0,
+        legsDrawn: 0,
+        setsWon: 0,
+        setsLost: 0,
+        bestPerformances: const [],
+        bestPerformanceOccurrences: const [],
+      );
+    }
     final profileByName = <String, String>{
       for (final profile in localProfiles)
         profile.displayName.trim().toLowerCase(): profile.id,
@@ -240,7 +273,8 @@ class LocalStatisticsService {
     final performances = <BestPerformance>[];
     final performanceOccurrences = <BestPerformanceOccurrence>[];
     for (final tournament in tournaments) {
-      if (tournament.players.any((player) => player.isTeam)) continue;
+      final isTeamTournament = tournament.players.any((player) => player.isTeam);
+      if (isTeamTournament && ranking != null) continue;
       if (year != null) {
         final tDate =
             (tournament.tournamentDate ??
@@ -261,12 +295,20 @@ class LocalStatisticsService {
         continue;
       }
       if (tournament.players.any(
-        (p) => p.profileId != null && ids.contains(p.profileId),
+        (p) =>
+            (p.profileId != null && ids.contains(p.profileId)) ||
+            p.individuals.any(
+              (individual) =>
+                  individual.profileId != null &&
+                  ids.contains(individual.profileId),
+            ),
       )) {
-        playedTournamentIds.add(tournament.id);
+        if (!isTeamTournament) {
+          playedTournamentIds.add(tournament.id);
+        }
       }
       final winnerId = TournamentWinner.profileId(tournament);
-      if (winnerId != null && ids.contains(winnerId)) {
+      if (!isTeamTournament && winnerId != null && ids.contains(winnerId)) {
         tournamentWins++;
       }
       final tournamentMatches = _matches(tournament).toSet().toList();
@@ -282,15 +324,23 @@ class LocalStatisticsService {
               ...match.players,
             ].whereType<TournamentPlayer>().where(
               (player) =>
-                  player.profileId != null && ids.contains(player.profileId),
+                  (player.profileId != null && ids.contains(player.profileId)) ||
+                  player.individuals.any(
+                    (individual) =>
+                        individual.profileId != null &&
+                        ids.contains(individual.profileId),
+                  ),
             );
         if (!homeIn && !awayIn && matchingParticipants.isEmpty) continue;
         final isHome = homeIn;
         final actualPlay = _wasActuallyPlayed(match);
-        if (actualPlay) playedMatches++;
-        final participantNames = matchingParticipants
-            .map((player) => player.name)
-            .toSet();
+        if (!isTeamTournament && actualPlay) playedMatches++;
+        final participantNames = {
+          for (final player in matchingParticipants) ...[
+            player.name,
+            for (final individual in player.individuals) individual.name,
+          ],
+        };
         for (final performance in match.bestPerformances.where(
           (p) =>
               (p.playerProfileId != null && ids.contains(p.playerProfileId)) ||
@@ -306,7 +356,7 @@ class LocalStatisticsService {
             ),
           );
         }
-        if (!match.countsForStatistics) continue;
+        if (isTeamTournament || !match.countsForStatistics) continue;
         matches++;
         final won =
             match.winner == (isHome ? match.homePlayer : match.awayPlayer);

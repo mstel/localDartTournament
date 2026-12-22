@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.0%2B207-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.1%2B208-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 6.0.0+207** – KO-Tabelle (*Tabellen & Zwischenstände*) unter *KO Baum öffnen*, KO-Rundenlabels im Live-Ticker, über den Boards platzierte Leitungs-Buttons, gefixtes Wiederöffnen mehrphasiger Turniere inkl. KO-Folgekorrektur-Auswahl (*Übertragen* vs. *Zurücksetzen*) und bereinigte technische Referenz. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 6.0.1+208** – Jahres- und Ranglisten-bezogenes Spider-Chart (inkl. 10-Partien-Schwelle & 50%-Nulllinie), ausgeblendete leere Verlaufs-Graphen und künftige Monate, Jahresvergleich + Durchschnittslinie in den Vereinsstatistiken, konsistente Bestleistungs-Filter sowie *Was ist neu*-Ansicht und automatische Release-Notes im Updater. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 

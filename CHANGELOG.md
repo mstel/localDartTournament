@@ -1,4 +1,10 @@
 
+# 6.0.1+208
+
+- **Spielerprofil Spider-Chart & Verlaufsdiagramm:** Der Vergleichs-Spider nutzt bei gewähltem Jahr nun ausschließlich Durchschnitt und Maximum desselben Jahres (und derselben Rangliste). Fehlende Daten für eine Achse starten auf der 50%-Mittellinie statt bei 0%, leere Kategorie-Graphen (z. B. fehlende Checkout-Daten) werden ausgeblendet und Spieler unter 10 Partien in einem Jahr werden im Spider-Chart auf den Vereinsdurchschnitt gedeckelt (inkl. Hinweis beim Hover) und verzerren nicht mehr das Vereinsmaximum.
+- **Vereinsstatistiken & Filter:** *Turniere pro Monat* blendet künftige leere Monate am Jahresende aus. Monats-Performance-Karten zeigen oben rechts Bestwert & gewichteten Jahresdurchschnitt sowie eine gestrichelte Durchschnittslinie im Graphen. Bei *Gesamter Zeitraum* erscheint dauerhaft *Gesamt-Performance pro Jahr* und die Monatsgraphen sind eingeklappt. Bestleistungen werden konsistent in Spielerprofil, Vereinsstatistiken und Website-API nach Rangliste bzw. *Alle Turniere* (inkl. Team-/Doppel-/Ligaspiele) gefiltert.
+- **In-App Update-Notizen & „Was ist neu“:** Neuer Button *Was ist neu* in den Update-Einstellungen zeigt die letzten Versionen aus dem mitgelieferten `CHANGELOG.md`; GitHub Releases erhalten ab sofort automatisch die passenden Release-Notes unter `docs/releases/`.
+
 # 6.0.0+207
 
 - **KO-Zwischenstände & Live-Ticker:** In *Partien & Ergebnisse* wird bei KO-Phasen rechts unter *KO Baum öffnen* nun die Tabelle *Tabellen & Zwischenstände* angezeigt (sortiert nach KO-Platzierung, optionalen Platzierungsspielen und bei Gleichstand nach der Bewertung vorangehender Gruppen-/Schweizer-System-Phasen). Im Live-Ticker wird bei KO-Partien die genaue Runden- bzw. Platzierungsbezeichnung (`Achtelfinale`, `Viertelfinale`, `Halbfinale`, `Finale`, `Spiel um Platz 3`, `Platz 5/6` usw.) mit angezeigt.

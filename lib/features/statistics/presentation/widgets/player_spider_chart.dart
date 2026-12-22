@@ -15,6 +15,7 @@ class PlayerSpiderMetric {
     this.maxText,
     this.secondaryNormalizedValue,
     this.secondaryValueText,
+    this.note,
   });
 
   final String label;
@@ -28,6 +29,7 @@ class PlayerSpiderMetric {
   final String? maxText;
   final double? secondaryNormalizedValue;
   final String? secondaryValueText;
+  final String? note;
 
   String get displayValue => valueText ?? _defaultFormat(value);
   String get displayAverage => averageText ?? _defaultFormat(averageValue);
@@ -301,6 +303,15 @@ class _SpiderChartWithTooltipState extends State<_SpiderChartWithTooltip> {
                   else ...[
                     Text('Vereinsdurchschnitt: ${metric.displayAverage}'),
                     Text('Vereinsmaximum: ${metric.displayMax}'),
+                  ],
+                  if (metric.note != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      metric.note!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.secondary,
+                      ),
+                    ),
                   ],
                 ],
               ),

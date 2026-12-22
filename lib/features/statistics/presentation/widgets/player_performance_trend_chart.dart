@@ -55,15 +55,20 @@ class _PlayerPerformanceTrendChartState
                     PlayerPerformanceTrendChart.series.length,
                     (index) => index,
                   ))
-            _YearPerformanceChart(
-              key: ValueKey('performance-chart-$chartYear-$series'),
-              year: chartYear,
-              series: series,
-              showMatchOutcomeDetails: widget.showMatchOutcomeDetails,
-              entries: widget.entries
-                  .where((entry) => entry.year == chartYear)
-                  .toList(),
-            ),
+            if (widget.entries.any(
+              (entry) =>
+                  entry.year == chartYear &&
+                  _seriesValue(entry, series) != null,
+            ))
+              _YearPerformanceChart(
+                key: ValueKey('performance-chart-$chartYear-$series'),
+                year: chartYear,
+                series: series,
+                showMatchOutcomeDetails: widget.showMatchOutcomeDetails,
+                entries: widget.entries
+                    .where((entry) => entry.year == chartYear)
+                    .toList(),
+              ),
       ],
     );
   }
@@ -102,6 +107,16 @@ class _YearPerformanceChartState extends State<_YearPerformanceChart> {
       for (var month = firstMonth; month <= lastMonth; month++) byMonth[month],
     ];
     final selected = _selectedMonth == null ? null : byMonth[_selectedMonth!];
+    final nonNullValues = [
+      for (final entry in entries)
+        if (_seriesValue(entry, widget.series) case final v?)
+          (value: v, weight: entry.weightedLegs),
+    ];
+    final bestValue = nonNullValues.isEmpty
+        ? null
+        : nonNullValues.map((e) => e.value).reduce(math.max);
+    final avgValue = _weightedAverage(nonNullValues);
+    final unitSuffix = widget.series == 2 || widget.series == 3 ? ' %' : '';
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
@@ -109,9 +124,25 @@ class _YearPerformanceChartState extends State<_YearPerformanceChart> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${PlayerPerformanceTrendChart.series[widget.series].label} · ${widget.year}',
-              style: Theme.of(context).textTheme.titleMedium,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  '${PlayerPerformanceTrendChart.series[widget.series].label} · ${widget.year}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (bestValue != null && avgValue != null)
+                  Text(
+                    'Best: ${bestValue.toStringAsFixed(1)}$unitSuffix · Ø ${avgValue.toStringAsFixed(1)}$unitSuffix',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -150,6 +181,7 @@ class _YearPerformanceChartState extends State<_YearPerformanceChart> {
                           entries: data,
                           firstMonth: firstMonth,
                           series: widget.series,
+                          averageValue: avgValue,
                           color: PlayerPerformanceTrendChart
                               .series[widget.series]
                               .color,
@@ -236,6 +268,7 @@ class _PerformanceChartPainter extends CustomPainter {
     required this.color,
     required this.textColor,
     required this.gridColor,
+    this.averageValue,
   });
 
   final List<PlayerMonthlyPerformance?> entries;
@@ -244,6 +277,7 @@ class _PerformanceChartPainter extends CustomPainter {
   final Color color;
   final Color textColor;
   final Color gridColor;
+  final double? averageValue;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -341,14 +375,31 @@ class _PerformanceChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
+    if (averageValue != null) {
+      final normalizedAvg = axisRange == 0
+          ? 0.5
+          : ((averageValue! - axisMinimum) / axisRange)
+                .clamp(0.0, 1.0)
+                .toDouble();
+      final avgY = graph.bottom - normalizedAvg * graph.height;
+      final dashPaint = Paint()
+        ..color = color.withAlpha(180)
+        ..strokeWidth = 1.4
+        ..style = PaintingStyle.stroke;
+      const dashWidth = 6.0;
+      const dashGap = 4.0;
+      for (var x = graph.left; x < graph.right; x += dashWidth + dashGap) {
+        canvas.drawLine(
+          Offset(x, avgY),
+          Offset(math.min(x + dashWidth, graph.right), avgY),
+          dashPaint,
+        );
+      }
+    }
   }
 
-  double? _value(PlayerMonthlyPerformance? entry) => switch (series) {
-    0 => entry?.scoring,
-    1 => entry?.average,
-    2 => entry?.checkoutRate,
-    _ => entry?.winRate,
-  };
+  double? _value(PlayerMonthlyPerformance? entry) =>
+      _seriesValue(entry, series);
 
   static String _monthName(int month) => const [
     'Jan',
@@ -372,5 +423,28 @@ class _PerformanceChartPainter extends CustomPainter {
       color != oldDelegate.color ||
       textColor != oldDelegate.textColor ||
       firstMonth != oldDelegate.firstMonth ||
-      gridColor != oldDelegate.gridColor;
+      gridColor != oldDelegate.gridColor ||
+      averageValue != oldDelegate.averageValue;
+}
+
+double? _seriesValue(PlayerMonthlyPerformance? entry, int series) =>
+    switch (series) {
+      0 => entry?.scoring,
+      1 => entry?.average,
+      2 => entry?.checkoutRate,
+      _ => entry?.winRate,
+    };
+
+double? _weightedAverage(List<({double value, int weight})> items) {
+  if (items.isEmpty) return null;
+  var weightedSum = 0.0;
+  var totalWeight = 0;
+  for (final item in items) {
+    if (item.weight > 0) {
+      weightedSum += item.value * item.weight;
+      totalWeight += item.weight;
+    }
+  }
+  if (totalWeight > 0) return weightedSum / totalWeight;
+  return items.fold<double>(0, (sum, item) => sum + item.value) / items.length;
 }
