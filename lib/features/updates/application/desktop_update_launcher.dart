@@ -468,7 +468,6 @@ exec ${quote(exe)} ${forwardedArgs.map(quote).join(' ')} '--desktop-update-activ
         await startWindowsHelper(
           script.path,
           workingDirectory: p.dirname(originalExe),
-          mode: ProcessStartMode.detached,
         );
       } catch (error) {
         const message = 'Update-Hilfsprogramm konnte nicht gestartet werden.';

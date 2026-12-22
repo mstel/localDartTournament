@@ -1,4 +1,8 @@
 
+# 5.5.5+205
+
+- **Windows-Updater:** `startWindowsHelper` verwendet unter Windows wieder `ProcessStartMode.normal` (statt `ProcessStartMode.detached`), damit `powershell.exe` das Update-Hilfsskript zuverlässig startet und nicht 120 Sekunden auf `restart.started` wartet. `AppBootstrap.releaseLock()` bleibt aktiv.
+
 # 5.5.4+204
 
 - **Gleichstände vor Turnierabschluss:** Offene Gleichstände in der Endplatzierung einer finalen KO-Phase werden nun **vor** dem endgültigen Turnierabschluss über `FinalRankingTieDialog` abgefragt statt erst nachträglich auf der Ergebnisseite. Zur Auswahl stehen neben Zufallsauslosung, manueller Reihenfolge und Stechen auch die Kriterien einer vorherigen Gruppenphase (Matchpunkte, Legdifferenz, gewonnene Legs, direkter Vergleich, Buchholz, Median-Buchholz, Elo).
