@@ -62,6 +62,8 @@ class RankingMonthlyClubPerformanceSection extends StatelessWidget {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
+        _YearlyComparisonCharts(rows: yearlyRows.reversed.toList()),
+        const SizedBox(height: 12),
         Card(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -106,8 +108,6 @@ class RankingMonthlyClubPerformanceSection extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        _YearlyComparisonCharts(rows: yearlyRows.reversed.toList()),
         const SizedBox(height: 12),
         Card(
           child: ExpansionTile(
@@ -238,44 +238,128 @@ class _YearlyComparisonCharts extends StatelessWidget {
       children: [
         for (final cfg in configs)
           if (rows.any((r) => cfg.avgOf(r) != null || cfg.bestOf(r) != null))
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          '${cfg.label} · Jahresvergleich',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          'Durchgezogen: Monatsbestwert · Gestrichelt: Jahres-Ø',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                      ],
+            _YearlyComparisonChartCard(
+              label: cfg.label,
+              color: cfg.color,
+              isPercent: cfg.isPercent,
+              rows: rows,
+              avgOf: cfg.avgOf,
+              bestOf: cfg.bestOf,
+            ),
+      ],
+    );
+  }
+}
+
+class _YearlyComparisonChartCard extends StatefulWidget {
+  const _YearlyComparisonChartCard({
+    required this.label,
+    required this.color,
+    required this.isPercent,
+    required this.rows,
+    required this.avgOf,
+    required this.bestOf,
+  });
+
+  final String label;
+  final Color color;
+  final bool isPercent;
+  final List<_YearlyClubSummaryRow> rows;
+  final double? Function(_YearlyClubSummaryRow) avgOf;
+  final double? Function(_YearlyClubSummaryRow) bestOf;
+
+  @override
+  State<_YearlyComparisonChartCard> createState() =>
+      _YearlyComparisonChartCardState();
+}
+
+class _YearlyComparisonChartCardState
+    extends State<_YearlyComparisonChartCard> {
+  int? _selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final bestValues = [for (final r in rows) widget.bestOf(r)];
+    final avgValues = [for (final r in rows) widget.avgOf(r)];
+    final trendPoints = <(double, double)>[
+      for (var i = 0; i < avgValues.length; i++)
+        if (avgValues[i] != null) (i.toDouble(), avgValues[i]!),
+    ];
+    final trend = _yearlyTrendLabel(trendPoints);
+    final selected =
+        _selectedIndex != null &&
+            _selectedIndex! >= 0 &&
+            _selectedIndex! < rows.length
+        ? rows[_selectedIndex!]
+        : null;
+    final unit = widget.isPercent ? ' %' : '';
+    String fmt(double? v) => v == null ? '–' : '${v.toStringAsFixed(1)}$unit';
+    final tooltipText = selected == null
+        ? ''
+        : [
+            '${widget.label} · ${selected.year}',
+            'Monatsbestwert: ${fmt(widget.bestOf(selected))}',
+            'Jahres-Ø: ${fmt(widget.avgOf(selected))}',
+            'Gewertete Legs: ${selected.weightedLegs}',
+          ].join('\n');
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  '${widget.label} · Jahresvergleich',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  'Durchgezogen: Monatsbestwert · Gestrichelt: Jahres-Ø${trend == null ? '' : ' · $trend'}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 160,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Tooltip(
+                  message: tooltipText,
+                  child: MouseRegion(
+                    onHover: (event) => _selectAt(
+                      event.localPosition.dx,
+                      constraints.maxWidth,
+                      rows.length,
                     ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 160,
+                    onExit: (_) {
+                      if (_selectedIndex != null) {
+                        setState(() => _selectedIndex = null);
+                      }
+                    },
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (event) => _selectAt(
+                        event.localPosition.dx,
+                        constraints.maxWidth,
+                        rows.length,
+                      ),
                       child: CustomPaint(
                         painter: _YearlyComparisonPainter(
                           years: [for (final r in rows) r.year],
-                          bestValues: [for (final r in rows) cfg.bestOf(r)],
-                          avgValues: [for (final r in rows) cfg.avgOf(r)],
-                          color: cfg.color,
-                          isPercent: cfg.isPercent,
+                          bestValues: bestValues,
+                          avgValues: avgValues,
+                          color: widget.color,
+                          isPercent: widget.isPercent,
                           textColor: Theme.of(
                             context,
                           ).colorScheme.onSurfaceVariant,
@@ -286,12 +370,28 @@ class _YearlyComparisonCharts extends StatelessWidget {
                         child: const SizedBox.expand(),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-      ],
+          ],
+        ),
+      ),
     );
+  }
+
+  void _selectAt(double dx, double width, int count) {
+    if (count == 0) return;
+    const left = 48.0;
+    const right = 14.0;
+    final graphWidth = width - left - right;
+    if (graphWidth <= 0 || dx < left || dx > width - right) return;
+    final index = count == 1
+        ? 0
+        : (((dx - left) / graphWidth) * (count - 1)).round().clamp(0, count - 1);
+    if (_selectedIndex != index) {
+      setState(() => _selectedIndex = index);
+    }
   }
 }
 
@@ -424,6 +524,38 @@ class _YearlyComparisonPainter extends CustomPainter {
 
     drawSeries(avgValues, dashed: true);
     drawSeries(bestValues, dashed: false);
+
+    final trendSource = [
+      for (var i = 0; i < avgValues.length; i++)
+        if (avgValues[i] != null) (i.toDouble(), avgValues[i]!),
+    ];
+    final reg = _yearlyLinearRegression(trendSource);
+    if (reg != null && trendSource.length >= 2) {
+      final firstIdx = trendSource.first.$1.toInt();
+      final lastIdx = trendSource.last.$1.toInt();
+      final y1 = (reg.slope * firstIdx + reg.intercept).clamp(axisMin, axisMax);
+      final y2 = (reg.slope * lastIdx + reg.intercept).clamp(axisMin, axisMax);
+      final p1 = Offset(xAt(firstIdx), yAt(y1));
+      final p2 = Offset(xAt(lastIdx), yAt(y2));
+      final delta = p2 - p1;
+      final dist = delta.distance;
+      if (dist > 0) {
+        final dir = delta / dist;
+        final trendPaint = Paint()
+          ..color = textColor.withAlpha(180)
+          ..strokeWidth = 1.5
+          ..style = PaintingStyle.stroke;
+        const dash = 3.0;
+        const gap = 4.0;
+        for (var d = 0.0; d < dist; d += dash + gap) {
+          canvas.drawLine(
+            p1 + dir * d,
+            p1 + dir * math.min(d + dash, dist),
+            trendPaint,
+          );
+        }
+      }
+    }
   }
 
   @override
@@ -435,4 +567,34 @@ class _YearlyComparisonPainter extends CustomPainter {
       isPercent != oldDelegate.isPercent ||
       textColor != oldDelegate.textColor ||
       gridColor != oldDelegate.gridColor;
+}
+
+({double slope, double intercept})? _yearlyLinearRegression(
+  List<(double, double)> points,
+) {
+  if (points.length < 2) return null;
+  final n = points.length;
+  var sumX = 0.0;
+  var sumY = 0.0;
+  var sumXY = 0.0;
+  var sumXX = 0.0;
+  for (final (x, y) in points) {
+    sumX += x;
+    sumY += y;
+    sumXY += x * y;
+    sumXX += x * x;
+  }
+  final denom = n * sumXX - sumX * sumX;
+  if (denom.abs() < 1e-9) return null;
+  final slope = (n * sumXY - sumX * sumY) / denom;
+  final intercept = (sumY - slope * sumX) / n;
+  return (slope: slope, intercept: intercept);
+}
+
+String? _yearlyTrendLabel(List<(double, double)> points) {
+  final reg = _yearlyLinearRegression(points);
+  if (reg == null) return null;
+  if (reg.slope > 0.05) return 'Trend ↗';
+  if (reg.slope < -0.05) return 'Trend ↘';
+  return 'Trend →';
 }

@@ -1756,7 +1756,16 @@ class _TournamentSecondScreenViewState
         : null;
 
     final allMatches = TournamentTiming.matches(t);
-    final playedMatches = allMatches.where((m) => m.hasResult).toList();
+    final playedMatches = allMatches
+        .where(
+          (m) =>
+              m.hasResult ||
+              (m.finishedAt != null &&
+                  (m.isAnnulled ||
+                      m.matchOutcome == MatchOutcome.voided ||
+                      m.matchOutcome == MatchOutcome.abandoned)),
+        )
+        .toList();
 
     final viewWidget = Container(
       decoration: BoxDecoration(
@@ -8040,6 +8049,9 @@ class _TournamentSecondScreenViewState
     const resultActivityTypes = {
       'result_annulled',
       'result_adjusted',
+      'result_undone',
+      'player_withdrawn',
+      'player_reinstated',
       'best_performance_added',
       'tie_break_scheduled',
       'kratzer_scratch_adjusted',

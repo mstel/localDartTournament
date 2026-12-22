@@ -1,4 +1,10 @@
 
+# 6.0.3+210
+
+- **Spider-Chart & 10-Spiele-Schwelle:** Im Leistungsprofil wird die Anzahl der gewerteten Spiele angezeigt. Spieler unter 10 gewerteten Partien (`stats.matches` bzw. Monats-Matches) werden strikt auf höchstens `0.5` (50 %-Mittellinie) und nicht über den Vereinsdurchschnitt gedeckelt – auch wenn der Vereinsdurchschnitt durch wenige Vergleichswerte höher liegt.
+- **Performance-Graphen & Vereinsstatistiken:** Alle Monats- und Jahresvergleichs-Graphen zeichnen nun zusätzlich eine lineare Trendlinie (`Trend ↗` / `Trend ↘` / `Trend →`). Später beginnende Metriken (z. B. Checkout Quote erst ab Oktober bei bereits ab Januar vorhandenen Daten) werden bis zum ersten vorhandenen Monat vorgezogen. In *Gesamt-Performance pro Jahr* steht die Tabelle nun unter den Jahresvergleichs-Graphen, und die Datenpunkte der Jahresgraphen unterstützen Hover-/Tap-Tooltips.
+- **Live-Ticker (Leitung, Übersicht, Ergebnisse & Zweitmonitor):** Alle Live-Ticker zeigen nun zuverlässig auch Nichtantritt, Aufgabe, Disqualifikation, Stechen, Abbruch, Annullierung, Undo (`result_undone`) sowie Rückzug/Wiederaufnahme (`kampflos` / `nicht gewertet`) mit eindeutigen Badges an.
+
 # 6.0.2+209
 
 - **Zweitmonitor & Turnierabschluss:** `TournamentTiming.capture` setzt `finishedAt` bei regulären Turnieren nun erst, wenn auch die letzte Phase explizit über *Turnier abschließen* beendet wurde (`completedStageIndexes`). Damit erscheint der *Turnier abgeschlossen*-Screen auf dem Zweitmonitor (und die Live-Deaktivierung) nicht mehr direkt nach dem Eintragen der letzten Partie.

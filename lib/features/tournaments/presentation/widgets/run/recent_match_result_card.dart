@@ -149,7 +149,11 @@ class RecentMatchResultLogEntry extends StatelessWidget {
               const SizedBox(width: 8),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: match.isKratzer
+                  color:
+                      match.isKratzer ||
+                          match.isAnnulled ||
+                          match.matchOutcome == MatchOutcome.voided ||
+                          match.matchOutcome == MatchOutcome.abandoned
                       ? const Color(0xFF4A2527)
                       : const Color(0xFF123D2D),
                   borderRadius: BorderRadius.circular(12),
@@ -160,13 +164,13 @@ class RecentMatchResultLogEntry extends StatelessWidget {
                     vertical: 2,
                   ),
                   child: Text(
-                    match.isAnnulled
-                        ? 'annulliert'
-                        : match.isKratzer
-                        ? _recentKratzerScoreLabel(match)
-                        : winnerFirstScore(match),
+                    _recentMatchBadgeText(match),
                     style: TextStyle(
-                      color: match.isKratzer
+                      color:
+                          match.isKratzer ||
+                              match.isAnnulled ||
+                              match.matchOutcome == MatchOutcome.voided ||
+                              match.matchOutcome == MatchOutcome.abandoned
                           ? const Color(0xFFFFAAAA)
                           : const Color(0xFF4ED9A4),
                       fontSize: 12,
@@ -336,6 +340,42 @@ String? _knockoutMatchContextLabel(
     }
   }
   return null;
+}
+
+String _recentMatchBadgeText(GroupMatch match) {
+  if (match.isAnnulled || match.matchOutcome == MatchOutcome.voided) {
+    return 'annulliert';
+  }
+  if (match.matchOutcome == MatchOutcome.abandoned) {
+    return 'abgebrochen';
+  }
+  if (match.isKratzer) {
+    return _recentKratzerScoreLabel(match);
+  }
+  if (match.withdrawalIgnored) {
+    return 'nicht gewertet';
+  }
+  switch (match.matchOutcome) {
+    case MatchOutcome.walkover:
+      if (match.homeScore != null && match.awayScore != null) {
+        return '${winnerFirstScore(match)} · kampflos';
+      }
+      return 'Nichtantritt';
+    case MatchOutcome.forfeit:
+      return 'Aufgabe';
+    case MatchOutcome.disqualified:
+      return 'Disqualifiziert';
+    case MatchOutcome.sharedDecider:
+      return 'Stechen';
+    case MatchOutcome.regular:
+    case MatchOutcome.draw:
+    case MatchOutcome.abandoned:
+    case MatchOutcome.voided:
+      if (match.withdrawalSignature != null && !match.withdrawalHadResult) {
+        return '${winnerFirstScore(match)} · kampflos';
+      }
+      return winnerFirstScore(match);
+  }
 }
 
 String _recentKratzerScoreLabel(GroupMatch match) {

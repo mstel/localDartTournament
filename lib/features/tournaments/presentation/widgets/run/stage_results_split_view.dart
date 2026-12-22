@@ -588,7 +588,13 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
           })
         >[];
     for (final match in matches) {
-      if (!match.hasResult) continue;
+      if (!match.hasResult &&
+          !(match.finishedAt != null &&
+              (match.isAnnulled ||
+                  match.matchOutcome == MatchOutcome.voided ||
+                  match.matchOutcome == MatchOutcome.abandoned))) {
+        continue;
+      }
       events.add((
         timestamp: match.finishedAt ?? match.startedAt ?? tournament.createdAt,
         match: match,
@@ -598,6 +604,9 @@ class _StageResultsSplitViewState extends State<StageResultsSplitView> {
     const activityTypes = {
       'result_annulled',
       'result_adjusted',
+      'result_undone',
+      'player_withdrawn',
+      'player_reinstated',
       'best_performance_added',
       'tie_break_scheduled',
       'kratzer_scratch_adjusted',

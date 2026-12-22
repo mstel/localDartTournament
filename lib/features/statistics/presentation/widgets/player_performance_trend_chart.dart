@@ -116,6 +116,10 @@ class _YearPerformanceChartState extends State<_YearPerformanceChart> {
         ? null
         : nonNullValues.map((e) => e.value).reduce(math.max);
     final avgValue = _weightedAverage(nonNullValues);
+    final trend = _linearTrendSymbol([
+      for (var i = 0; i < data.length; i++)
+        if (_seriesValue(data[i], widget.series) case final v?) (i.toDouble(), v),
+    ]);
     final unitSuffix = widget.series == 2 || widget.series == 3 ? ' %' : '';
     return Card(
       margin: const EdgeInsets.only(top: 8),
@@ -136,7 +140,7 @@ class _YearPerformanceChartState extends State<_YearPerformanceChart> {
                 ),
                 if (bestValue != null && avgValue != null)
                   Text(
-                    'Best: ${bestValue.toStringAsFixed(1)}$unitSuffix · Ø ${avgValue.toStringAsFixed(1)}$unitSuffix',
+                    'Best: ${bestValue.toStringAsFixed(1)}$unitSuffix · Ø ${avgValue.toStringAsFixed(1)}$unitSuffix${trend == null ? '' : ' · $trend'}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
@@ -358,9 +362,16 @@ class _PerformanceChartPainter extends CustomPainter {
     }
 
     final path = Path();
+    final firstPresentIndex = present.first.$1;
+    if (firstPresentIndex > 0) {
+      final backfillStart = point(0, present.first.$2);
+      final firstReal = point(firstPresentIndex, present.first.$2);
+      path.moveTo(backfillStart.dx, backfillStart.dy);
+      path.lineTo(firstReal.dx, firstReal.dy);
+    }
     for (final (index, value) in present) {
       final currentPoint = point(index, value);
-      if (index == present.first.$1) {
+      if (index == firstPresentIndex && firstPresentIndex == 0) {
         path.moveTo(currentPoint.dx, currentPoint.dy);
       } else {
         path.lineTo(currentPoint.dx, currentPoint.dy);
@@ -375,6 +386,43 @@ class _PerformanceChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
+    if (present.length >= 2) {
+      final regression = _linearRegression([
+        for (final p in present) (p.$1.toDouble(), p.$2),
+      ]);
+      if (regression != null) {
+        final startX = present.first.$1.toDouble();
+        final endX = present.last.$1.toDouble();
+        final startY = (regression.slope * startX + regression.intercept).clamp(
+          axisMinimum,
+          axisMaximum,
+        );
+        final endY = (regression.slope * endX + regression.intercept).clamp(
+          axisMinimum,
+          axisMaximum,
+        );
+        final p1 = point(present.first.$1, startY);
+        final p2 = point(present.last.$1, endY);
+        final trendPaint = Paint()
+          ..color = textColor.withAlpha(180)
+          ..strokeWidth = 1.5
+          ..style = PaintingStyle.stroke;
+        final delta = p2 - p1;
+        final dist = delta.distance;
+        if (dist > 0) {
+          final dir = delta / dist;
+          const dash = 3.0;
+          const gap = 4.0;
+          for (var d = 0.0; d < dist; d += dash + gap) {
+            canvas.drawLine(
+              p1 + dir * d,
+              p1 + dir * math.min(d + dash, dist),
+              trendPaint,
+            );
+          }
+        }
+      }
+    }
     if (averageValue != null) {
       final normalizedAvg = axisRange == 0
           ? 0.5
@@ -447,4 +495,34 @@ double? _weightedAverage(List<({double value, int weight})> items) {
   }
   if (totalWeight > 0) return weightedSum / totalWeight;
   return items.fold<double>(0, (sum, item) => sum + item.value) / items.length;
+}
+
+({double slope, double intercept})? _linearRegression(
+  List<(double, double)> points,
+) {
+  if (points.length < 2) return null;
+  final n = points.length;
+  var sumX = 0.0;
+  var sumY = 0.0;
+  var sumXY = 0.0;
+  var sumXX = 0.0;
+  for (final (x, y) in points) {
+    sumX += x;
+    sumY += y;
+    sumXY += x * y;
+    sumXX += x * x;
+  }
+  final denom = n * sumXX - sumX * sumX;
+  if (denom.abs() < 1e-9) return null;
+  final slope = (n * sumXY - sumX * sumY) / denom;
+  final intercept = (sumY - slope * sumX) / n;
+  return (slope: slope, intercept: intercept);
+}
+
+String? _linearTrendSymbol(List<(double, double)> points) {
+  final reg = _linearRegression(points);
+  if (reg == null) return null;
+  if (reg.slope > 0.05) return 'Trend ↗';
+  if (reg.slope < -0.05) return 'Trend ↘';
+  return 'Trend →';
 }

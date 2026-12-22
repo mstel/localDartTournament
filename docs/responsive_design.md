@@ -1,6 +1,6 @@
 # Desktop- und Mobile-Design
 
-Stand: 22.12.2026 (Version 6.0.2+209). Die Vorgaben in `AGENTS.md` gelten für alle weiteren UI-Änderungen.
+Stand: 22.12.2026 (Version 6.0.3+210). Die Vorgaben in `AGENTS.md` gelten für alle weiteren UI-Änderungen.
 
 ## Gemeinsame Layouts
 

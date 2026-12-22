@@ -1798,7 +1798,12 @@ class _TournamentDirectorDashboardState
               (entry) =>
                   entry.stageIndex == widget.activeStage &&
                   entry.match.hasPlayers &&
-                  entry.match.hasResult,
+                  (entry.match.hasResult ||
+                      (entry.match.finishedAt != null &&
+                          (entry.match.isAnnulled ||
+                              entry.match.matchOutcome == MatchOutcome.voided ||
+                              entry.match.matchOutcome ==
+                                  MatchOutcome.abandoned))),
             )
             .toList()
           ..sort((a, b) {
@@ -1819,18 +1824,28 @@ class _TournamentDirectorDashboardState
             );
           });
     final latestResults = recentResults;
-    final kratzerActivity = isKratzerStage
-        ? t.activityLog.reversed
-              .where(
-                (entry) => {
-                  'kratzer_scratch_adjusted',
-                  'kratzer_settings_changed',
-                  'kratzer_encounters_created',
-                }.contains(entry.type),
-              )
-              .take(8)
-              .toList()
-        : const [];
+    const generalActivityTypes = {
+      'result_annulled',
+      'result_adjusted',
+      'result_undone',
+      'player_withdrawn',
+      'player_reinstated',
+      'best_performance_added',
+      'tie_break_scheduled',
+    };
+    final kratzerActivity = t.activityLog.reversed
+        .where(
+          (entry) =>
+              generalActivityTypes.contains(entry.type) ||
+              (isKratzerStage &&
+                  {
+                    'kratzer_scratch_adjusted',
+                    'kratzer_settings_changed',
+                    'kratzer_encounters_created',
+                  }.contains(entry.type)),
+        )
+        .take(8)
+        .toList();
     final kratzerActivityWidgets = [
       if (kratzerActivity.isNotEmpty)
         Text('Neuigkeiten', style: Theme.of(context).textTheme.titleSmall),

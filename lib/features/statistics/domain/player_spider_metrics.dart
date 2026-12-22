@@ -57,7 +57,12 @@ class PlayerSpiderValues {
     required Iterable<PlayerMonthlyPerformance> performance,
     double bestPerformanceRate = 0,
   }) {
-    final summary = summarizeMonthlyPerformance(performance);
+    final perfList = performance.toList();
+    final summary = summarizeMonthlyPerformance(perfList);
+    final perfMatches = perfList.fold<int>(
+      0,
+      (sum, entry) => sum + entry.matches,
+    );
     return PlayerSpiderValues(
       scoring: summary.scoring ?? 0,
       average: summary.average ?? 0,
@@ -68,7 +73,7 @@ class PlayerSpiderValues {
           ? _bestPerformanceCount(stats) / stats.tournaments
           : 0,
       participations: stats.tournaments,
-      matches: stats.matches,
+      matches: stats.matches > perfMatches ? stats.matches : perfMatches,
       winRate: stats.matchWinRate,
     );
   }

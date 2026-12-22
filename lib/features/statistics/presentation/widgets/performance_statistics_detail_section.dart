@@ -140,12 +140,13 @@ class _PerformanceStatisticsDetailSectionState
                     : null;
                 return PlayerSpiderChart(
                   title: 'Leistungsprofil',
-                  subtitle: hasPlayerData
-                      ? belowMatchThreshold
-                            ? 'Hinweis: ${spider.player.matches} von 10 Partien '
-                                  '(Ausschlag auf Vereinsdurchschnitt begrenzt)'
-                            : null
-                      : 'Keine Daten im ausgewählten Zeitraum – Vereinsdurchschnitt angezeigt',
+                  subtitle: !hasPlayerData
+                      ? 'Keine Daten im ausgewählten Zeitraum · '
+                            'Gewertete Spiele: ${spider.player.matches}'
+                      : belowMatchThreshold
+                      ? 'Gewertete Spiele: ${spider.player.matches} '
+                            '(unter Schwelle von 10 – max. 50 % Ausschlag)'
+                      : 'Gewertete Spiele: ${spider.player.matches}',
                   metrics: [
                     for (var i = 0; i < PlayerSpiderValues.labels.length; i++)
                       () {
@@ -162,7 +163,7 @@ class _PerformanceStatisticsDetailSectionState
                             hasPlayerData &&
                                 hasMetricData &&
                                 belowMatchThreshold
-                            ? math.min(rawPlayerNorm, avgNorm)
+                            ? math.min(rawPlayerNorm, math.min(avgNorm, 0.5))
                             : rawPlayerNorm;
                         return PlayerSpiderMetric(
                           label: PlayerSpiderValues.labels[i],
