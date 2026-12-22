@@ -1,4 +1,10 @@
 
+# 5.5.6+206
+
+- **Gruppenzuweisung & Zweitmonitor:** Bei der manuellen Board-Zuweisung vor bestätigter Gruppenzuweisung erscheint nun ein Bestätigungsdialog; nach Bestätigung gelten die Gruppen automatisch als zugewiesen und werden im Zweitmonitor statt *Warte auf Gruppenzuweisung* direkt angezeigt.
+- **Umfangreiches UI- & Layout-Rework:** Übersicht-Aktionen in primär/sekundär gegliedert, Spielplan-Blöcke klarer beschriftet (`Block 1`/`Block 2`), Phasenaktionen in *Partien & Ergebnisse* linksbündig ausgerichtet, Board-Karten in *Leitung* kompakter gestaltet, Ergebnis-Eingabefelder nach oben gezogen, `(2. Monitor)`-Zusätze verkürzt, Einstellungen einheitlich in Cards und Sektionen (*Diagnose & Zurücksetzen*) sortiert, Turniere-Filter einzeilig ab Desktop-Breite, *Turnier erstellen* & *Turnierform-Finder* aufgeräumt, Spielerprofil-Netzdiagramm & Kachelhöhen korrigiert, `Checkout Quote` Y-Achse bei kleinem Wertebereich feiner skaliert, Monatsbalken auf `Jan`–`Dez` umgestellt und Kalender-Button aus dem überlappenden FAB in die Kopfzeile verlegt.
+- **Performance-Optimierungen:** `TournamentStorage.loadTournamentById` für 1s/2s-Zweitmonitor-Polling ohne Laden aller Turniere; `_archivedTournamentById` und `_ensureArchiveLayout` ohne redundantes Parsen/Baumtraversieren; `TournamentTrash` nutzt Background-Isolate (`compute`) für große JSON-Dateien; `uploadIncrementalWorkspace` spart die verworfene Vollbackup-Kompression ein.
+
 # 5.5.5+205
 
 - **Windows-Updater:** `startWindowsHelper` verwendet unter Windows wieder `ProcessStartMode.normal` (statt `ProcessStartMode.detached`), damit `powershell.exe` das Update-Hilfsskript zuverlässig startet und nicht 120 Sekunden auf `restart.started` wartet. `AppBootstrap.releaseLock()` bleibt aktiv.

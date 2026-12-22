@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.5%2B205-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-5.5.6%2B206-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 5.5.5+205** – Fix für den Windows-Updater-Start (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`), Auflösung offener Endplatzierungs-Gleichstände vor Turnierabschluss, ausgeblendete Strafpunkte-Gewichte in den Einstellungen, Einzelturnier-Import (JSON & HTML) sowie *Spielerkatalog & Statistiken*. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 5.5.6+206** – Automatische Gruppenzuweisung bei erster Board-Zuweisung mit Rückfrage, umfassendes UI- & Design-Rework über Turnierleitung, Einstellungen, Statistiken und Kalender sowie gezielte Performance-Optimierungen bei Speicherung, Undo, Zweitmonitor-Polling und Backup-Upload. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
