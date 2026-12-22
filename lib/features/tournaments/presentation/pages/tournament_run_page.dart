@@ -1467,7 +1467,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       builder: (context) => AlertDialog(
         title: const Text('Gruppen noch nicht zugewiesen'),
         content: const Text(
-          'Die Gruppen sind noch nicht zugewiesen worden, sind Sie sich sicher?',
+          'Sind Sie sicher, dass Sie eine Partie zuweisen möchten? '
+          'Die Gruppen werden dann automatisch zugewiesen.',
         ),
         actions: [
           TextButton(
@@ -1483,12 +1484,43 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     );
     if (confirmed != true || !mounted) return false;
     final acknowledgementTimestamp = DateTime.now();
-    widget.tournament.addActivity(
-      'group_assignment_acknowledged:$stageIndex',
-      'Vorläufige Gruppenzuweisung für Phase ${stageIndex + 1} bestätigt.',
-      timestamp: acknowledgementTimestamp,
-    );
-    setState(() {});
+    setState(() {
+      if (stageIndex >= 0 && stageIndex < widget.tournament.stages.length) {
+        widget.tournament.stages[stageIndex] = widget
+            .tournament
+            .stages[stageIndex]
+            .copyWith(groupDrawCompleted: true);
+      }
+      if (stageIndex >= 0 && stageIndex < widget.tournament.runStages.length) {
+        final runStage = widget.tournament.runStages[stageIndex];
+        if (runStage is GroupTournamentRunStage) {
+          _persistGroupArrangementInDrawOrder(runStage, confirmed: true);
+          if (runStage.groups.length > 1) {
+            widget.tournament.secondScreenGroupAssignment =
+                SecondScreenGroupAssignmentRequest.create(
+                  modeLabel: TournamentInfoSummary.groupAssignmentModeLabel(
+                    widget.tournament.stages[stageIndex].groupAssignmentMode,
+                  ),
+                  groups: [
+                    for (final group in runStage.groups)
+                      SecondScreenAssignmentGroup(
+                        name: group.name,
+                        members: [
+                          for (final player in group.players) player.name,
+                        ],
+                      ),
+                  ],
+                );
+          }
+        }
+      }
+      widget.tournament.updatedAt = acknowledgementTimestamp;
+      widget.tournament.addActivity(
+        'group_assignment_acknowledged:$stageIndex',
+        'Gruppenzuweisung für Phase ${stageIndex + 1} automatisch bestätigt.',
+        timestamp: acknowledgementTimestamp,
+      );
+    });
     return true;
   }
 

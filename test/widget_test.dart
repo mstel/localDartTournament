@@ -2504,7 +2504,8 @@ void main() {
     await tester.tap(find.byTooltip('Ergebnis eingeben').first);
     await tester.pumpAndSettle();
     final unassignedGroupsPrompt = find.text(
-      'Die Gruppen sind noch nicht zugewiesen worden, sind Sie sich sicher?',
+      'Sind Sie sicher, dass Sie eine Partie zuweisen möchten? '
+      'Die Gruppen werden dann automatisch zugewiesen.',
     );
     if (unassignedGroupsPrompt.evaluate().isNotEmpty) {
       expect(unassignedGroupsPrompt, findsOneWidget);
