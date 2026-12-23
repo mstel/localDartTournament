@@ -78,6 +78,7 @@ class DirectorModeDefaults {
     this.tournamentsEnabled = true,
     this.tournamentScheduleMode = 'fixed_schedule',
     this.tournamentBoardAssignment = 'group',
+    this.scheduleDefaultsByStage = const {},
     this.tournamentAudio = DirectorAudioDefaults.defaults,
     this.tournamentPlayerInsights = false,
     this.leagueScheduleMode = 'fixed_schedule',
@@ -88,6 +89,7 @@ class DirectorModeDefaults {
   final bool tournamentsEnabled;
   final String tournamentScheduleMode;
   final String tournamentBoardAssignment;
+  final Map<String, DirectorScheduleDefault> scheduleDefaultsByStage;
   final DirectorAudioDefaults tournamentAudio;
   final bool tournamentPlayerInsights;
   final String leagueScheduleMode;
@@ -95,12 +97,13 @@ class DirectorModeDefaults {
   final DirectorAudioDefaults leagueAudio;
 
   static const defaults = DirectorModeDefaults();
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   DirectorModeDefaults copyWith({
     bool? tournamentsEnabled,
     String? tournamentScheduleMode,
     String? tournamentBoardAssignment,
+    Map<String, DirectorScheduleDefault>? scheduleDefaultsByStage,
     DirectorAudioDefaults? tournamentAudio,
     bool? tournamentPlayerInsights,
     String? leagueScheduleMode,
@@ -112,6 +115,8 @@ class DirectorModeDefaults {
         tournamentScheduleMode ?? this.tournamentScheduleMode,
     tournamentBoardAssignment:
         tournamentBoardAssignment ?? this.tournamentBoardAssignment,
+    scheduleDefaultsByStage:
+        scheduleDefaultsByStage ?? this.scheduleDefaultsByStage,
     tournamentAudio: tournamentAudio ?? this.tournamentAudio,
     tournamentPlayerInsights:
         tournamentPlayerInsights ?? this.tournamentPlayerInsights,
@@ -122,7 +127,7 @@ class DirectorModeDefaults {
 
   factory DirectorModeDefaults.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
-    if (version != null && version != schemaVersion) {
+    if (version != null && version != 1 && version != schemaVersion) {
       throw FormatException(
         'Turnierleiter-Standardwerte-Version $version wird nicht unterstützt.',
       );
@@ -142,6 +147,9 @@ class DirectorModeDefaults {
       tournamentBoardAssignment: DirectorScheduleModes.schedulingStrategy(
         tournament['boardAssignment'],
         scheduleMode,
+      ),
+      scheduleDefaultsByStage: _scheduleDefaultsFromJson(
+        tournament['scheduleDefaultsByStage'],
       ),
       tournamentAudio: DirectorAudioDefaults.fromJson(
         Map<String, dynamic>.from(tournament['audio'] as Map? ?? const {}),
@@ -167,6 +175,10 @@ class DirectorModeDefaults {
       'enabled': tournamentsEnabled,
       'scheduleMode': tournamentScheduleMode,
       'boardAssignment': tournamentBoardAssignment,
+      'scheduleDefaultsByStage': {
+        for (final entry in scheduleDefaultsByStage.entries)
+          entry.key: entry.value.toJson(),
+      },
       'audio': tournamentAudio.toJson(),
       'playerInsights': tournamentPlayerInsights,
     },
@@ -181,16 +193,59 @@ class DirectorModeDefaults {
   CreatedTournament applyToTournament(CreatedTournament tournament) {
     tournament
       ..directorModeEnabled = tournamentsEnabled
-      ..directorPlayOrderMode = tournamentScheduleMode
-      ..directorSchedulingStrategy = DirectorScheduleModes.schedulingStrategy(
-        tournamentBoardAssignment,
-        tournamentScheduleMode,
-      )
       ..showPlayerInsights = tournamentPlayerInsights
       ..tournamentSettings = tournamentAudio.applyTo(
         tournament.tournamentSettings,
       );
+    if (tournament.stages.isNotEmpty) {
+      applyScheduleForStage(tournament, tournament.activeStageIndex);
+    } else {
+      tournament
+        ..directorPlayOrderMode = tournamentScheduleMode
+        ..directorSchedulingStrategy = DirectorScheduleModes.schedulingStrategy(
+          tournamentBoardAssignment,
+          tournamentScheduleMode,
+        );
+    }
     return tournament;
+  }
+
+  /// Applies the matching director schedule default to one phase.
+  ///
+  /// Kratzer has its own schedule behavior and is intentionally left alone.
+  bool applyScheduleForStage(CreatedTournament tournament, int stageIndex) {
+    if (stageIndex < 0 ||
+        stageIndex >= tournament.stages.length ||
+        stageIndex >= tournament.runStages.length) {
+      return false;
+    }
+    final stage = tournament.stages[stageIndex];
+    final runStage = tournament.runStages[stageIndex];
+    final groupCount = runStage is GroupTournamentRunStage
+        ? runStage.groups.length
+        : stage.groupCount ?? stage.groupSizes.length;
+    final profile = DirectorScheduleModes.profileForStage(
+      stageType: stage.type,
+      groupPlayType: stage.groupPlayType,
+      groupCount: groupCount,
+    );
+    if (profile == null) return false;
+    final value =
+        scheduleDefaultsByStage[profile] ??
+        DirectorScheduleDefault(
+          scheduleMode: tournamentScheduleMode,
+          boardAssignment: tournamentBoardAssignment,
+        );
+    tournament
+      ..directorPlayOrderMode = value.scheduleMode
+      ..directorSchedulingStrategy =
+          DirectorScheduleModes.boardAssignmentForStage(
+            value: value.boardAssignment,
+            playOrderMode: value.scheduleMode,
+            stageType: stage.type,
+            groupCount: groupCount,
+          );
+    return true;
   }
 
   /// Applies the defaults to a newly created league/friendly match. The
@@ -206,6 +261,68 @@ class DirectorModeDefaults {
 
   static String _oneOf(Object? value, List<String> allowed, String fallback) =>
       allowed.contains(value) ? value! as String : fallback;
+
+  static Map<String, DirectorScheduleDefault> _scheduleDefaultsFromJson(
+    Object? value,
+  ) {
+    if (value == null) return const {};
+    if (value is! Map) {
+      throw const FormatException('Ungültige phasenspezifische Spielpläne.');
+    }
+    final result = <String, DirectorScheduleDefault>{};
+    for (final entry in value.entries) {
+      final key = entry.key.toString();
+      if (!DirectorScheduleModes.defaultProfiles.contains(key) ||
+          entry.value is! Map) {
+        throw const FormatException(
+          'Ungültige phasenspezifische Spielplan-Auswahl.',
+        );
+      }
+      result[key] = DirectorScheduleDefault.fromJson(
+        Map<String, dynamic>.from(entry.value as Map),
+      );
+    }
+    return Map.unmodifiable(result);
+  }
+}
+
+class DirectorScheduleDefault {
+  const DirectorScheduleDefault({
+    this.scheduleMode = DirectorScheduleModes.fixedSchedule,
+    this.boardAssignment = DirectorScheduleModes.group,
+  });
+
+  final String scheduleMode;
+  final String boardAssignment;
+
+  factory DirectorScheduleDefault.fromJson(Map<String, dynamic> json) {
+    final scheduleMode = json['scheduleMode'];
+    final boardAssignment = json['boardAssignment'];
+    if (![
+          DirectorScheduleModes.fixedSchedule,
+          DirectorScheduleModes.dynamicMode,
+        ].contains(scheduleMode) ||
+        ![
+          DirectorScheduleModes.group,
+          DirectorScheduleModes.global,
+        ].contains(boardAssignment)) {
+      throw const FormatException(
+        'Ungültige phasenspezifische Spielplan-Auswahl.',
+      );
+    }
+    return DirectorScheduleDefault(
+      scheduleMode: scheduleMode! as String,
+      boardAssignment: DirectorScheduleModes.schedulingStrategy(
+        boardAssignment,
+        scheduleMode as String,
+      ),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'scheduleMode': scheduleMode,
+    'boardAssignment': boardAssignment,
+  };
 }
 
 class DirectorModeDefaultsStorage {

@@ -34,6 +34,69 @@ class _DirectorModeDefaultsDialogState
   late DirectorModeDefaults _value = widget.initial;
   bool _saving = false;
 
+  Widget _scheduleProfileEditor(
+    String profile,
+    String label, {
+    bool allowGroupAssignment = false,
+  }) {
+    final current =
+        _value.scheduleDefaultsByStage[profile] ??
+        DirectorScheduleDefault(
+          scheduleMode: _value.tournamentScheduleMode,
+          boardAssignment: _value.tournamentBoardAssignment,
+        );
+    void update(DirectorScheduleDefault value) {
+      setState(
+        () => _value = _value.copyWith(
+          scheduleDefaultsByStage: {
+            ..._value.scheduleDefaultsByStage,
+            profile: value,
+          },
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          _dropdown<String>(
+            label: 'Spielplanmodus',
+            value: current.scheduleMode,
+            items: const [
+              ('fixed_schedule', 'Fester Spielplan'),
+              ('dynamic', 'Dynamisch'),
+            ],
+            onChanged: (mode) => update(
+              DirectorScheduleDefault(
+                scheduleMode: mode,
+                boardAssignment: current.boardAssignment,
+              ),
+            ),
+          ),
+          if (allowGroupAssignment &&
+              current.scheduleMode != DirectorScheduleModes.dynamicMode)
+            _dropdown<String>(
+              label: 'Boardzuweisung',
+              value: current.boardAssignment,
+              items: const [
+                ('group', 'Gruppenbasiert'),
+                ('global', 'Turnierweit optimiert'),
+              ],
+              onChanged: (assignment) => update(
+                DirectorScheduleDefault(
+                  scheduleMode: current.scheduleMode,
+                  boardAssignment: assignment,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
@@ -89,39 +152,34 @@ class _DirectorModeDefaultsDialogState
                                 ),
                               ),
                       ),
-                      _dropdown<String>(
-                        label: 'Spielplanmodus',
-                        value: _value.tournamentScheduleMode,
-                        items: const [
-                          ('fixed_schedule', 'Fester Spielplan'),
-                          ('dynamic', 'Dynamisch'),
-                        ],
-                        onChanged: (mode) => setState(
-                          () => _value = _value.copyWith(
-                            tournamentScheduleMode: mode,
-                            tournamentBoardAssignment:
-                                DirectorScheduleModes.schedulingStrategy(
-                                  _value.tournamentBoardAssignment,
-                                  mode,
-                                ),
-                          ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Die Voreinstellung richtet sich nach der Phase. Bei Phasenwechseln wird der passende Spielplanmodus aktiviert.',
                         ),
                       ),
-                      if (_value.tournamentScheduleMode !=
-                          DirectorScheduleModes.dynamicMode)
-                        _dropdown<String>(
-                          label: 'Boardzuweisung',
-                          value: _value.tournamentBoardAssignment,
-                          items: const [
-                            ('group', 'Gruppenbasiert'),
-                            ('global', 'Turnierweit optimiert'),
-                          ],
-                          onChanged: (mode) => setState(
-                            () => _value = _value.copyWith(
-                              tournamentBoardAssignment: mode,
-                            ),
-                          ),
-                        ),
+                      _scheduleProfileEditor(
+                        DirectorScheduleModes.groupsSingle,
+                        'Gruppenphase · eine Gruppe',
+                      ),
+                      _scheduleProfileEditor(
+                        DirectorScheduleModes.groupsMultiple,
+                        'Gruppenphase · mehrere Gruppen',
+                        allowGroupAssignment: true,
+                      ),
+                      _scheduleProfileEditor(
+                        DirectorScheduleModes.swissSingle,
+                        'Schweizer System · eine Gruppe',
+                      ),
+                      _scheduleProfileEditor(
+                        DirectorScheduleModes.swissMultiple,
+                        'Schweizer System · mehrere Gruppen',
+                        allowGroupAssignment: true,
+                      ),
+                      _scheduleProfileEditor(
+                        DirectorScheduleModes.knockout,
+                        'KO-Phase',
+                      ),
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Player Insights anzeigen'),

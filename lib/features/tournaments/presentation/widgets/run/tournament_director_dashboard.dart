@@ -14,6 +14,7 @@ import '../../../application/tournament_timing.dart';
 import '../../../application/tournament_audio_announcement_service.dart';
 import '../../../application/result_entry_performance_trace.dart';
 import '../../../domain/tournament_models.dart';
+import '../../../domain/director_schedule_modes.dart';
 import 'tournament_timing_panel.dart';
 import 'tournament_second_screen_view.dart';
 import 'recommended_matches_table.dart';
@@ -1152,6 +1153,33 @@ class _TournamentDirectorDashboardState
     'director_dashboard_build',
     () => _build(context),
   );
+
+  String _scheduleModeLabel() {
+    final tournament = widget.tournament;
+    final mode = tournament.directorPlayOrderMode;
+    final playOrderLabel = DirectorScheduleModes.playOrderLabel(mode);
+    if (mode == DirectorScheduleModes.dynamicMode) return playOrderLabel;
+    final stageIndex = widget.activeStage;
+    if (stageIndex < 0 ||
+        stageIndex >= tournament.stages.length ||
+        stageIndex >= tournament.runStages.length) {
+      return playOrderLabel;
+    }
+    final stage = tournament.stages[stageIndex];
+    final runStage = tournament.runStages[stageIndex];
+    if (runStage is! GroupTournamentRunStage ||
+        runStage.groups.length < 2 ||
+        !DirectorScheduleModes.allowsGroupBoardAssignment(stage.type)) {
+      return playOrderLabel;
+    }
+    final assignment = DirectorScheduleModes.strategyForStage(
+      tournament.directorSchedulingStrategy,
+      mode,
+      stage.type,
+    );
+    return '$playOrderLabel · '
+        '${DirectorScheduleModes.boardAssignmentLabel(assignment)}';
+  }
 
   Widget _build(BuildContext context) {
     final t = widget.tournament;
@@ -2300,12 +2328,12 @@ class _TournamentDirectorDashboardState
                 initiallyExpanded: false,
                 tilePadding: EdgeInsets.zero,
                 title: Text(
-                  'Spielplan',
+                  'Spielplan · ${_scheduleModeLabel()}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 children: [
                   _matchQueue(
-                    'Spielplan',
+                    'Spielplan · ${_scheduleModeLabel()}',
                     displayedDirectorPlan,
                     showTitle: false,
                     emptyMessage:
@@ -2341,7 +2369,7 @@ class _TournamentDirectorDashboardState
               runSpacing: 8,
               children: [
                 Text(
-                  'Spielplan',
+                  'Spielplan · ${_scheduleModeLabel()}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 if (isKratzerStage)

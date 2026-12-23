@@ -12,6 +12,7 @@ import 'package:dart_tournament_manager/features/settings/data/kratzer_defaults_
 import 'package:dart_tournament_manager/features/settings/data/second_screen_layout_defaults_storage.dart';
 import 'package:dart_tournament_manager/features/settings/data/planning_settings_storage.dart';
 import 'package:dart_tournament_manager/features/tournaments/data/tournament_storage.dart';
+import 'package:dart_tournament_manager/features/tournaments/domain/director_schedule_modes.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/group_tie_breaker_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/player_insight_preferences.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/tournament_flow_priority_preferences.dart';
@@ -132,6 +133,12 @@ void main() {
           tournamentsEnabled: false,
           tournamentScheduleMode: 'fixed_schedule',
           tournamentBoardAssignment: 'global',
+          scheduleDefaultsByStage: {
+            DirectorScheduleModes.swissMultiple: DirectorScheduleDefault(
+              scheduleMode: 'fixed_schedule',
+              boardAssignment: 'group',
+            ),
+          },
           tournamentPlayerInsights: true,
         ),
       );
@@ -244,6 +251,12 @@ void main() {
       expect(
         (await const DirectorModeDefaultsStorage().load()).tournamentsEnabled,
         isFalse,
+      );
+      expect(
+        (await const DirectorModeDefaultsStorage().load())
+            .scheduleDefaultsByStage[DirectorScheduleModes.swissMultiple]
+            ?.boardAssignment,
+        'group',
       );
       expect((await planning.load()).minutes501DoubleOut, 3.5);
       final restoredSearchDefaults = await planning.loadSearchDefaults();

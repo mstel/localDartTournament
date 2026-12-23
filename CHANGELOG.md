@@ -1,4 +1,10 @@
 
+# 6.0.4+211
+
+- **Tabellen & Zwischenstände:** Die Aktionen in *Übersicht* und *Leitung* öffnen jetzt eine fokussierte Tabellenansicht statt der Zweitmonitor-Widgets.
+- **Spielplanmodus:** *Übersicht* und *Leitung* zeigen am Spielplan den aktiven Modus an. Die Standardwerte lassen sich getrennt für Gruppen-, Swiss- und KO-Phasen sowie für Einzel- und Mehrgruppenphasen festlegen; bei Phasenwechseln wird die passende Einstellung aktiviert. Unzulässige gruppenbasierte Boardzuweisung wird auf turnierweit optimiert normalisiert.
+- **Zweitmonitor:** Das separate Fenster wird beim Schließen kontrolliert beendet. Veraltete Prozess-Exit-Meldungen können einen unmittelbar erneut geöffneten Zweitmonitor nicht mehr zurücksetzen.
+
 # 6.0.3+210
 
 - **Spider-Chart & 10-Spiele-Schwelle:** Im Leistungsprofil wird die Anzahl der gewerteten Spiele angezeigt. Spieler unter 10 gewerteten Partien (`stats.matches` bzw. Monats-Matches) werden strikt auf höchstens `0.5` (50 %-Mittellinie) und nicht über den Vereinsdurchschnitt gedeckelt – auch wenn der Vereinsdurchschnitt durch wenige Vergleichswerte höher liegt.

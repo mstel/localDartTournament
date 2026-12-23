@@ -62,6 +62,8 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
   bool _savingKratzerHandicapSettings = false;
   Process? _secondScreenProcess;
   bool _secondScreenFallbackActive = false;
+  bool _openingSecondScreen = false;
+  int _secondScreenLaunchGeneration = 0;
   Timer? _secondScreenInfoPollTimer;
   bool _secondScreenInfoVisible = false;
   bool _secondScreenDetected = false;
@@ -190,6 +192,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         child: TournamentSecondScreenView(
           tournament: widget.tournament,
           isStandaloneWindow: true,
+          standingsOnly: true,
           onClose: () => Navigator.of(context).pop(),
         ),
       ),
@@ -2097,6 +2100,18 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
   }
 
+  Future<void> _applyScheduleDefaultsForStageIndex(int index) async {
+    final defaults = await const DirectorModeDefaultsStorage().load();
+    if (!mounted) return;
+    setState(() {
+      if (!defaults.applyScheduleForStage(widget.tournament, index)) {
+        _syncBoardAssignmentForStageIndex(index);
+      }
+      _reinitializeFixedSchedule();
+      _initializeGlobalWaitlist();
+    });
+  }
+
   Future<void> _setDirectorSchedulingStrategy(String strategy) async {
     if (strategy == DirectorScheduleModes.group &&
         !_activeStageAllowsGroupBoardAssignment()) {
@@ -2305,6 +2320,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       _secondScreenDetected;
 
   Future<void> _openSecondScreen() async {
+    if (_openingSecondScreen ||
+        _secondScreenProcess != null ||
+        _secondScreenFallbackActive) {
+      return;
+    }
+    final launchGeneration = ++_secondScreenLaunchGeneration;
+    setState(() => _openingSecondScreen = true);
     try {
       // `ProcessStartMode.detached` stellt keinen `exitCode` bereit; der
       // Zugriff darauf wirft eine StateError und lässt den Fallback fälschlich
@@ -2319,12 +2341,20 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       unawaited(process.stdin.close());
       unawaited(process.stdout.drain<void>());
       unawaited(process.stderr.drain<void>());
-      if (!mounted) return;
+      if (!mounted) {
+        process.kill();
+        return;
+      }
       setState(() {
         _secondScreenProcess = process;
+        _openingSecondScreen = false;
       });
       _startSecondScreenInfoPolling();
-      unawaited(process.exitCode.then((_) => _handleSecondScreenClosed()));
+      unawaited(
+        process.exitCode.then(
+          (_) => _handleSecondScreenClosed(launchGeneration),
+        ),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -2334,7 +2364,10 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _secondScreenFallbackActive = true);
+      setState(() {
+        _openingSecondScreen = false;
+        _secondScreenFallbackActive = true;
+      });
       _startSecondScreenInfoPolling();
       await showDialog<void>(
         context: context,
@@ -2347,7 +2380,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       );
       if (!mounted) return;
       setState(() => _secondScreenFallbackActive = false);
-      await _handleSecondScreenClosed();
+      await _handleSecondScreenClosed(launchGeneration);
     }
   }
 
@@ -2402,11 +2435,15 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     }
   }
 
-  Future<void> _handleSecondScreenClosed() async {
-    if (!mounted) return;
+  Future<void> _handleSecondScreenClosed(int launchGeneration) async {
+    if (!mounted || launchGeneration != _secondScreenLaunchGeneration) return;
+    _secondScreenInfoPollTimer?.cancel();
+    _secondScreenInfoPollTimer = null;
     setState(() {
       _secondScreenProcess = null;
       _secondScreenFallbackActive = false;
+      _openingSecondScreen = false;
+      _secondScreenDetected = false;
       _secondScreenInfoVisible = false;
     });
     final request = widget.tournament.secondScreenTournamentInfo;
@@ -3238,9 +3275,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
               final buttons = <Widget>[
                 FilledButton.icon(
                   key: const ValueKey('second-screen-open'),
-                  onPressed: _openSecondScreen,
+                  onPressed: _openingSecondScreen ? null : _openSecondScreen,
                   icon: const Icon(Icons.open_in_new),
-                  label: const Text('Infobildschirm öffnen'),
+                  label: Text(
+                    _openingSecondScreen
+                        ? 'Infobildschirm wird geöffnet …'
+                        : 'Infobildschirm öffnen',
+                  ),
                 ),
                 FilledButton.tonalIcon(
                   key: const ValueKey('second-screen-info-toggle'),
@@ -11343,11 +11384,13 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
       if (hasPhaseAfterCompletion) {
         _activeStageIndex++;
-        _syncBoardAssignmentForStageIndex(_activeStageIndex);
       }
       _viewStageIndex = _activeStageIndex;
       _ensureRunningRulesDraft();
     });
+    if (hasPhaseAfterCompletion) {
+      await _applyScheduleDefaultsForStageIndex(_activeStageIndex);
+    }
     _advanceKnockoutWinners();
     try {
       await _saveTournamentProgress(
@@ -11432,6 +11475,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
         }
       }
     });
+    await _applyScheduleDefaultsForStageIndex(previousStageIndex);
     _advanceKnockoutWinners(startStageIndex: previousStageIndex);
     _ensureGroupDeciders(startStageIndex: previousStageIndex);
     await _saveTournamentProgress(

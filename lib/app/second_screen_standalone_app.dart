@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io' show Platform, exit;
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'app_theme.dart';
 import 'theme_controller.dart';
@@ -270,7 +271,15 @@ class _SecondScreenStandalonePageState
     if (Platform.isAndroid || Platform.isIOS) {
       SystemNavigator.pop();
     } else {
-      exit(0);
+      unawaited(_closeDesktopWindow());
     }
+  }
+
+  Future<void> _closeDesktopWindow() async {
+    final tournamentId = _tournament?.id;
+    if (tournamentId != null && tournamentId.isNotEmpty) {
+      await SecondScreenSessionRegistry.clear(tournamentId);
+    }
+    await windowManager.close();
   }
 }

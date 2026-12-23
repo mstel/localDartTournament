@@ -17,6 +17,20 @@ class DirectorScheduleModes {
   static const group = 'group';
   static const global = 'global';
 
+  static const groupsSingle = 'groups_single';
+  static const groupsMultiple = 'groups_multiple';
+  static const swissSingle = 'swiss_single';
+  static const swissMultiple = 'swiss_multiple';
+  static const knockout = 'knockout';
+
+  static const defaultProfiles = [
+    groupsSingle,
+    groupsMultiple,
+    swissSingle,
+    swissMultiple,
+    knockout,
+  ];
+
   static String playOrderMode(Object? value) => switch (value) {
     'fixed_order' || fixedSchedule => fixedSchedule,
     _ => dynamicMode,
@@ -39,6 +53,40 @@ class DirectorScheduleModes {
   /// könnten. Dort ist nur die turnierweite Zuweisung zulässig.
   static bool allowsGroupBoardAssignment(String stageType) =>
       !isKnockoutStageType(stageType);
+
+  static String? profileForStage({
+    required String stageType,
+    required String groupPlayType,
+    required int groupCount,
+  }) {
+    if (stageType == 'kratzer') return null;
+    if (stageType == 'groups' || stageType == 'swiss') {
+      final isSwiss = stageType == 'swiss' || groupPlayType == 'swiss';
+      if (isSwiss) return groupCount > 1 ? swissMultiple : swissSingle;
+      return groupCount > 1 ? groupsMultiple : groupsSingle;
+    }
+    if (isKnockoutStageType(stageType) ||
+        stageType == 'qualification_playoff') {
+      return knockout;
+    }
+    return null;
+  }
+
+  static String boardAssignmentForStage({
+    required Object? value,
+    required String playOrderMode,
+    required String stageType,
+    required int groupCount,
+  }) {
+    final strategy = strategyForStage(value, playOrderMode, stageType);
+    return strategy == group && groupCount < 2 ? global : strategy;
+  }
+
+  static String playOrderLabel(String value) =>
+      playOrderMode(value) == fixedSchedule ? 'Fester Spielplan' : 'Dynamisch';
+
+  static String boardAssignmentLabel(String value) =>
+      value == group ? 'Gruppenbasiert' : 'Turnierweit optimiert';
 
   /// Normalisiert die Boardzuweisung für die aktive Phase. Beim Wechsel in
   /// eine KO-Phase wird `group` deshalb automatisch auf `global` korrigiert.

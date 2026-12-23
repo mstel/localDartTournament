@@ -118,6 +118,60 @@ void main() {
     );
   });
 
+  testWidgets('standings-only display contains no monitor widgets', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final players = [
+      TournamentPlayer.generated(1).copyWith(name: 'Teilnehmer 1'),
+      TournamentPlayer.generated(2).copyWith(name: 'Teilnehmer 2'),
+    ];
+    final group = TournamentGroup(
+      name: 'Gruppe A',
+      playType: 'round_robin',
+      players: players,
+      matches: const [],
+    );
+    final tournament = CreatedTournament(
+      name: 'Standings only',
+      players: players,
+      stages: const [
+        TournamentStage(name: 'Gruppenphase', type: 'groups', groupCount: 1),
+      ],
+      runStages: [
+        GroupTournamentRunStage(
+          name: 'Gruppenphase',
+          groupPlayType: 'round_robin',
+          groups: [group],
+          qualificationPlan: null,
+          tieBreakers: const [],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentSecondScreenView(
+          tournament: tournament,
+          isStandaloneWindow: true,
+          standingsOnly: true,
+          storage: _MemoryTournamentStorage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tabellen & Zwischenstände'), findsOneWidget);
+    expect(find.byType(DataTable), findsOneWidget);
+    expect(find.text('TV-LIVE-ÜBERSICHT'), findsNothing);
+    expect(find.text('Nächste Partien · Vorschläge'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Kratzer matches render in the monitor schedule', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;

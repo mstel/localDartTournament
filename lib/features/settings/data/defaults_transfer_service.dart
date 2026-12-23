@@ -464,7 +464,8 @@ class DefaultsTransferService {
   }
 
   void _validateDirector(Map<String, dynamic> json) {
-    if (json['version'] != DirectorModeDefaults.schemaVersion) {
+    if (json['version'] != 1 &&
+        json['version'] != DirectorModeDefaults.schemaVersion) {
       throw const FormatException('Unbekannte Turnierleiter-Standardwerte.');
     }
     final tournaments = _object(json['tournaments'], 'Turnierleitermodus');

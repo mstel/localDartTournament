@@ -199,6 +199,7 @@ class TournamentSecondScreenView extends StatefulWidget {
     this.isStandaloneWindow = false,
     this.onClose,
     this.showNextStagePreviewInitially = false,
+    this.standingsOnly = false,
     this.showDrawMethodInNextStagePreview = true,
     this.forecastService,
     this.storage,
@@ -209,6 +210,7 @@ class TournamentSecondScreenView extends StatefulWidget {
   final bool isStandaloneWindow;
   final VoidCallback? onClose;
   final bool showNextStagePreviewInitially;
+  final bool standingsOnly;
   final bool showDrawMethodInNextStagePreview;
   final GroupAdvancementForecastService? forecastService;
   final TournamentStorage? storage;
@@ -1754,6 +1756,41 @@ class _TournamentSecondScreenViewState
     final activeStage = t.runStages.isNotEmpty
         ? t.runStages[activeIndex]
         : null;
+
+    if (widget.standingsOnly) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Tabellen & Zwischenstände'),
+          actions: [
+            if (widget.onClose != null)
+              IconButton(
+                tooltip: 'Schließen',
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close),
+              ),
+          ],
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1400),
+                child: _buildStandingsPanel(
+                  context,
+                  t,
+                  activeStage,
+                  full: true,
+                  expand: false,
+                  showHeader: false,
+                  showGroupAssignmentNotice: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final allMatches = TournamentTiming.matches(t);
     final playedMatches = allMatches
@@ -5182,6 +5219,7 @@ class _TournamentSecondScreenViewState
     bool full = false,
     bool expand = true,
     bool showHeader = true,
+    bool showGroupAssignmentNotice = true,
   }) {
     // Liga/Freundschaft hat keine Turnierphase, sondern die Mannschaften als
     // Datenquelle. Die Prüfung muss deshalb vor der aktiven Phase stehen.
@@ -5259,7 +5297,7 @@ class _TournamentSecondScreenViewState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ?_buildGroupAssignmentNotice(context),
+          if (showGroupAssignmentNotice) ?_buildGroupAssignmentNotice(context),
           if (showHeader) ...[
             Row(
               children: [
