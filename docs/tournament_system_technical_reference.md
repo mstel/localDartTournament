@@ -88,7 +88,7 @@ die Playoff-Partien überspringen.
 | `countsForRanking`, `rankingIds` | Steuert, ob Ergebnisse in eine lokale Rangliste einfließen. Das Modell persistiert höchstens eine Ranglisten-ID. Wertung ist für Team- und Kratzer-Turniere in der Creation-UI deaktiviert. |
 | `tieBreakEloRatings` | Snapshot für Elo-Tie-Breaker; wird nicht mit der aktuellen Elo nach dem Turnier ersetzt. |
 | `tournamentSettings` | Rückstandshinweise, Audio/Ansagen, Signalton und optionales Live-Web-Opt-in; diese Werte verändern keine Matchresultate. |
-| Director-/Schedule-Einstellungen | Dynamische oder feste Reihenfolge, Gruppenzuordnung zu Boards, globale Warteliste und manuelle Spielreihenfolge. |
+| Director-/Schedule-Einstellungen | Turnierbezogener dynamischer/fester Modus, Boardzuweisung, globale Warteliste und manuelle Spielreihenfolge. App-weite phasenabhängige Standardwerte liegen getrennt in versionierten Benutzereinstellungen (siehe Abschnitt 11). |
 | `secondScreenLayouts`, `secondScreenDefaultLayouts` | Benutzerdefinierte und phasenbezogene Zweitmonitor-Layouts. |
 | `plannedMinimumMinutes`, `plannedMinutes`, `plannedMatches`, `planningParameterSnapshot` | Gespeicherte Schätzwerte und die Parameterbasis, mit der diese berechnet wurden. Sie sind keine nachträgliche Garantie tatsächlicher Dauer/Partien. |
 | Start/Ende/Pause, `activeStageIndex`, abgeschlossene Phasen | Laufstatus und Zeitmessung; getrennt von Phasenkonfiguration und tatsächlichen Matchdaten. |
@@ -577,6 +577,29 @@ Der Spielplan unterstützt drei maßgebliche Modi:
 - **Fest – turnierweit:** gespeicherte Gesamt-Reihenfolge als Empfehlung;
   vorgezogene Partien sind möglich, ohne die restliche Reihenfolge zu löschen.
 
+### Phasenabhängige Spielplan-Standardwerte
+
+`DirectorModeDefaults` speichert app-weite Leitungsvorgaben in den
+Benutzereinstellungen. Schema v2 ergänzt `scheduleDefaultsByStage` mit
+separaten Profilen für Gruppen- und Swiss-Phasen mit einer bzw. mehreren
+Gruppen sowie KO-Phasen. `DirectorScheduleModes.profileForStage` bestimmt das
+Profil aus Phasentyp und tatsächlicher Gruppenzahl. Die passende Vorgabe wird
+beim Anwenden der Einstellungen auf ein Turnier sowie beim Phasenwechsel und
+beim Wiederöffnen einer Phase aktiviert. Kratzer bleibt von diesen Profilen
+ausgenommen und behält seine eigene Spielplanlogik.
+
+Gruppenbasierte Boardzuweisung ist nur bei festen Spielplänen mit mehreren
+Gruppen verfügbar. Einzelgruppen- und KO-Phasen normalisieren eine ungültige
+Gruppenzuweisung zu „turnierweit optimiert“; im dynamischen Modus wird keine
+Boardzuweisung verwendet. Übersicht und Leitung zeigen den aktiven
+Spielplanmodus am Spielplan an.
+
+Ältere Benutzereinstellungen und Backups mit Schema v1 bleiben importierbar.
+Fehlt darin ein phasenspezifisches Profil, dienen die bisherigen globalen
+Spielplan- und Boardzuweisungswerte als Fallback. Neue Backups enthalten die
+Profile aus `scheduleDefaultsByStage`; der Turnier-JSON-Schemastand wird dadurch
+nicht geändert.
+
 Verfügbare Hinweise können Teilnehmer- und Gruppenrückstand, Spielfortschritt,
 Wartezeit und verfügbare Matches berücksichtigen. Schwellenwerte,
 prozentbasierter Gruppenvergleich, Sprachausgabe, Namensformat, Vorlesen
@@ -748,6 +771,16 @@ sind eigene persistierbare Zweitmonitor-Anfragen/Aktivitäten. Sie sind von
 den Layout-Widgets zu unterscheiden: ein Layout bestimmt dauerhafte Inhalte,
 eine Anfrage/Animation ist ein zeitweiliges Ereignis.
 
+Die Aktion „Tabellen & Zwischenstände“ aus Übersicht oder Leitung öffnet
+dieselbe Tabellen-/Zwischenstandslogik in einem fokussierten
+`standingsOnly`-Modus. Diese Ansicht rendert nicht die übrigen
+Zweitmonitor-Widgets. Das separate Desktopfenster wird mit einer überwachten
+Prozessreferenz gestartet; ein Öffnungs-Guard verhindert parallele Starts.
+Beim Schließen löscht das Fenster seinen Herzschlag und wird regulär über den
+Window-Manager geschlossen. Eine Startgeneration schützt die Hauptansicht
+davor, dass ein verspätetes Prozess-Exit-Ereignis eine neu geöffnete Anzeige
+als geschlossen markiert.
+
 Zusätzlich existiert eine optionale, schlanke Live-Webansicht. Die HTML-Seite
 wird über GitHub Pages ausgeliefert; die Live-Daten liegen als
 Capability-geschützter Datensatz in `live_publications` (Supabase-Datenbank +
@@ -807,11 +840,13 @@ weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `6.0.3+210`; die Windows-Upgrade-Abnahme
+- `pubspec.yaml` Zielversion: `6.0.4+211`; die Windows-Upgrade-Abnahme
   (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`) ist erfolgreich
   abgenommen, der Zielstand ist veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `3`.
+- `DirectorModeDefaults`-Schema: `2`; Backups/Transfers akzeptieren weiterhin
+  Schema v1 und verwenden für dort fehlende Phasenprofile die globalen Werte.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
 
 Eine Änderung an `TournamentStage` allein aktualisiert nicht automatisch alte
@@ -847,6 +882,9 @@ Es existieren gezielte Tests, unter anderem:
 - `test/tournament_second_screen_test.dart`,
   `test/responsive_pages_test.dart`, `test/adaptive_layout_test.dart`:
   Zweitmonitor und responsive Oberflächen.
+- `test/director_schedule_modes_test.dart`,
+  `test/defaults_transfer_service_test.dart`: Phasenprofile, unzulässige
+  Boardzuweisungen, v1-Kompatibilität und Backup-Rundlauf der neuen Defaults.
 
 Ein Test, der einzelne Beispiele abdeckt, beweist nicht automatisch das
 Verhalten jeder Kombination aus Format, Gruppenart, Qualifikationsstatus,
