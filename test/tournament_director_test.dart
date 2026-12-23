@@ -147,7 +147,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Spielplan'), findsOneWidget);
+      expect(find.textContaining('Spielplan ·'), findsOneWidget);
       expect(
         find.text('Noch keine Begegnungen für die aktuelle Runde erstellt.'),
         findsNothing,
@@ -177,7 +177,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Spielplan'), findsNothing);
+      expect(find.textContaining('Spielplan ·'), findsNothing);
       expect(find.text('Neue Begegnungen erstellen'), findsOneWidget);
       expect(find.text('Automatisch neu paaren'), findsOneWidget);
       expect(find.text('Spielplan neu berechnen'), findsNothing);
@@ -194,7 +194,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RecommendedMatchesTable), findsOneWidget);
     expect(find.text('Vollständigen Spielplan öffnen'), findsNothing);
-    expect(find.text('Spielplan'), findsOneWidget);
+    expect(find.textContaining('Spielplan ·'), findsOneWidget);
     expect(find.byTooltip('Ergebnis eintragen'), findsNothing);
     expect(find.textContaining('Begegnungen in dieser Phase'), findsOneWidget);
     expect(find.textContaining(' gesamt'), findsOneWidget);
@@ -635,7 +635,7 @@ void main() {
         );
         expect(find.textContaining('1/15 gesamt'), findsOneWidget);
         expect(find.textContaining('Uhrzeit:'), findsNothing);
-        expect(find.text('Spielplan'), findsOneWidget);
+        expect(find.textContaining('Spielplan ·'), findsOneWidget);
         expect(
           find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
           findsOneWidget,
@@ -1295,7 +1295,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final upcoming = find
-        .ancestor(of: find.text('Spielplan'), matching: find.byType(Card))
+        .ancestor(
+          of: find.textContaining('Spielplan ·'),
+          matching: find.byType(Card),
+        )
         .first;
     expect(
       find.descendant(

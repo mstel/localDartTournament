@@ -2482,7 +2482,7 @@ void main() {
     await selectTournamentDashboard(tester);
 
     expect(find.text('Neues Turnier (Normales Turnier)'), findsOneWidget);
-    expect(find.text('Spielplan'), findsOneWidget);
+    expect(find.textContaining('Spielplan ·'), findsOneWidget);
     expect(
       find.text('Live Ticker - Zuletzt beendete Matches & Neuigkeiten'),
       findsOneWidget,

@@ -11384,6 +11384,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
       }
       if (hasPhaseAfterCompletion) {
         _activeStageIndex++;
+        widget.tournament.activeStageIndex = _activeStageIndex;
       }
       _viewStageIndex = _activeStageIndex;
       _ensureRunningRulesDraft();
@@ -11453,6 +11454,7 @@ class _TournamentRunPageState extends State<_LiveTournamentRunPage>
     final previousStageIndex = _activeStageIndex - 1;
     setState(() {
       _activeStageIndex = previousStageIndex;
+      widget.tournament.activeStageIndex = previousStageIndex;
       _viewStageIndex = previousStageIndex;
       _ensureRunningRulesDraft();
       _completedStageIndexes.removeWhere((i) => i >= previousStageIndex);
