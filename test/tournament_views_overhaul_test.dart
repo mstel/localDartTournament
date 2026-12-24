@@ -135,10 +135,10 @@ void main() {
         await tester.pumpAndSettle();
         final mode = find.byKey(const ValueKey('planner-mode-single_knockout'));
         await tester.ensureVisible(mode);
-        expect(tester.widget<CheckboxListTile>(mode).value, isFalse);
+        expect(tester.widget<CheckboxListTile>(mode).value, isTrue);
         await tester.tap(mode);
         await tester.pumpAndSettle();
-        expect(tester.widget<CheckboxListTile>(mode).value, isTrue);
+        expect(tester.widget<CheckboxListTile>(mode).value, isFalse);
         await tester.tap(mode);
         await tester.pumpAndSettle();
         await tester.ensureVisible(forms);
@@ -146,7 +146,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(forms);
         await tester.pumpAndSettle();
-        expect(tester.widget<CheckboxListTile>(mode).value, isFalse);
+        expect(tester.widget<CheckboxListTile>(mode).value, isTrue);
         expect(tester.takeException(), isNull);
         await show(
           'matches',

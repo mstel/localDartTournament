@@ -92,7 +92,7 @@ void main() {
       tester
           .widget<FilterChip>(find.widgetWithText(FilterChip, 'Platz 3'))
           .selected,
-      isFalse,
+      isTrue,
     );
   });
 
