@@ -636,7 +636,7 @@ void main() {
           .toSet();
       expect(
         multiGroupTargets,
-        {8},
+        containsAll([4, 8]),
         reason: '14 players on 4 boards must advance two players per board.',
       );
       for (final stage in groupStages.where(
@@ -790,4 +790,75 @@ void main() {
       expect(isPlanningFormatProgressionAllowed(bo5, bo5), isTrue);
     },
   );
+
+  test('9-player automatic final candidates prefer clean Top 4', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 9,
+        boards: 4,
+        minimumMatchesPerPlayer: 1,
+        minimumMinutes: 150,
+        maximumMinutes: 210,
+        targetMinutes: 180,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 1,
+        exactGroupCount: true,
+        maximumStages: 2,
+        requireGroupPhase: true,
+        enabledModes: {'groups:round_robin', 'single_knockout'},
+      ),
+      allResults: true,
+    );
+
+    expect(results, isNotEmpty);
+    final knockoutCandidates = results
+        .map(
+          (suggestion) => suggestion.configurations.where(
+            (stage) => stage.type.contains('knockout'),
+          ),
+        )
+        .expand((stages) => stages)
+        .map((stage) => stage.knockoutParticipantCount)
+        .whereType<int>()
+        .toSet();
+    expect(knockoutCandidates, isNot(contains(2)));
+    expect(knockoutCandidates, isNot(contains(3)));
+    expect(knockoutCandidates, isNot(contains(5)));
+    expect(knockoutCandidates, contains(4));
+
+    final first = results.first;
+    expect(first.configurations.first.groupCount, 1);
+    expect(first.configurations.last.type, 'single_knockout');
+  });
+
+  test('KO never precedes a later group or Swiss stage', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 12,
+        boards: 4,
+        minimumMatchesPerPlayer: 0,
+        minimumMinutes: 0,
+        maximumMinutes: 100000,
+        targetMinutes: 180,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 2,
+        maximumStages: 3,
+        enabledModes: {'groups:round_robin', 'groups:swiss', 'single_knockout'},
+      ),
+      allResults: true,
+    );
+
+    for (final suggestion in results) {
+      final types = suggestion.configurations
+          .map((stage) => stage.type)
+          .toList();
+      for (var index = 0; index < types.length; index++) {
+        if (types[index].contains('knockout')) {
+          expect(index, types.length - 1);
+        }
+      }
+    }
+  });
 }

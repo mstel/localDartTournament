@@ -108,14 +108,24 @@ class FormatQualityEvaluator {
       final finalStage = knockoutStages.last;
       final finalParticipants =
           finalStage.knockoutParticipantCount ?? suggestion.participantCount;
-      if (finalParticipants >= 4 && finalParticipants < 8) {
-        finalSizeScore = 2;
+      if (finalParticipants == 2) {
+        finalSizeScore = 120;
+      } else if ([3, 5, 7].contains(finalParticipants)) {
+        finalSizeScore = 80;
+      } else if (finalParticipants == 4) {
+        finalSizeScore = 0;
       } else if (finalParticipants == 8) {
-        finalSizeScore = request.boards >= 4 ? 0 : 1;
+        finalSizeScore = request.boards >= 4 ? 1 : 3;
       } else if (finalParticipants == 16) {
-        finalSizeScore = request.boards >= 8 ? 0 : 2;
-      } else if (finalParticipants > 16) {
-        finalSizeScore = 6 + (finalParticipants - 16).toDouble();
+        finalSizeScore = request.boards >= 8 ? 2 : 5;
+      } else if (finalParticipants == 32) {
+        finalSizeScore = request.boards >= 16 ? 3 : 8;
+      } else if ([6, 10, 12].contains(finalParticipants)) {
+        finalSizeScore = 40;
+      } else if (finalParticipants > 32) {
+        finalSizeScore = 100 + (finalParticipants - 32).toDouble();
+      } else {
+        finalSizeScore = 30;
       }
     }
 

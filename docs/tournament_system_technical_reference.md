@@ -651,6 +651,13 @@ KO-Finale ab mindestens vier Teilnehmern erhalten Platz 3 standardmäßig als
 Platzierungsspiel; bestehende gespeicherte Phasen werden beim Laden nicht
 automatisch verändert.
 
+Reguläre automatische Finalfelder werden bei der Kandidatengenerierung auf
+Top 4, Top 8, Top 16 und Top 32 priorisiert. Ungerade oder kleine Felder wie
+Top 2/3/5/7 werden nicht als automatische Standardlösung erzeugt, wenn eine
+sinnvolle gerade Alternative möglich ist. Explizite manuelle Qualifikationszahlen
+bleiben harte Nutzerentscheidungen und werden in der Vorschlagsauswahl als
+Ausweichkonfiguration gekennzeichnet.
+
 Bei KO-/Mehrfachelimination und Kratzer kann eine Partieanzahl variabel sein;
 die Vorschau unterscheidet deshalb Minimum und Projektion. Für Swiss werden
 Rundenbarrieren und die konfigurierte Wartezeit berücksichtigt. Die

@@ -118,6 +118,14 @@ class ExpandedFormatPlanner {
               ? stage.copyWith(placementPlaces: const [3])
               : stage,
       ];
+      final terminalKnockout = evaluatedStages.lastOrNull;
+      if (terminalKnockout != null &&
+          terminalKnockout.type.contains('knockout') &&
+          terminalKnockout.knockoutParticipantCount != null &&
+          terminalKnockout.knockoutParticipantCount! > 1 &&
+          terminalKnockout.knockoutParticipantCount! < 4) {
+        return null;
+      }
       final estimates = evaluatedStages.map(estimate).toList();
       if (estimates.any((e) => e == null)) return null;
       TournamentFormatSuggestion? best;
@@ -227,7 +235,9 @@ class ExpandedFormatPlanner {
           if (minimum < request.minimumMatchesPerPlayer) {
             fits = false;
           } else if (request.targetMinutes != null) {
-            fits = true;
+            fits =
+                duration >= request.minimumMinutes &&
+                duration <= request.maximumMinutes;
           } else if (request.considerBestWorstCase) {
             final span = tempSuggestion.durationSpan;
             fits =
@@ -356,6 +366,23 @@ class ExpandedFormatPlanner {
               !isPreferredFinal) {
             continue;
           }
+          final stageTypes = path.map((stage) => stage.type).toList();
+          var phaseSequenceValid = true;
+          for (
+            var stageIndex = 0;
+            stageIndex < stageTypes.length;
+            stageIndex++
+          ) {
+            final isKo =
+                stageTypes[stageIndex].contains('knockout') ||
+                stageTypes[stageIndex] == 'kratzer';
+            if (!isKo) continue;
+            if (stageIndex != stageTypes.length - 1) {
+              phaseSequenceValid = false;
+              break;
+            }
+          }
+          if (!phaseSequenceValid) continue;
           final result = evaluate(path);
           if (result == null) continue;
           if (terminal) {
@@ -382,6 +409,9 @@ class ExpandedFormatPlanner {
         )
         .toList();
     ranked.sort((a, b) {
+      final aRegular = !a.isClosestAlternative;
+      final bRegular = !b.isClosestAlternative;
+      if (aRegular != bRegular) return aRegular ? -1 : 1;
       var comparison = a.formatPriority.compareTo(b.formatPriority);
       if (comparison != 0) return comparison;
       comparison = a.repeatMatchCount.compareTo(b.repeatMatchCount);
@@ -431,13 +461,17 @@ class ExpandedFormatPlanner {
       bracket *= 2;
     }
     final targets = {
-      1,
       if (manualQualifiers != null &&
-          manualQualifiers < n &&
-          manualQualifiers >= 1)
+          manualQualifiers >= 2 &&
+          manualQualifiers < n)
         manualQualifiers
-      else if (n >= 4)
-        n ~/ 2,
+      else
+        for (final cleanFinalSize in const [4, 8, 16, 32])
+          if (cleanFinalSize >= 4 &&
+              cleanFinalSize <= n &&
+              cleanFinalSize <= bracket)
+            cleanFinalSize,
+      if (manualQualifiers == null && n >= 2) 1,
     };
     for (final type in [
       'single_knockout',
@@ -518,6 +552,23 @@ class ExpandedFormatPlanner {
           }
         } else {
           final boardTarget = boards * 2;
+          final cleanFinalTargets = <int>{
+            for (final cleanFinalSize in const [4, 8, 16, 32])
+              if (cleanFinalSize < n) cleanFinalSize,
+          };
+          final cleanQualifierPlans = <(int, List<int>)>[];
+          for (final target in cleanFinalTargets) {
+            final fixed = List.generate(
+              groups,
+              (i) => target ~/ groups + (i < target % groups ? 1 : 0),
+            );
+            if (fixed.every((value) => value >= 1) &&
+                fixed.asMap().entries.every(
+                  (entry) => entry.value < sizes[entry.key],
+                )) {
+              cleanQualifierPlans.add((target, fixed));
+            }
+          }
           if (boardTarget <= n - 2) {
             // Fill both sides of every board, but never advance everybody.
             final fixed = List.generate(
@@ -527,6 +578,7 @@ class ExpandedFormatPlanner {
             qualifierPlans = [
               if (groups == 1) (1, List.filled(groups, 1)),
               (0, List.filled(groups, 0)),
+              ...cleanQualifierPlans,
               if (fixed.every((qualifiers) => qualifiers >= 1) &&
                   fixed.asMap().entries.every(
                     (entry) => entry.value < sizes[entry.key],
@@ -546,6 +598,7 @@ class ExpandedFormatPlanner {
                   min(sizes.last ~/ 2, sizes.last - 1),
               };
               qualifierPlans = [
+                ...cleanQualifierPlans,
                 for (final perGroup in qualifierOptions)
                   if (perGroup < sizes.last && groups * perGroup < n)
                     (groups * perGroup, List.filled(groups, perGroup)),

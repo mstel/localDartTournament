@@ -25,6 +25,15 @@ Eine eingegebene Gruppenzahl kann als harte exakte Vorgabe gesetzt werden. In
 diesem Modus werden keine Kandidaten mit einer anderen Gruppenzahl erzeugt.
 Ohne diese Auswahl bleibt die Gruppenzahl eine Obergrenze.
 
+Automatische Qualifikationszahlen werden bereits in der Kandidatengenerierung
+bevorzugt auf saubere Top-Felder begrenzt: regulär werden insbesondere Top 4,
+Top 8, Top 16 und Top 32 betrachtet. Top 2 wird nicht als normale KO-Finalphase
+erzeugt; Top 3, Top 5 und Top 7 erscheinen nicht als automatische Standardfelder,
+solange eine passende gerade Alternative existiert. Eine manuell gesetzte
+Qualifikationszahl bleibt eine explizite Nutzerentscheidung und kann als
+ausgewiesene Ausweichlösung gelten. Vorauswahl, Darstellung und Deduplizierung
+verwenden dieselbe Feldgrößenpräferenz.
+
 Bei der Spieldistanz stehen feste Distanzen und „Egal“ zur Verfügung. „Egal“
 bevorzugt Bo3/Bo5; Bo1 und Bo7/Bo9/Bo11 sind nachrangige Ausweichoptionen.
 Gruppenphase → KO kann beispielsweise Bo3 → Bo5 verwenden. Eine spätere Phase
