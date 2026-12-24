@@ -48,7 +48,8 @@ class _TournamentFormatPlannerDialogState
   final _manualQualifiers = TextEditingController();
   String? _manualQualifiersError;
   int _bestOfLegs = 3;
-  bool _lockLegsFormat = true;
+  bool _shortenLegsFormat = false;
+  bool _exactGroupCount = false;
   final _structureKey = GlobalKey<SportSettingsSectionState>();
   final _minimumMatches = TextEditingController(text: '3');
   // Duration fields: store as whole minutes to avoid decimal confusion
@@ -79,6 +80,8 @@ class _TournamentFormatPlannerDialogState
 
   bool _allowSets = false;
   bool _allowDraws = false;
+  TournamentPlanningParameters _planningParameters =
+      const TournamentPlanningParameters();
   bool _requireGroupPhase = false;
   int _maximumStages = 2;
   int _maximumLives = 5;
@@ -86,10 +89,12 @@ class _TournamentFormatPlannerDialogState
   String? _preferredFinalStage;
   bool _allowEloSeeding = false;
   String _knockoutSeedingMode = 'cross';
-  final Set<int> _knockoutPlacementPlaces = {};
+  final Set<int> _knockoutPlacementPlaces = {3};
   final Set<String> _enabledModes = {
     'groups:round_robin',
     'groups:double_round_robin',
+    'groups:swiss',
+    'single_knockout',
   };
 
   static const _modeDescriptions = <String, String>{
@@ -341,6 +346,8 @@ class _TournamentFormatPlannerDialogState
           1,
           4,
         );
+    _bestOfLegs = searchDefaults.legsSelection;
+    _shortenLegsFormat = searchDefaults.shortenLegsFormat;
     _preferredFinalStage =
         widget.initialPreferredFinalStage ?? searchDefaults.preferredFinalStage;
     _requireGroupPhase =
@@ -349,7 +356,7 @@ class _TournamentFormatPlannerDialogState
     final gameFormat = widget.initialGameFormat;
     if (gameFormat != null) {
       _bestOfLegs = gameFormat.bestOfLegs;
-      _lockLegsFormat = true;
+      _shortenLegsFormat = false;
       _x01Selection = '${gameFormat.x01Score}';
       _checkoutType = gameFormat.doubleIn
           ? 'double_in_out'
@@ -407,7 +414,8 @@ class _TournamentFormatPlannerDialogState
     _maximumGroups.text,
     _manualQualifiers.text,
     _bestOfLegs,
-    _lockLegsFormat,
+    _shortenLegsFormat,
+    _exactGroupCount,
     _minimumMatches.text,
     '${_minHours.text}h${_minMinutes.text}m',
     '${_maxHours.text}h${_maxMinutes.text}m',
@@ -521,6 +529,7 @@ class _TournamentFormatPlannerDialogState
     try {
       final parameters = await PlanningSettingsStorage().load();
       if (!mounted || _cancelled) return;
+      _planningParameters = parameters;
       final suggestions = await ExpandedFormatPlanner(parameters: parameters)
           .suggest(
             TournamentPlanningRequest(
@@ -532,7 +541,9 @@ class _TournamentFormatPlannerDialogState
               maximumLives: _maximumLives,
               enabledModes: Set.unmodifiable(_enabledModes),
               bestOfLegs: _bestOfLegs,
-              lockLegsFormat: _lockLegsFormat,
+              lockLegsFormat: !_shortenLegsFormat,
+              shortenLegsFormat: _shortenLegsFormat,
+              exactGroupCount: _exactGroupCount,
               manualQualifiers: manualQualifiers,
               minimumMatchesPerPlayer: int.tryParse(_minimumMatches.text) ?? 1,
               minimumMinutes: minTotal,
@@ -609,10 +620,7 @@ class _TournamentFormatPlannerDialogState
                     'Anzahl Boards',
                     enabled: !_calculating && !widget.lockBoardCount,
                   ),
-                  _numberField(
-                    _minimumMatches,
-                    'Mindestspiele / Spieler',
-                  ),
+                  _numberField(_minimumMatches, 'Mindestspiele / Spieler'),
                 ],
               ),
               const SizedBox(height: 12),
@@ -759,13 +767,28 @@ class _TournamentFormatPlannerDialogState
                     controller: _maximumGroups,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: 'Maximale Gruppenzahl',
+                      labelText: 'Gruppenzahl je Gruppenphase',
                       helperText:
                           'Obergrenze je Gruppenphase, keine Pflicht für Gruppen. Leer: gespeicherter Wert. Mindestens 3 Teilnehmer je Gruppe.',
                       helperMaxLines: 3,
                       errorText: _maximumGroupsError,
                       border: const OutlineInputBorder(),
                     ),
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('planner-exact-group-count'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Gruppenzahl exakt begrenzen'),
+                    subtitle: const Text(
+                      'Wenn aktiviert, wird die eingegebene Gruppenzahl als harte Vorgabe verwendet.',
+                    ),
+                    value: _exactGroupCount,
+                    onChanged: _calculating
+                        ? null
+                        : (value) => setState(() {
+                            _exactGroupCount = value;
+                            _suggestions = null;
+                          }),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -952,7 +975,7 @@ class _TournamentFormatPlannerDialogState
               SportSettingsSection(
                 title: 'Spielregeln',
                 summary:
-                    'Best of $_bestOfLegs Legs${_lockLegsFormat ? ' (fix)' : ''} · ${_x01Selection == 'variable_301_501' ? '301 oder 501' : _x01Selection} · ${_checkoutType == 'double_out'
+                    '${_bestOfLegs == 0 ? 'Spieldistanz egal' : 'Best of $_bestOfLegs Legs'}${_shortenLegsFormat ? ' · kürzen erlaubt' : ' · Verlängerung bevorzugt'} · ${_x01Selection == 'variable_301_501' ? '301 oder 501' : _x01Selection} · ${_checkoutType == 'double_out'
                         ? 'Double Out'
                         : _checkoutType == 'single_out'
                         ? 'Single Out'
@@ -1029,6 +1052,10 @@ class _TournamentFormatPlannerDialogState
                     ),
                     items: const [
                       DropdownMenuItem(
+                        value: 0,
+                        child: Text('Egal (Bo3 und Bo5 bevorzugt)'),
+                      ),
+                      DropdownMenuItem(
                         value: 1,
                         child: Text('1 Leg (Single Leg)'),
                       ),
@@ -1053,17 +1080,17 @@ class _TournamentFormatPlannerDialogState
                   ),
                   const SizedBox(height: 12),
                   SwitchListTile(
-                    key: const ValueKey('planner-lock-legs-format'),
+                    key: const ValueKey('planner-shorten-legs-format'),
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Spieldistanz nicht verkürzen'),
+                    title: const Text('Spieldistanz verkürzen'),
                     subtitle: const Text(
-                      'Verhindert, dass der Planer kürzere Distanzen (wie Best of 1) vorschlägt, nur um ins Zeitfenster zu passen.',
+                      'Nur wenn aktiviert, darf der Planer kürzere Spieldistanzen als in den vorherigen Phasen verwenden.',
                     ),
-                    value: _lockLegsFormat,
+                    value: _shortenLegsFormat,
                     onChanged: _calculating
                         ? null
                         : (val) => setState(() {
-                            _lockLegsFormat = val;
+                            _shortenLegsFormat = val;
                             _suggestions = null;
                           }),
                   ),
@@ -1205,12 +1232,20 @@ class _TournamentFormatPlannerDialogState
         'knockoutDrawOnStart': _knockoutSeedingMode == 'random',
       });
     }
+    final estimate = const ConfigurationDurationEstimator().preview(
+      configurations,
+      int.tryParse(_boards.text) ?? 1,
+      _planningParameters,
+    );
+    final effectiveTotalMatches =
+        estimate?.totalMatches ?? suggestion.totalMatches;
+    final effectiveMinutes = estimate?.minutes ?? suggestion.estimatedMinutes;
     return TournamentFormatSuggestion(
       title: suggestion.title,
       stages: suggestion.stages,
       minimumMatchesPerPlayer: suggestion.minimumMatchesPerPlayer,
-      totalMatches: suggestion.totalMatches,
-      estimatedMinutes: suggestion.estimatedMinutes,
+      totalMatches: effectiveTotalMatches,
+      estimatedMinutes: effectiveMinutes,
       effectiveBoards: suggestion.effectiveBoards,
       participantCount: suggestion.participantCount,
       isClosestAlternative: suggestion.isClosestAlternative,
@@ -1222,6 +1257,16 @@ class _TournamentFormatPlannerDialogState
       variableMatches: suggestion.variableMatches,
       knockoutPlacementPlaces: placementPlaces,
       knockoutSeedingMode: _knockoutSeedingMode,
+      qualityScore: suggestion.qualityScore,
+      formatPriority: suggestion.formatPriority,
+      groupQualityScore: suggestion.groupQualityScore,
+      opponentDiversityScore: suggestion.opponentDiversityScore,
+      repeatMatchCount: suggestion.repeatMatchCount,
+      playBalanceScore: suggestion.playBalanceScore,
+      finalSizeScore: suggestion.finalSizeScore,
+      distanceScore: suggestion.distanceScore,
+      timeScore: effectiveMinutes.toDouble(),
+      deduplicationKey: suggestion.deduplicationKey,
     );
   }
 }

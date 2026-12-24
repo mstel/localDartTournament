@@ -6,6 +6,7 @@ import '../domain/tournament_planning_parameters.dart';
 import '../domain/planning_format_progression.dart';
 import '../domain/engines/qualification_playoff_pairing_engine.dart';
 import 'configuration_duration_estimator.dart';
+import 'format_quality_evaluator.dart';
 
 /// Bounded beam search over production stage configurations. Each structural
 /// stage is simulated once; changing its format only scales its time blocks.
@@ -52,6 +53,10 @@ class ExpandedFormatPlanner {
     final cache = <String, ConfigurationEstimate?>{};
     final finalists = <TournamentFormatSuggestion>[];
     var frontier = <List<TournamentStage>>[[]];
+    final allowEgal = request.bestOfLegs == 0;
+    final shortenLegs = request.shortenLegsFormat ?? !request.lockLegsFormat;
+    final legacyLocked =
+        request.shortenLegsFormat == null && request.lockLegsFormat;
     final options = [
       for (final score
           in request.x01Selection == 'variable_301_501'
@@ -64,10 +69,10 @@ class ExpandedFormatPlanner {
               ...TournamentGameFormat.supportedDrawLegs,
           ])
             if ((sets == 1 || legs >= 3) &&
-                (!request.lockLegsFormat || legs == request.bestOfLegs) &&
-                (request.lockLegsFormat ||
-                    request.bestOfLegs <= 1 ||
-                    legs >= (request.bestOfLegs >= 3 ? 3 : 1)))
+                (allowEgal ||
+                    (legacyLocked
+                        ? legs == request.bestOfLegs
+                        : shortenLegs || legs >= request.bestOfLegs)))
               TournamentGameFormat(
                 x01Score: score,
                 bestOfLegs: legs,
@@ -79,7 +84,7 @@ class ExpandedFormatPlanner {
               ),
     ];
     ConfigurationEstimate? estimate(TournamentStage stage) => cache.putIfAbsent(
-      '${stage.type}:${stage.knockoutParticipantCount}:${stage.knockoutAdvancingCount}:${stage.groupSizes}:${stage.groupPlayType}:${stage.groupMaxGamesPerPlayer}:${stage.qualifiedParticipantCount}:${stage.knockoutLives}:${stage.groupRoundRobinRepeats}:${stage.fixedQualifiersByGroup}',
+      '${stage.type}:${stage.knockoutParticipantCount}:${stage.knockoutAdvancingCount}:${stage.groupSizes}:${stage.groupPlayType}:${stage.groupMaxGamesPerPlayer}:${stage.qualifiedParticipantCount}:${stage.knockoutLives}:${stage.groupRoundRobinRepeats}:${stage.fixedQualifiersByGroup}:${stage.placementPlaces}',
       () => const ConfigurationDurationEstimator().preview(
         [stage],
         request.boards,
@@ -105,13 +110,20 @@ class ExpandedFormatPlanner {
     }
 
     TournamentFormatSuggestion? evaluate(List<TournamentStage> stages) {
-      final estimates = stages.map(estimate).toList();
+      final evaluatedStages = [
+        for (final stage in stages)
+          stage.type == 'single_knockout' &&
+                  (stage.knockoutParticipantCount ?? 0) >= 4 &&
+                  stage.placementPlaces.isEmpty
+              ? stage.copyWith(placementPlaces: const [3])
+              : stage,
+      ];
+      final estimates = evaluatedStages.map(estimate).toList();
       if (estimates.any((e) => e == null)) return null;
       TournamentFormatSuggestion? best;
       // Equal distances, one longer final stage, or one step per stage.
       for (final base in options) {
         for (var progression = 0; progression < 5; progression++) {
-          if (request.lockLegsFormat && progression > 0) continue;
           if (progression == 3 &&
               (!request.allowSets ||
                   base.bestOfSets >= 5 ||
@@ -125,12 +137,14 @@ class ExpandedFormatPlanner {
           }
           final formats = <TournamentGameFormat>[];
           var valid = true;
-          for (var i = 0; i < stages.length; i++) {
+          for (var i = 0; i < evaluatedStages.length; i++) {
             var legs =
                 base.bestOfLegs +
                 (progression == 2
                     ? 2 * i
-                    : progression == 1 && i == stages.length - 1 && i > 0
+                    : progression == 1 &&
+                          i == evaluatedStages.length - 1 &&
+                          i > 0
                     ? 2
                     : 0);
             if (legs > 101) {
@@ -138,11 +152,15 @@ class ExpandedFormatPlanner {
               break;
             }
             final elimination =
-                !stages[i].isGroupStage ||
-                !['round_robin', 'swiss'].contains(stages[i].groupPlayType);
+                !evaluatedStages[i].isGroupStage ||
+                ![
+                  'round_robin',
+                  'swiss',
+                ].contains(evaluatedStages[i].groupPlayType);
             if (legs.isEven && elimination) legs++;
             final format = TournamentGameFormat(
-              x01Score: progression == 4 && i > 0 && i == stages.length - 1
+              x01Score:
+                  progression == 4 && i > 0 && i == evaluatedStages.length - 1
                   ? 501
                   : base.x01Score,
               bestOfLegs: legs,
@@ -164,12 +182,12 @@ class ExpandedFormatPlanner {
           if (!valid) continue;
           var minutes = 0.0;
           var hasScheduledStage = false;
-          for (var i = 0; i < stages.length; i++) {
+          for (var i = 0; i < evaluatedStages.length; i++) {
             final sample = estimates[i]!;
             if (sample.totalMatches > 0 && hasScheduledStage) {
               minutes += parameters.boardIdleMinutes;
             }
-            final stage = stages[i];
+            final stage = evaluatedStages[i];
             final baseMatchMinutes = planner.estimatedMatchMinutes(
               stage.gameFormat,
             );
@@ -182,9 +200,9 @@ class ExpandedFormatPlanner {
             hasScheduledStage = hasScheduledStage || sample.totalMatches > 0;
           }
           final configs = [
-            for (var i = 0; i < stages.length; i++)
+            for (var i = 0; i < evaluatedStages.length; i++)
               TournamentStage.fromJson({
-                ...stages[i].toJson(),
+                ...evaluatedStages[i].toJson(),
                 'gameFormat': formats[i].toJson(),
               }),
           ];
@@ -221,7 +239,7 @@ class ExpandedFormatPlanner {
                 duration <= request.maximumMinutes;
           }
           final suggestion = TournamentFormatSuggestion(
-            title: stages
+            title: evaluatedStages
                 .map(
                   (stage) =>
                       '${stage.name}${stage.isGroupStage && stage.qualifiedParticipantCount == 0 ? ' · ohne Weiterkommende' : ''}',
@@ -254,11 +272,15 @@ class ExpandedFormatPlanner {
             boardCount: request.boards,
             isClosestAlternative: !fits,
           );
+          final evaluated = const FormatQualityEvaluator().evaluate(
+            suggestion,
+            request,
+          );
           if (best == null ||
-              (best.isClosestAlternative && !suggestion.isClosestAlternative) ||
-              (best.isClosestAlternative == suggestion.isClosestAlternative &&
-                  penalty(suggestion) < penalty(best))) {
-            best = suggestion;
+              (best.isClosestAlternative && !evaluated.isClosestAlternative) ||
+              (best.isClosestAlternative == evaluated.isClosestAlternative &&
+                  evaluated.qualityScore < best.qualityScore)) {
+            best = evaluated;
           }
         }
       }
@@ -278,6 +300,7 @@ class ExpandedFormatPlanner {
           request.boards,
           manualQualifiers: prefix.isEmpty ? request.manualQualifiers : null,
           isFollowUpStage: prefix.isNotEmpty,
+          exactGroupCount: request.exactGroupCount,
         )) {
           if (stage.type == 'kratzer' && prefix.isNotEmpty) continue;
           final mode = stage.isGroupStage
@@ -352,25 +375,46 @@ class ExpandedFormatPlanner {
       eligibleNext.sort((a, b) => a.$2.compareTo(b.$2));
       frontier = eligibleNext.take(48).map((entry) => entry.$1).toList();
     }
-    final fitting = finalists.where((s) => !s.isClosestAlternative).toList();
-    final ranked = request.considerBestWorstCase
-        ? fitting
-        : fitting.isEmpty
-        ? finalists
-        : fitting;
+    var ranked = finalists
+        .map(
+          (candidate) =>
+              const FormatQualityEvaluator().evaluate(candidate, request),
+        )
+        .toList();
     ranked.sort((a, b) {
-      if (request.targetMinutes != null) {
-        final distance = (a.estimatedMinutes - request.targetMinutes!)
-            .abs()
-            .compareTo((b.estimatedMinutes - request.targetMinutes!).abs());
-        if (distance != 0) return distance;
-      }
-      final score = penalty(a).compareTo(penalty(b));
-      return score != 0 ? score : a.stages.length.compareTo(b.stages.length);
+      var comparison = a.formatPriority.compareTo(b.formatPriority);
+      if (comparison != 0) return comparison;
+      comparison = a.repeatMatchCount.compareTo(b.repeatMatchCount);
+      if (comparison != 0) return comparison;
+      comparison = a.groupQualityScore.compareTo(b.groupQualityScore);
+      if (comparison != 0) return comparison;
+      comparison = a.finalSizeScore.compareTo(b.finalSizeScore);
+      if (comparison != 0) return comparison;
+      comparison = a.distanceScore.compareTo(b.distanceScore);
+      if (comparison != 0) return comparison;
+      comparison = a.timeScore.compareTo(b.timeScore);
+      if (comparison != 0) return comparison;
+      comparison = a.qualityScore.compareTo(b.qualityScore);
+      if (comparison != 0) return comparison;
+      return a.title.compareTo(b.title);
     });
-    return allResults
-        ? ranked
-        : ranked.take(parameters.maximumSuggestions).toList();
+    if (request.considerBestWorstCase) {
+      ranked = ranked
+          .where((candidate) => !candidate.isClosestAlternative)
+          .toList();
+    }
+    final deduplicated = <TournamentFormatSuggestion>[];
+    final seen = <String>{};
+    for (final candidate in ranked) {
+      if (seen.add(candidate.deduplicationKey)) {
+        deduplicated.add(candidate);
+      }
+    }
+    ranked = deduplicated;
+    final displayLimit = allResults
+        ? max(parameters.maximumSuggestions, 12)
+        : parameters.maximumSuggestions;
+    return ranked.take(displayLimit).toList();
   }
 
   Iterable<TournamentStage> _stages(
@@ -380,6 +424,7 @@ class ExpandedFormatPlanner {
     int boards, {
     int? manualQualifiers,
     bool isFollowUpStage = false,
+    bool exactGroupCount = false,
   }) sync* {
     var bracket = 1;
     while (bracket < n) {
@@ -435,7 +480,15 @@ class ExpandedFormatPlanner {
         }
       }
     }
-    for (var groups = 1; groups <= min(maxGroups, n ~/ 3); groups++) {
+    final maximumExactGroups = min(maxGroups, n ~/ 3);
+    for (final groups
+        in exactGroupCount
+            ? <int>[
+                if (maximumExactGroups >= 1) maxGroups,
+              ].where((value) => value >= 1 && value <= maximumExactGroups)
+            : <int>[
+                for (var value = 1; value <= maximumExactGroups; value++) value,
+              ]) {
       final sizes = [
         for (var i = 0; i < groups; i++) n ~/ groups + (i < n % groups ? 1 : 0),
       ];
@@ -482,18 +535,22 @@ class ExpandedFormatPlanner {
                 (boardTarget, fixed),
             ];
           } else {
-            final qualifierOptions = <int>{
-              if (groups == 1) 1,
-              0,
-              min(parameters.qualifiersPerGroup, sizes.last - 1),
-              if (groups > 1 && sizes.last >= 4)
-                min(sizes.last ~/ 2, sizes.last - 1),
-            };
-            qualifierPlans = [
-              for (final perGroup in qualifierOptions)
-                if (perGroup < sizes.last && groups * perGroup < n)
-                  (groups * perGroup, List.filled(groups, perGroup)),
-            ];
+            if (isFollowUpStage) {
+              qualifierPlans = [(0, List.filled(groups, 0))];
+            } else {
+              final qualifierOptions = <int>{
+                if (groups == 1) 1,
+                0,
+                min(parameters.qualifiersPerGroup, sizes.last - 1),
+                if (groups > 1 && sizes.last >= 4)
+                  min(sizes.last ~/ 2, sizes.last - 1),
+              };
+              qualifierPlans = [
+                for (final perGroup in qualifierOptions)
+                  if (perGroup < sizes.last && groups * perGroup < n)
+                    (groups * perGroup, List.filled(groups, perGroup)),
+              ];
+            }
           }
         }
         for (final plan in qualifierPlans) {

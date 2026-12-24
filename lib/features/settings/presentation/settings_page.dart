@@ -228,6 +228,8 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
   bool _requireGroupPhase = false;
   int _maximumStages = 2;
   String? _preferredFinalStage;
+  bool _shortenLegsFormat = false;
+  int _legsSelection = 3;
   String? _durationError;
   bool _loading = true;
   bool _saving = false;
@@ -273,6 +275,8 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
       _requireGroupPhase = searchDefaults.requireGroupPhase;
       _maximumStages = searchDefaults.maximumStages;
       _preferredFinalStage = searchDefaults.preferredFinalStage;
+      _shortenLegsFormat = searchDefaults.shortenLegsFormat;
+      _legsSelection = searchDefaults.legsSelection;
     } catch (_) {
       if (!mounted) return;
       _error = 'Einstellungen konnten nicht geladen werden.';
@@ -366,6 +370,8 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
     _requireGroupPhase = searchDefaults.requireGroupPhase;
     _maximumStages = searchDefaults.maximumStages;
     _preferredFinalStage = searchDefaults.preferredFinalStage;
+    _shortenLegsFormat = searchDefaults.shortenLegsFormat;
+    _legsSelection = searchDefaults.legsSelection;
     _durationError = null;
     _form.currentState?.validate();
     setState(() {});
@@ -442,6 +448,8 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
         requireGroupPhase: _requireGroupPhase,
         maximumStages: _maximumStages,
         preferredFinalStage: _preferredFinalStage,
+        shortenLegsFormat: _shortenLegsFormat,
+        legsSelection: _legsSelection,
       );
 
   Widget _durationFields(
@@ -667,6 +675,43 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
                 onChanged: _saving
                     ? null
                     : (value) => setState(() => _preferredFinalStage = value),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                key: const ValueKey('planner-default-leg-selection'),
+                initialValue: _legsSelection,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Voreingestellte Spieldistanz',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 0,
+                    child: Text('Egal (Bo3 und Bo5 bevorzugt)'),
+                  ),
+                  DropdownMenuItem(value: 1, child: Text('1 Leg')),
+                  DropdownMenuItem(value: 3, child: Text('Best of 3 Legs')),
+                  DropdownMenuItem(value: 5, child: Text('Best of 5 Legs')),
+                  DropdownMenuItem(value: 7, child: Text('Best of 7 Legs')),
+                  DropdownMenuItem(value: 9, child: Text('Best of 9 Legs')),
+                  DropdownMenuItem(value: 11, child: Text('Best of 11 Legs')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _legsSelection = value ?? 3),
+              ),
+              SwitchListTile(
+                key: const ValueKey('planner-default-shorten-legs'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Spieldistanz verkürzen'),
+                subtitle: const Text(
+                  'Erlaubt kürzere Distanzen als in vorherigen Phasen. Bo5 → Bo3 bleibt fachlich unzulässig.',
+                ),
+                value: _shortenLegsFormat,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _shortenLegsFormat = value),
               ),
             ],
           ),

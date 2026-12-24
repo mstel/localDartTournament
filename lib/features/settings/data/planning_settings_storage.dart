@@ -92,7 +92,7 @@ class PlanningSettingsStorage {
   Future<Map<String, dynamic>> _readDocument(File target) async {
     final json = jsonDecode(await target.readAsString());
     if (json is! Map<String, dynamic> ||
-        ![1, 2, 3, 4].contains(json['schemaVersion']) ||
+        ![1, 2, 3, 4, 5].contains(json['schemaVersion']) ||
         json['parameters'] is! Map<String, dynamic>) {
       throw FormatException(
         'Unbekanntes Einstellungsformat '
@@ -111,7 +111,7 @@ class PlanningSettingsStorage {
     final temporary = File('${target.path}.tmp');
     await temporary.writeAsString(
       jsonEncode({
-        'schemaVersion': 4,
+        'schemaVersion': 5,
         'parameters': parameters.toJson(),
         'searchDefaults': searchDefaults.toJson(),
       }),

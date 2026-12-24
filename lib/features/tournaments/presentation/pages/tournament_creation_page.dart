@@ -2145,6 +2145,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
       _resetStageForm();
       if (addKnockoutAfterGroupPhase) {
         _selectedStageType = 'single_knockout';
+        if ((_knockoutParticipantCount() ?? 0) >= 4) {
+          _placementPlaces.clear();
+        }
       }
     });
     if (addKnockoutAfterGroupPhase) {
@@ -2333,7 +2336,9 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
     _kratzerPairingModeTouched = false;
     _kratzerGameFormatTouched = false;
     _selectedStageType = 'groups';
-    _placementPlaces.clear();
+    _placementPlaces
+      ..clear()
+      ..add(3);
     _finalEndsTournament = true;
     _knockoutAdvancingCount = null;
     _selectedKnockoutBracketSize = null;
@@ -4121,6 +4126,18 @@ class _TournamentCreationPageState extends State<TournamentCreationPage> {
                             setState(() {
                               _markDirty();
                               _selectedStageType = value;
+                              if (_editingStageIndex == null &&
+                                  (value == 'single_knockout' ||
+                                      value == 'double_knockout' ||
+                                      value == 'triple_knockout')) {
+                                _placementPlaces
+                                  ..clear()
+                                  ..add(3);
+                              } else if (value == 'groups' ||
+                                  value == 'swiss' ||
+                                  value == 'kratzer') {
+                                _placementPlaces.clear();
+                              }
                               if (inheritsGroupParticipants) {
                                 _groupCountController.text = '1';
                                 _groupQualifierCountController.text = '0';

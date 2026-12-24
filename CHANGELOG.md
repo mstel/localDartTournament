@@ -1,4 +1,10 @@
 
+# 6.0.5+212
+
+- **Formatfinder:** Vorschläge werden jetzt nach Sportqualität, Formatstruktur, Gegner-Vielfalt, Fairness, Finalgröße und Spieldistanz vor der Zeitnähe sortiert. Mehrfach-Round-Robin wird nachrangig behandelt, Ein-Gruppen-Varianten und Swiss-/Gruppen-KO-Formate werden bevorzugt.
+- **Spieldistanzen:** Neue Option „Egal“ bevorzugt Bo3/Bo5, die Einstellung „Spieldistanz verkürzen“ ersetzt die alte Sperre mit korrekter Migration, und aufsteigende Phasendistanzen werden fachlich validiert.
+- **Finale:** Platzierungsspiele um Platz 3 werden für neue unterstützte KO-Finalphasen ab vier Teilnehmern standardmäßig aktiviert.
+
 # 6.0.4+211
 
 - **Tabellen & Zwischenstände:** Die Aktionen in *Übersicht* und *Leitung* öffnen jetzt eine fokussierte Tabellenansicht statt der Zweitmonitor-Widgets.

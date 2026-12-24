@@ -114,6 +114,8 @@ class TournamentPlanningSearchDefaults {
     this.enabledModes = const {
       'groups:round_robin',
       'groups:double_round_robin',
+      'groups:swiss',
+      'single_knockout',
     },
     this.minimumDurationMinutes = 120,
     this.maximumDurationMinutes = 240,
@@ -121,6 +123,8 @@ class TournamentPlanningSearchDefaults {
     this.requireGroupPhase = false,
     this.maximumStages = 2,
     this.preferredFinalStage,
+    this.shortenLegsFormat = false,
+    this.legsSelection = 3,
   });
 
   static const modeIds = {
@@ -147,6 +151,8 @@ class TournamentPlanningSearchDefaults {
   final bool requireGroupPhase;
   final int maximumStages;
   final String? preferredFinalStage;
+  final bool shortenLegsFormat;
+  final int legsSelection;
 
   Map<String, dynamic> toJson() => {
     'enabledModes': enabledModes.toList()..sort(),
@@ -156,6 +162,8 @@ class TournamentPlanningSearchDefaults {
     'requireGroupPhase': requireGroupPhase,
     'maximumStages': maximumStages,
     'preferredFinalStage': preferredFinalStage,
+    'shortenLegsFormat': shortenLegsFormat,
+    'legsSelection': legsSelection,
   };
 
   factory TournamentPlanningSearchDefaults.fromJson(Map<String, dynamic> json) {
@@ -166,6 +174,15 @@ class TournamentPlanningSearchDefaults {
     final requireGroups = json['requireGroupPhase'];
     final stages = json['maximumStages'];
     final finalStage = json['preferredFinalStage'];
+    final shortenRaw = json['shortenLegsFormat'];
+    final lockRaw = json['lockLegsFormat'];
+    final legsRaw = json['legsSelection'];
+    final shorten = shortenRaw is bool
+        ? shortenRaw
+        : lockRaw is bool
+        ? !lockRaw
+        : false;
+    final legsSelection = legsRaw is int ? legsRaw : 3;
     if (modes is! List ||
         modes.any((mode) => mode is! String || !modeIds.contains(mode)) ||
         modes.toSet().length != modes.length ||
@@ -184,7 +201,8 @@ class TournamentPlanningSearchDefaults {
         stages < 1 ||
         stages > 4 ||
         (finalStage != null &&
-            (finalStage is! String || !finalStageIds.contains(finalStage)))) {
+            (finalStage is! String || !finalStageIds.contains(finalStage))) ||
+        ![0, 1, 3, 5, 7, 9, 11].contains(legsSelection)) {
       throw const FormatException(
         'Ungültige Standardwerte für die Turnierformsuche.',
       );
@@ -197,6 +215,8 @@ class TournamentPlanningSearchDefaults {
       requireGroupPhase: requireGroups,
       maximumStages: stages,
       preferredFinalStage: finalStage as String?,
+      shortenLegsFormat: shorten,
+      legsSelection: legsSelection,
     );
   }
 }

@@ -55,6 +55,8 @@ void main() {
       expect(searchDefaults.enabledModes, {
         'groups:round_robin',
         'groups:double_round_robin',
+        'groups:swiss',
+        'single_knockout',
       });
       expect(searchDefaults.minimumDurationMinutes, 120);
       expect(searchDefaults.maximumDurationMinutes, 240);
@@ -100,7 +102,7 @@ void main() {
     },
   );
 
-  test('schema 3 settings load and upgrade to schema 4 on save', () async {
+  test('schema 3 settings load and upgrade to schema 5 on save', () async {
     final directory = await Directory.systemTemp.createTemp(
       'planning_settings_schema3_test_',
     );
@@ -121,13 +123,39 @@ void main() {
     final backup = File('${file.path}.bak');
     expect(await backup.readAsString(), original);
     final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-    expect(saved['schemaVersion'], 4);
+    expect(saved['schemaVersion'], 5);
     final roundTripped = TournamentPlanningParameters.fromJson(
       saved['parameters'] as Map<String, dynamic>,
     );
     expect(roundTripped.minutes501DoubleOut, 17);
     expect(roundTripped.maximumSuggestions, 7);
     expect(saved['searchDefaults'], isA<Map<String, dynamic>>());
+  });
+
+  test('old lockLegsFormat setting migrates by inversion', () async {
+    final locked = TournamentPlanningSearchDefaults.fromJson({
+      'enabledModes': <String>['groups:round_robin'],
+      'minimumDurationMinutes': 120,
+      'maximumDurationMinutes': 240,
+      'targetDurationMinutes': 180,
+      'requireGroupPhase': false,
+      'maximumStages': 2,
+      'preferredFinalStage': null,
+      'lockLegsFormat': true,
+    });
+    expect(locked.shortenLegsFormat, isFalse);
+
+    final unlocked = TournamentPlanningSearchDefaults.fromJson({
+      'enabledModes': <String>['groups:round_robin'],
+      'minimumDurationMinutes': 120,
+      'maximumDurationMinutes': 240,
+      'targetDurationMinutes': 180,
+      'requireGroupPhase': false,
+      'maximumStages': 2,
+      'preferredFinalStage': null,
+      'lockLegsFormat': false,
+    });
+    expect(unlocked.shortenLegsFormat, isTrue);
   });
 
   test('legacy settings schemas 1 and 2 retain parameter values', () async {

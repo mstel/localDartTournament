@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v6.0.3+210`
+**Zielstand:** Release `v6.0.5+212`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.3+210,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.5+212,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -624,6 +624,33 @@ Produktionslaufzeit, spielt repräsentative Ergebnisse durch und simuliert
 Boardblöcke und Swiss-Rundenwechsel. Er speichert oder verändert nicht den
 Turnierentwurf.
 
+Die Kandidatenreihenfolge verwendet getrennte Qualitätskomponenten:
+`FormatPriority`, Gegner-Vielfalt und Wiederholungsbegegnungen,
+Gruppengrößen-/Spielverteilung, sinnvolle Finalphasengröße, Spieldistanz und
+abschließend Zeitnähe. Gruppen- beziehungsweise Swiss-Phasen mit einem
+vernünftig dimensionierten KO-Finale sowie eine große Einzelgruppen-Rundphase
+ohne Finale bilden die bevorzugten Strukturen. Mehrfach-Round-Robin,
+Doppel-KO, lange reine KO-Felder und Triple-KO beziehungsweise Kratzer werden
+nachrangig behandelt und erscheinen bei letzterem nur bei ausdrücklicher
+Aktivierung. Die Sortierung ist deterministisch und dedupliziert praktisch
+gleichartige Kandidaten; Einzelbewertungen bleiben in den
+`TournamentFormatSuggestion`-Diagnosefeldern verfügbar.
+
+Mit der Spieldistanz „Egal“ werden verschiedene Leg-/Set-Kombinationen
+geprüft. Bo3 und Bo5 erhalten die höchste Präferenz, Bo1 sowie Bo7/Bo9/Bo11
+sind nachrangige Ausweichoptionen. Die Einstellung „Spieldistanz verkürzen“
+steuert eine explizite Erlaubnis für kürzere Phasendistanzen. Die
+Migration kehrt die alte „nicht verkürzen“-Bedeutung semantisch um:
+`lockLegsFormat=true` entspricht `shortenLegsFormat=false`, `false` entspricht
+`true`. Bei mehreren Wettbewerbsphasen darf eine spätere Phase keine geringere
+Leg-/Set-Distanz als die vorherige erhalten.
+
+Eine ausdrücklich gesetzte Gruppenzahl wird als harte exakte Vorgabe geprüft;
+andernfalls bleibt die Gruppenzahl eine Obergrenze. Unterstützte neue
+KO-Finale ab mindestens vier Teilnehmern erhalten Platz 3 standardmäßig als
+Platzierungsspiel; bestehende gespeicherte Phasen werden beim Laden nicht
+automatisch verändert.
+
 Bei KO-/Mehrfachelimination und Kratzer kann eine Partieanzahl variabel sein;
 die Vorschau unterscheidet deshalb Minimum und Projektion. Für Swiss werden
 Rundenbarrieren und die konfigurierte Wartezeit berücksichtigt. Die
@@ -840,11 +867,13 @@ weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `6.0.4+211`; die Windows-Upgrade-Abnahme
+- `pubspec.yaml` Zielversion: `6.0.5+212`; die Windows-Upgrade-Abnahme
   (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`) ist erfolgreich
   abgenommen, der Zielstand ist veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.
 - TournamentSettings-Version: `3`.
+- `PlanningSettings`-Schema: `5`; ältere Suchstandards werden beim Laden
+  migriert, einschließlich der invertierten Spieldistanz-Verkürzung.
 - `DirectorModeDefaults`-Schema: `2`; Backups/Transfers akzeptieren weiterhin
   Schema v1 und verwenden für dort fehlende Phasenprofile die globalen Werte.
 - Lokale Datenbank-, Backup- und andere Feature-Schemas: separat versioniert.
@@ -882,6 +911,10 @@ Es existieren gezielte Tests, unter anderem:
 - `test/tournament_second_screen_test.dart`,
   `test/responsive_pages_test.dart`, `test/adaptive_layout_test.dart`:
   Zweitmonitor und responsive Oberflächen.
+- `test/expanded_format_planner_test.dart`,
+  `test/planning_settings_test.dart`, `test/planning_stage_formats_test.dart`:
+  Formatfinder-Ranking, harte Gruppenvorgaben, Bo3/Bo5-Priorisierung,
+  Spieldistanzprogression und Settings-Migration.
 - `test/director_schedule_modes_test.dart`,
   `test/defaults_transfer_service_test.dart`: Phasenprofile, unzulässige
   Boardzuweisungen, v1-Kompatibilität und Backup-Rundlauf der neuen Defaults.

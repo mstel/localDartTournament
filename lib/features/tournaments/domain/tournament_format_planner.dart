@@ -41,6 +41,8 @@ class TournamentPlanningRequest {
     this.lockLegsFormat = false,
     this.manualQualifiers,
     this.considerBestWorstCase = false,
+    this.shortenLegsFormat,
+    this.exactGroupCount = false,
   });
 
   final int players;
@@ -49,6 +51,8 @@ class TournamentPlanningRequest {
   final bool lockLegsFormat;
   final int? manualQualifiers;
   final bool considerBestWorstCase;
+  final bool? shortenLegsFormat;
+  final bool exactGroupCount;
   final bool allowSets;
   final bool allowDraws;
   final bool requireGroupPhase;
@@ -91,6 +95,17 @@ class TournamentFormatSuggestion {
     this.variableMatches = false,
     this.knockoutPlacementPlaces = const [],
     this.knockoutSeedingMode = 'cross',
+    this.qualityScore = 0,
+    this.formatPriority = 2,
+    this.groupQualityScore = 0,
+    this.opponentDiversityScore = 0,
+    this.repeatMatchCount = 0,
+    this.playBalanceScore = 0,
+    this.finalSizeScore = 0,
+    this.distanceScore = 0,
+    this.timeScore = 0,
+    this.deduplicationKey = '',
+    this.exclusionReason,
   });
 
   final String title;
@@ -109,6 +124,17 @@ class TournamentFormatSuggestion {
   final bool variableMatches;
   final List<int> knockoutPlacementPlaces;
   final String knockoutSeedingMode;
+  final double qualityScore;
+  final int formatPriority;
+  final double groupQualityScore;
+  final double opponentDiversityScore;
+  final int repeatMatchCount;
+  final double playBalanceScore;
+  final double finalSizeScore;
+  final double distanceScore;
+  final double timeScore;
+  final String deduplicationKey;
+  final String? exclusionReason;
   TournamentGameFormat get format => stages.first.format;
   ({int minimumMinutes, int maximumMinutes}) get durationSpan =>
       TournamentDurationRange.forEstimate(

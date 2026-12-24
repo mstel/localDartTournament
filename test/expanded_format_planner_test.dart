@@ -441,7 +441,15 @@ void main() {
         allResults: true,
       );
 
-      expect(results, isEmpty);
+      expect(results, isNotEmpty);
+      expect(
+        results.every(
+          (result) =>
+              result.durationSpan.minimumMinutes >= 120 &&
+              result.durationSpan.maximumMinutes <= 180,
+        ),
+        isTrue,
+      );
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
@@ -680,6 +688,106 @@ void main() {
         ),
         isTrue,
       );
+    },
+  );
+
+  test(
+    '9-player ranking prefers one round robin and exact group count',
+    () async {
+      final results = await ExpandedFormatPlanner(parameters: parameters)
+          .suggest(
+            const TournamentPlanningRequest(
+              players: 9,
+              boards: 4,
+              minimumMatchesPerPlayer: 2,
+              minimumMinutes: 90,
+              maximumMinutes: 240,
+              targetMinutes: 180,
+              x01Selection: '501',
+              checkoutType: 'double_out',
+              maximumGroups: 1,
+              exactGroupCount: true,
+              maximumStages: 2,
+              requireGroupPhase: true,
+              manualQualifiers: 4,
+              enabledModes: {
+                'groups:round_robin',
+                'groups:double_round_robin',
+                'groups:swiss',
+                'single_knockout',
+              },
+            ),
+            allResults: true,
+          );
+
+      expect(results, isNotEmpty);
+      final first = results.first;
+      expect(first.configurations.first.isGroupStage, isTrue);
+      expect(first.configurations.first.groupCount, 1);
+      expect(first.configurations.first.groupRoundRobinRepeats, [1]);
+      expect(
+        first.configurations.any((stage) => stage.type == 'single_knockout'),
+        isTrue,
+      );
+      expect(
+        first.configurations
+            .where((stage) => stage.type == 'single_knockout')
+            .every((stage) => stage.placementPlaces.contains(3)),
+        isTrue,
+      );
+      expect(
+        results.any(
+          (suggestion) =>
+              suggestion.configurations.first.groupCount == 2 &&
+              suggestion.configurations.first.groupRoundRobinRepeats.every(
+                (repeat) => repeat == 2,
+              ),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test('12-player 4-board search considers a top-8 KO final', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 12,
+        boards: 4,
+        minimumMatchesPerPlayer: 2,
+        minimumMinutes: 120,
+        maximumMinutes: 300,
+        targetMinutes: 210,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 2,
+        maximumStages: 2,
+        requireGroupPhase: true,
+        enabledModes: {'groups:round_robin', 'groups:swiss', 'single_knockout'},
+        manualQualifiers: 8,
+      ),
+      allResults: true,
+    );
+
+    expect(results, isNotEmpty);
+    expect(
+      results.any(
+        (suggestion) =>
+            suggestion.configurations.last.type == 'single_knockout' &&
+            suggestion.configurations.last.knockoutParticipantCount == 8,
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'Egal and progression prefer Bo3/Bo5 and reject descending distances',
+    () {
+      final bo3 = const TournamentGameFormat(bestOfLegs: 3);
+      final bo5 = const TournamentGameFormat(bestOfLegs: 5);
+      expect(isPlanningFormatProgressionAllowed(bo3, bo5), isTrue);
+      expect(isPlanningFormatProgressionAllowed(bo5, bo3), isFalse);
+      expect(isPlanningFormatProgressionAllowed(bo3, bo3), isTrue);
+      expect(isPlanningFormatProgressionAllowed(bo5, bo5), isTrue);
     },
   );
 }
