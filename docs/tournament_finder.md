@@ -12,6 +12,31 @@ Die maximale Gruppenzahl ist eine Obergrenze je Etappe. Nur die separate Option
 Vorgaben (Mindestspiele, Zeitfenster/Wunschzeit, Sets und Unentschieden) bleiben aktiv.
 Unentschieden sind auf Jeder-gegen-jeden-Etappen beschränkt. KO benötigt Sieger.
 
+Die Rangfolge trennt technische Machbarkeit und harte Filter von sportlicher
+Qualität und weichen Präferenzen. Bevorzugt werden Gruppen-/Swiss-Phasen mit
+einem sinnvollen anschließenden KO-Finale sowie eine große Einzelgruppen-Rundphase
+ohne unnötiges Finale. Mehrfach-Round-Robin, Doppel-KO, lange reine KO-Turniere
+und Sonderformate werden nachrangig behandelt. Die Qualität berücksichtigt
+Gegner-Vielfalt, Wiederholungsbegegnungen, gleichmäßige Gruppengrößen,
+Spielverteilung je Teilnehmer und sinnvolle Finalgrößen. Geringfügige
+Zeitunterschiede dürfen ein deutlich besseres Format nicht verdrängen.
+
+Eine eingegebene Gruppenzahl kann als harte exakte Vorgabe gesetzt werden. In
+diesem Modus werden keine Kandidaten mit einer anderen Gruppenzahl erzeugt.
+Ohne diese Auswahl bleibt die Gruppenzahl eine Obergrenze.
+
+Bei der Spieldistanz stehen feste Distanzen und „Egal“ zur Verfügung. „Egal“
+bevorzugt Bo3/Bo5; Bo1 und Bo7/Bo9/Bo11 sind nachrangige Ausweichoptionen.
+Gruppenphase → KO kann beispielsweise Bo3 → Bo5 verwenden. Eine spätere Phase
+darf nicht kürzer sein als die vorherige. Die Einstellung „Spieldistanz
+verkürzen“ erlaubt kürzere Distanzen nur ausdrücklich. Gespeicherte alte Werte
+werden invertiert migriert: aktiviertes „nicht verkürzen“ entspricht deaktiviertem
+„verkürzen“; deaktiviertes „nicht verkürzen“ entspricht aktiviertem „verkürzen“.
+
+Neue KO-Finale ab mindestens vier Teilnehmern erhalten Platz 3 standardmäßig
+als Platzierungsspiel. Bestehende gespeicherte Turnierphasen werden nicht
+ungefragt geändert; das Platzierungsspiel bleibt optional deaktivierbar.
+
 Die Suche ist bewusst begrenzt: Pro Tiefe werden die 48 am besten bewerteten
 Zwischenaufbauten weiter untersucht. Sie ist keine vollständige Enumeration aller
 möglichen Turniere. Pro Aufbau bleibt das am besten passende untersuchte Spielformat.

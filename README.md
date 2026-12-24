@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.3%2B210-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.5%2B212-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 6.0.3+210** – Strikter 50 %-Deckel für Spieler unter 10 Partien + Anzeige der gewerteten Spiele im Spider-Chart, Trendlinien & Anfangs-Backfill in allen Performance-Graphen, Hover-Tooltips & Tabellen-Platzierung unter den Jahresgraphen in den Vereinsstatistiken sowie zuverlässige Live-Ticker-Anzeige für alle Ergebnis-, Rückzugs-, Undo- und Annullierungsarten. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 6.0.5+212** – Intelligente Formatfinder-Rangfolge für sportlich faire Turnierformate, „Egal“-Spieldistanzen mit Bo3/Bo5-Präferenz, harte exakte Gruppenzahlfilter, invertierte Verkürzungs-Einstellung und standardmäßige Platzierungsspiele um Platz 3 bei geeigneten KO-Finalen. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -37,8 +37,8 @@ DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwalt
 
 ## ✨ Funktionen im Überblick
 
-- **Vielseitige Spielsysteme:** Kombination von bis zu 3 Etappen (Gruppenphasen, Single KO, Double KO, Triple KO, Kratzer mit Bonusleben, Schweizer System, Ligaspiele und Freundschaftsspiele).
-- **KI-gestützter Turnierformfinder:** Berechnet anhand von Spieleranzahl, Scheiben und Zieldauer automatisch das optimale Turniermodell inklusive Leg-Distanzen.
+- **Vielseitige Spielsysteme:** Kombination von bis zu 4 Etappen (Gruppenphasen, Single KO, Double KO, Triple KO, Kratzer mit Bonusleben, Schweizer System, Ligaspiele und Freundschaftsspiele).
+- **KI-gestützter Turnierformfinder:** Bewertet Turnierstrukturen nach Fairness, Gegner-Vielfalt, Gruppengrößen, Finalgröße und Spieldistanz; Zeitnähe wird erst in einem nachvollziehbaren zweiten Schritt berücksichtigt. Bevorzugt werden Gruppen-/Swiss-KO sowie große Einzelgruppen-Rundturniere, nicht mehrfach wiederholte Begegnungen.
 - **Turnierleiter-Dashboard:** Intelligente Scheibenzuweisung, automatisches Nachrücken freier Boards, Prioritätssteuerung bei Spielrückständen und Match-Empfehlungen.
 - **Einheitlicher Spielplan:** Drei Turnierleiter-Modi – `Dynamisch` mit turnierweiter Neubewertung ohne Board-Zuweisung, `Fest – Gruppenbasiert` mit verbindlichen Gruppen-Boards und `Fest – Turnierweit` als frei kombinierbare Empfehlungsreihenfolge.
 - **Turniersimulation:** Reproduzierbare Simulation mit Seed, Einzel- oder Zufallsschritten, manuellen Starts, automatischer Planung, Undo und Ereignislog – ohne Einfluss auf echte Spielerstatistiken.
@@ -81,7 +81,7 @@ Turniere können flexibel für verschiedene Zwecke erstellt werden:
 - **Ranglistenturnier:** Wertung für eine oder mehrere ausgewählte Ranglisten.
 - **Ligaspiel:** Spielbericht-Modus für Vereins-Ligabegegnungen (Einzel, Doppel, Board-Runtime).
 - **Freundschaftsspiel:** Schneller Wettkampf zweier Spieler.
-- **Turnierformfinder:** Ermittelt nach Angabe von Teilnehmerzahl, Boards und Wunschdauer (z. B. 3 Stunden) das am besten geeignete Format samt Best-of-Distanzen.
+- **Turnierformfinder:** Ermittelt nach Teilnehmerzahl, Boards, Wunschdauer und expliziten Filtern ein sportlich sinnvolles Format. „Egal“ bevorzugt Bo3/Bo5, die Gruppenzahl kann exakt begrenzt werden, und Platz 3 wird in geeigneten KO-Finalen standardmäßig ausgespielt.
 
 ### Unterstützte Spielsysteme & Modi
 

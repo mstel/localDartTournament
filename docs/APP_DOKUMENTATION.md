@@ -1,7 +1,7 @@
 # Dart Tournament Manager (DartTournamentPro) – Gesamtdokumentation
 
-**Version:** 4.0.4+134
-**Stand:** November 2026
+**Version:** 6.0.5+212
+**Stand:** Dezember 2026
 **Zielgruppe:** Turnierleiter, Vereinsadministratoren, Spieler und Entwickler
 
 ---
@@ -114,8 +114,8 @@ Die Navigation basiert auf der responsiven `SportAppShell`:
    - *Ranglistenturnier:* Ergebnisse fließen in eine oder mehrere zugeordnete Ranglisten ein.
    - *Ligaspiel:* Team-Spielbericht mit Einzel- und Doppelbegegnungen sowie Board-Zuweisung.
    - *Freundschaftsspiel:* Schneller Einzelwettkampf.
-   - *KI-gestützter Turnierformfinder:* Ermittelt basierend auf Spielerzahl, Scheibenanzahl und Zieldauer (z. B. 3 Stunden) automatisch das optimale Format inklusive Best-of-Distanzen.
-2. **Unterstützte Turniermodi (bis zu 3 Etappen kombinierbar):**
+   - *KI-gestützter Turnierformfinder:* Bewertet Kandidaten nach harter Machbarkeit, sportlicher Qualität, Fairness, Struktur, Gruppengröße, Gegner-Vielfalt, Finalgröße und Spieldistanz. Zeitnähe darf ein deutlich besseres Format nicht verdrängen. „Egal“ bevorzugt Bo3/Bo5; eine konkrete Gruppenzahl kann als harte Vorgabe gesetzt werden.
+2. **Unterstützte Turniermodi (bis zu 4 Etappen kombinierbar):**
    - **Gruppenphase (Round Robin / Mini-KO):**
      - Konfigurierbare Gruppengrößen, einfache oder mehrfache Runden.
      - Begrenzung der Spiele pro Spieler (Game Limits).
@@ -269,7 +269,7 @@ Erreichbar über das Zahnrad-Symbol oben rechts. Gegliedert in 4 Hauptbereiche:
 - **Push-Benachrichtigungen:** Sender- und Gerätekonfiguration für Spielaufrufe.
 - **Player Insight Defaults:** Globale Schwellenwerte für Hot Streaks, Angstgegner, Rivalen und Underdogs.
 - **Auslosungsrad (Random Draw Tool):** Eigenständiges Glücksrad zur unabhängigen Gruppenauslosung.
-- **Turnierformfinder-Parameter:** Anpassung von Leg-Dauern, Wurfzeiten und Pufferzeiten für die KI-Kalkulation.
+- **Turnierformfinder-Parameter:** Anpassung von Leg-Dauern, Wurfzeiten und Pufferzeiten für die Qualitäts- und Zeitkalkulation; zusätzlich werden Standardmodi, Wunschdauer, Spieldistanz/„Egal“ und „Spieldistanz verkürzen“ verwaltet.
 - **Tie-Breaker-Standardwerte:** Festlegung der globalen Standardreihenfolge bei Punktegleichstand.
 - **Dev Tools:** Werkzeuge für Entwickler, Simulationen und Testdaten.
 
