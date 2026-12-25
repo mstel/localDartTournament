@@ -64,6 +64,7 @@ void main() {
       expect(searchDefaults.requireGroupPhase, isFalse);
       expect(searchDefaults.maximumStages, 2);
       expect(searchDefaults.preferredFinalStage, isNull);
+      expect(searchDefaults.considerKnockout, isTrue);
       await storage.saveSearchDefaults(
         const TournamentPlanningSearchDefaults(
           enabledModes: {'groups:swiss', 'single_knockout'},
@@ -130,6 +131,25 @@ void main() {
     expect(roundTripped.minutes501DoubleOut, 17);
     expect(roundTripped.maximumSuggestions, 7);
     expect(saved['searchDefaults'], isA<Map<String, dynamic>>());
+  });
+
+  test('search defaults migrate considerKnockout with a safe default', () {
+    final defaults = TournamentPlanningSearchDefaults.fromJson({
+      'enabledModes': <String>['groups:round_robin', 'single_knockout'],
+      'minimumDurationMinutes': 120,
+      'maximumDurationMinutes': 240,
+      'targetDurationMinutes': 180,
+      'requireGroupPhase': false,
+      'maximumStages': 2,
+      'preferredFinalStage': null,
+    });
+    expect(defaults.considerKnockout, isTrue);
+
+    final disabled = TournamentPlanningSearchDefaults.fromJson({
+      ...defaults.toJson(),
+      'considerKnockout': false,
+    });
+    expect(disabled.considerKnockout, isFalse);
   });
 
   test('old lockLegsFormat setting migrates by inversion', () async {

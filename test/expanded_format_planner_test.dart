@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/expanded_format_planner.dart';
 import 'package:dart_tournament_manager/features/tournaments/application/configuration_duration_estimator.dart';
+import 'package:dart_tournament_manager/features/tournaments/application/format_quality_evaluator.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_format_planner.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/tournament_planning_parameters.dart';
 import 'package:dart_tournament_manager/features/tournaments/domain/planning_format_progression.dart';
@@ -830,6 +831,121 @@ void main() {
     final first = results.first;
     expect(first.configurations.first.groupCount, 1);
     expect(first.configurations.last.type, 'single_knockout');
+  });
+
+  test('target duration 3:04 outranks 2:31 with comparable quality', () {
+    const request = TournamentPlanningRequest(
+      players: 9,
+      boards: 4,
+      minimumMatchesPerPlayer: 1,
+      minimumMinutes: 150,
+      maximumMinutes: 210,
+      targetMinutes: 180,
+      x01Selection: '501',
+      checkoutType: 'double_out',
+      maximumGroups: 1,
+      exactGroupCount: true,
+      maximumStages: 2,
+      considerKnockout: true,
+    );
+    const stage = TournamentStage(
+      name: '1 Gruppe',
+      type: 'groups',
+      groupCount: 1,
+      groupSizes: [9],
+      groupPlayType: 'round_robin',
+      qualifiedParticipantCount: 4,
+      gameFormat: TournamentGameFormat(bestOfLegs: 3),
+    );
+    TournamentFormatSuggestion suggestion(int minutes) =>
+        TournamentFormatSuggestion(
+          title: '1 Gruppe',
+          stages: const [
+            PlannedStage(
+              type: 'groups',
+              groupCount: 1,
+              format: TournamentGameFormat(bestOfLegs: 3),
+            ),
+          ],
+          configurations: const [stage],
+          stageMatchCounts: const [36],
+          minimumMatchesPerPlayer: 8,
+          totalMatches: 36,
+          estimatedMinutes: minutes,
+          effectiveBoards: 4,
+          participantCount: 9,
+          boardCount: 4,
+        );
+
+    final nearTarget = const FormatQualityEvaluator().evaluate(
+      suggestion(184),
+      request,
+    );
+    final nearMinimum = const FormatQualityEvaluator().evaluate(
+      suggestion(151),
+      request,
+    );
+    expect(nearTarget.timeScore, lessThan(nearMinimum.timeScore));
+  });
+
+  test('16-player search prefers clean grouped Top 8 or Top 16', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 16,
+        boards: 4,
+        minimumMatchesPerPlayer: 2,
+        minimumMinutes: 180,
+        maximumMinutes: 420,
+        targetMinutes: 300,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 4,
+        maximumStages: 2,
+        requireGroupPhase: true,
+        considerKnockout: true,
+        enabledModes: {'groups:round_robin', 'groups:swiss', 'single_knockout'},
+      ),
+      allResults: true,
+    );
+
+    expect(results, isNotEmpty);
+    final first = results.first;
+    expect(first.configurations.first.isGroupStage, isTrue);
+    expect(first.configurations.last.type, 'single_knockout');
+    expect(
+      [8, 16].contains(first.configurations.last.knockoutParticipantCount),
+      isTrue,
+    );
+  });
+
+  test('considerKnockout false excludes every knockout candidate', () async {
+    final results = await ExpandedFormatPlanner(parameters: parameters).suggest(
+      const TournamentPlanningRequest(
+        players: 12,
+        boards: 4,
+        minimumMatchesPerPlayer: 1,
+        minimumMinutes: 120,
+        maximumMinutes: 300,
+        targetMinutes: 180,
+        x01Selection: '501',
+        checkoutType: 'double_out',
+        maximumGroups: 2,
+        maximumStages: 3,
+        considerKnockout: false,
+        enabledModes: {'groups:round_robin', 'groups:swiss', 'single_knockout'},
+      ),
+      allResults: true,
+    );
+
+    expect(results, isNotEmpty);
+    expect(
+      results.every(
+        (suggestion) => suggestion.configurations.every(
+          (stage) => !stage.type.contains('knockout'),
+        ),
+      ),
+      isTrue,
+    );
   });
 
   test('KO never precedes a later group or Swiss stage', () async {

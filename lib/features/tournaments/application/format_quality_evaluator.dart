@@ -92,6 +92,10 @@ class FormatQualityEvaluator {
       formatPriority = 2;
     } else if (hasPreferredGroupFinal || isSwiss && knockoutStages.isNotEmpty) {
       formatPriority = 0;
+    } else if (groupStages.length > 1 &&
+        knockoutStages.isEmpty &&
+        request.considerKnockout) {
+      formatPriority = 2;
     } else if (groupStages.isNotEmpty &&
         !isDoubleRoundRobin &&
         !isLimitedRoundRobin &&
@@ -113,7 +117,7 @@ class FormatQualityEvaluator {
       } else if ([3, 5, 7].contains(finalParticipants)) {
         finalSizeScore = 80;
       } else if (finalParticipants == 4) {
-        finalSizeScore = 0;
+        finalSizeScore = request.players >= 12 ? 24 : 0;
       } else if (finalParticipants == 8) {
         finalSizeScore = request.boards >= 4 ? 1 : 3;
       } else if (finalParticipants == 16) {

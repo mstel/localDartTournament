@@ -1,4 +1,11 @@
 
+# 6.0.6+213
+
+- **Formatfinder:** Finale Qualifikationsfelder werden bereits bei der Kandidatenerzeugung auf Top 4, Top 8, Top 16 und Top 32 priorisiert. Top 2/3/5/7 werden nicht als normale automatische Vorschläge erzeugt.
+- **Phasenstruktur:** Neue Option „KO-Phase berücksichtigen“ steuert KO-Finale ausdrücklich. Mehrere Gruppen-/Swiss-Phasen werden bei aktivierter KO-Option nur als Fallback behandelt.
+- **Wunschdauer:** Die Vorschlagsreihenfolge verwendet die Wunschdauer als zentralen Zeitwert und respektiert Mindest-/Maximaldauer als harte Grenzen.
+- **Qualität:** Große Einzelgruppen, Gegner-Vielfalt, Fairness, saubere Finalfelder und begrenzte Vorschläge werden stärker priorisiert.
+
 # 6.0.5+212
 
 - **Formatfinder:** Vorschläge werden jetzt nach Sportqualität, Formatstruktur, Gegner-Vielfalt, Fairness, Finalgröße und Spieldistanz vor der Zeitnähe sortiert. Mehrfach-Round-Robin wird nachrangig behandelt, Ein-Gruppen-Varianten und Swiss-/Gruppen-KO-Formate werden bevorzugt.

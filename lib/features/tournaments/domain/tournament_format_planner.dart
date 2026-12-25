@@ -43,6 +43,7 @@ class TournamentPlanningRequest {
     this.considerBestWorstCase = false,
     this.shortenLegsFormat,
     this.exactGroupCount = false,
+    this.considerKnockout = true,
   });
 
   final int players;
@@ -53,6 +54,7 @@ class TournamentPlanningRequest {
   final bool considerBestWorstCase;
   final bool? shortenLegsFormat;
   final bool exactGroupCount;
+  final bool considerKnockout;
   final bool allowSets;
   final bool allowDraws;
   final bool requireGroupPhase;

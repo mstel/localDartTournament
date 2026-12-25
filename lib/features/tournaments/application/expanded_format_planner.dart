@@ -313,6 +313,11 @@ class ExpandedFormatPlanner {
           exactGroupCount: request.exactGroupCount,
         )) {
           if (stage.type == 'kratzer' && prefix.isNotEmpty) continue;
+          if (!request.considerKnockout &&
+              (stage.type.contains('knockout') ||
+                  stage.type == 'qualification_playoff')) {
+            continue;
+          }
           final mode = stage.isGroupStage
               ? (stage.groupRoundRobinRepeats.isNotEmpty &&
                         stage.groupRoundRobinRepeats.first == 2)
@@ -347,7 +352,9 @@ class ExpandedFormatPlanner {
           }
           final path = [...prefix, stage];
           final playoffStage = _qualificationPlayoffStage(stage);
-          if (playoffStage != null) {
+          if (!request.considerKnockout) {
+            // No qualification playoff is generated when KO is explicitly off.
+          } else if (playoffStage != null) {
             if (request.enabledModes != null &&
                 !request.enabledModes!.contains('qualification_playoff')) {
               continue;
@@ -432,6 +439,26 @@ class ExpandedFormatPlanner {
       ranked = ranked
           .where((candidate) => !candidate.isClosestAlternative)
           .toList();
+    }
+    if (request.considerKnockout) {
+      final hasFittingKnockout = ranked.any(
+        (candidate) =>
+            !candidate.isClosestAlternative &&
+            candidate.configurations.any(
+              (stage) => stage.type.contains('knockout'),
+            ),
+      );
+      if (hasFittingKnockout) {
+        ranked = ranked.where((candidate) {
+          final groupStages = candidate.configurations
+              .where((stage) => stage.isGroupStage)
+              .length;
+          final hasKnockout = candidate.configurations.any(
+            (stage) => stage.type.contains('knockout'),
+          );
+          return hasKnockout || groupStages <= 1;
+        }).toList();
+      }
     }
     final deduplicated = <TournamentFormatSuggestion>[];
     final seen = <String>{};

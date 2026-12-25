@@ -83,6 +83,7 @@ class _TournamentFormatPlannerDialogState
   TournamentPlanningParameters _planningParameters =
       const TournamentPlanningParameters();
   bool _requireGroupPhase = false;
+  bool _considerKnockout = true;
   int _maximumStages = 2;
   int _maximumLives = 5;
   int _suggestionPageSize = 3;
@@ -352,6 +353,7 @@ class _TournamentFormatPlannerDialogState
         widget.initialPreferredFinalStage ?? searchDefaults.preferredFinalStage;
     _requireGroupPhase =
         widget.initialRequireGroupPhase ?? searchDefaults.requireGroupPhase;
+    _considerKnockout = searchDefaults.considerKnockout;
     _allowEloSeeding = widget.initialAllowEloSeeding;
     final gameFormat = widget.initialGameFormat;
     if (gameFormat != null) {
@@ -427,6 +429,7 @@ class _TournamentFormatPlannerDialogState
     _allowSets,
     _allowDraws,
     _requireGroupPhase,
+    _considerKnockout,
     _maximumStages,
     _maximumLives,
     _preferredFinalStage,
@@ -555,6 +558,7 @@ class _TournamentFormatPlannerDialogState
               allowDraws: _allowDraws,
               preferredFinalStage: _preferredFinalStage,
               considerBestWorstCase: _considerBestWorstCase,
+              considerKnockout: _considerKnockout,
             ),
             allResults: true,
             onCancel: (cancel) => _cancelCalculation = cancel,
@@ -814,6 +818,32 @@ class _TournamentFormatPlannerDialogState
                         ? null
                         : (value) => setState(() {
                             _requireGroupPhase = value;
+                            _suggestions = null;
+                          }),
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('planner-consider-knockout'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('KO-Phase berücksichtigen'),
+                    subtitle: const Text(
+                      'Sucht zuerst nach einer abschließenden, sinnvollen KO-Phase.',
+                    ),
+                    value: _considerKnockout,
+                    onChanged: _calculating
+                        ? null
+                        : (value) => setState(() {
+                            _considerKnockout = value;
+                            if (!value) {
+                              _enabledModes.removeWhere(
+                                (mode) =>
+                                    mode.contains('knockout') ||
+                                    mode == 'qualification_playoff',
+                              );
+                            } else if (!_enabledModes.contains(
+                              'single_knockout',
+                            )) {
+                              _enabledModes.add('single_knockout');
+                            }
                             _suggestions = null;
                           }),
                   ),

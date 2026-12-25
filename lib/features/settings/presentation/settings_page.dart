@@ -226,6 +226,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
   Set<String> _enabledModes = TournamentPlanningSearchDefaults().enabledModes
       .toSet();
   bool _requireGroupPhase = false;
+  bool _considerKnockout = true;
   int _maximumStages = 2;
   String? _preferredFinalStage;
   bool _shortenLegsFormat = false;
@@ -273,6 +274,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
       );
       _enabledModes = searchDefaults.enabledModes.toSet();
       _requireGroupPhase = searchDefaults.requireGroupPhase;
+      _considerKnockout = searchDefaults.considerKnockout;
       _maximumStages = searchDefaults.maximumStages;
       _preferredFinalStage = searchDefaults.preferredFinalStage;
       _shortenLegsFormat = searchDefaults.shortenLegsFormat;
@@ -368,6 +370,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
     );
     _enabledModes = searchDefaults.enabledModes.toSet();
     _requireGroupPhase = searchDefaults.requireGroupPhase;
+    _considerKnockout = searchDefaults.considerKnockout;
     _maximumStages = searchDefaults.maximumStages;
     _preferredFinalStage = searchDefaults.preferredFinalStage;
     _shortenLegsFormat = searchDefaults.shortenLegsFormat;
@@ -446,6 +449,7 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
           _targetDurationMinutes,
         )!,
         requireGroupPhase: _requireGroupPhase,
+        considerKnockout: _considerKnockout,
         maximumStages: _maximumStages,
         preferredFinalStage: _preferredFinalStage,
         shortenLegsFormat: _shortenLegsFormat,
@@ -620,6 +624,18 @@ class _PlanningParametersPanelState extends State<_PlanningParametersPanel> {
                 onChanged: _saving
                     ? null
                     : (value) => setState(() => _requireGroupPhase = value),
+              ),
+              SwitchListTile(
+                key: const ValueKey('planner-default-consider-knockout'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('KO-Phase berücksichtigen'),
+                subtitle: const Text(
+                  'Bevorzugt eine abschließende KO-Phase; Mehrphasen-Gruppen-/Swiss-Kombinationen werden nur als Fallback gesucht.',
+                ),
+                value: _considerKnockout,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _considerKnockout = value),
               ),
               DropdownButtonFormField<int>(
                 key: const ValueKey('planner-default-maximum-stages'),

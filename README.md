@@ -1,6 +1,6 @@
 # 🎯 DartTournamentPro (Dart Turnierverwaltung)
 
-[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.5%2B212-blue.svg)](CHANGELOG.md)
+[![Zielversion](https://img.shields.io/badge/Zielversion-6.0.6%2B213-blue.svg)](CHANGELOG.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows%20|%20Android%20|%20Linux%20|%20macOS-success.svg)]()
@@ -9,7 +9,7 @@
 
 DartTournamentPro ist eine moderne, hochflexible Dartturnier- und Vereinsverwaltungsanwendung für den Steeldartsport. Sie vereint die Organisation und Durchführung von Turnieren mit automatischer Board-Zuweisung, Sprachansagen, einer zentralen Spielerverwaltung, detaillierten Statistiken, konfigurierbaren Elo- und Punkteranglisten sowie einem motivierenden Errungenschafts- und Levelsystem.
 
-> **Zielstand: 6.0.5+212** – Intelligente Formatfinder-Rangfolge für sportlich faire Turnierformate, „Egal“-Spieldistanzen mit Bo3/Bo5-Präferenz, harte exakte Gruppenzahlfilter, invertierte Verkürzungs-Einstellung und standardmäßige Platzierungsspiele um Platz 3 bei geeigneten KO-Finalen. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
+> **Zielstand: 6.0.6+213** – Formatfinder-Rangfolge für sportlich faire Turnierformate, saubere Top-4-/Top-8-/Top-16-/Top-32-Felder, explizite KO-Berücksichtigung, Wunschdauer als zentraler Zeitwert und Best-of-Distanzen mit Bo3/Bo5-Präferenz. Details: [Technische Referenz](docs/tournament_system_technical_reference.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 

@@ -1,6 +1,6 @@
 # Dart Tournament Manager (DartTournamentPro) – Gesamtdokumentation
 
-**Version:** 6.0.5+212
+**Version:** 6.0.6+213
 **Stand:** Dezember 2026
 **Zielgruppe:** Turnierleiter, Vereinsadministratoren, Spieler und Entwickler
 

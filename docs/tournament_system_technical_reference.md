@@ -1,13 +1,13 @@
 # Turniersystem: technische und fachliche Referenz
 
-**Zielstand:** Release `v6.0.5+212`
+**Zielstand:** Release `v6.0.6+213`
 
 **Turnierdaten-Schema:** `TournamentStorage.schemaVersion == 60`
 
 **Zweck:** belastbare Arbeitsgrundlage für eine unabhängige Prüfung von Regeln,
 Kombinationen und möglichen Fehlerfällen.
 
-> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.5+212,
+> Diese Referenz beschreibt den Prüf-/Zielstand für v6.0.6+213,
 > nicht ein normatives Regelwerk und keine Garantie, dass jede Kombination
 > bereits durch einen Integrationstest abgedeckt ist. Bei Abweichungen sind
 > Engines, Modelle und Tests maßgeblich. Die vorhandene
@@ -653,6 +653,16 @@ automatisch verändert.
 
 Reguläre automatische Finalfelder werden bei der Kandidatengenerierung auf
 Top 4, Top 8, Top 16 und Top 32 priorisiert. Ungerade oder kleine Felder wie
+Top 2, Top 3, Top 5 und Top 7 werden nicht als normale automatische Vorschläge
+erzeugt, wenn eine passende saubere Alternative existiert. Explizite
+manuelle Qualifikationszahlen bleiben gültige Benutzerentscheidungen und
+werden als Ausweichkonfiguration gekennzeichnet. Die „KO-Phase
+berücksichtigen“-Einstellung filtert KO- und Qualifikationsspielphasen bereits
+während der Generierung; Mehrgruppen-/Swiss-Folgen sind bei aktivierter
+KO-Suche Fallback-Kandidaten.
+
+Reguläre automatische Finalfelder werden bei der Kandidatengenerierung auf
+Top 4, Top 8, Top 16 und Top 32 priorisiert. Ungerade oder kleine Felder wie
 Top 2/3/5/7 werden nicht als automatische Standardlösung erzeugt, wenn eine
 sinnvolle gerade Alternative möglich ist. Explizite manuelle Qualifikationszahlen
 bleiben harte Nutzerentscheidungen und werden in der Vorschlagsauswahl als
@@ -874,7 +884,7 @@ weitere, nicht zum Fresh-Setup gehörende Migrationen.
 
 Wichtige nicht gleichzusetzende Versionsstände:
 
-- `pubspec.yaml` Zielversion: `6.0.5+212`; die Windows-Upgrade-Abnahme
+- `pubspec.yaml` Zielversion: `6.0.6+213`; die Windows-Upgrade-Abnahme
   (`ProcessStartMode.normal` + `AppBootstrap.releaseLock()`) ist erfolgreich
   abgenommen, der Zielstand ist veröffentlichungsfreigegeben.
 - Turnier-JSON-Schemaversion: `60`.

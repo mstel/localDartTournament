@@ -125,6 +125,7 @@ class TournamentPlanningSearchDefaults {
     this.preferredFinalStage,
     this.shortenLegsFormat = false,
     this.legsSelection = 3,
+    this.considerKnockout = true,
   });
 
   static const modeIds = {
@@ -153,6 +154,7 @@ class TournamentPlanningSearchDefaults {
   final String? preferredFinalStage;
   final bool shortenLegsFormat;
   final int legsSelection;
+  final bool considerKnockout;
 
   Map<String, dynamic> toJson() => {
     'enabledModes': enabledModes.toList()..sort(),
@@ -164,6 +166,7 @@ class TournamentPlanningSearchDefaults {
     'preferredFinalStage': preferredFinalStage,
     'shortenLegsFormat': shortenLegsFormat,
     'legsSelection': legsSelection,
+    'considerKnockout': considerKnockout,
   };
 
   factory TournamentPlanningSearchDefaults.fromJson(Map<String, dynamic> json) {
@@ -177,12 +180,16 @@ class TournamentPlanningSearchDefaults {
     final shortenRaw = json['shortenLegsFormat'];
     final lockRaw = json['lockLegsFormat'];
     final legsRaw = json['legsSelection'];
+    final considerKnockoutRaw = json['considerKnockout'];
     final shorten = shortenRaw is bool
         ? shortenRaw
         : lockRaw is bool
         ? !lockRaw
         : false;
     final legsSelection = legsRaw is int ? legsRaw : 3;
+    final considerKnockout = considerKnockoutRaw is bool
+        ? considerKnockoutRaw
+        : true;
     if (modes is! List ||
         modes.any((mode) => mode is! String || !modeIds.contains(mode)) ||
         modes.toSet().length != modes.length ||
@@ -217,6 +224,7 @@ class TournamentPlanningSearchDefaults {
       preferredFinalStage: finalStage as String?,
       shortenLegsFormat: shorten,
       legsSelection: legsSelection,
+      considerKnockout: considerKnockout,
     );
   }
 }

@@ -25,6 +25,12 @@ Eine eingegebene Gruppenzahl kann als harte exakte Vorgabe gesetzt werden. In
 diesem Modus werden keine Kandidaten mit einer anderen Gruppenzahl erzeugt.
 Ohne diese Auswahl bleibt die Gruppenzahl eine Obergrenze.
 
+Die Option „KO-Phase berücksichtigen“ filtert KO- und Qualifikationsspielphasen
+bereits bei der Kandidatenerzeugung. Bei aktiviertem Standard wird zuerst nach
+einer abschließenden KO-Phase gesucht; mehrere Gruppen-/Swiss-Phasen ohne KO
+bleiben Fallback-Kandidaten. Bei deaktivierter Option entstehen keine
+KO-Finalphasen.
+
 Automatische Qualifikationszahlen werden bereits in der Kandidatengenerierung
 bevorzugt auf saubere Top-Felder begrenzt: regulär werden insbesondere Top 4,
 Top 8, Top 16 und Top 32 betrachtet. Top 2 wird nicht als normale KO-Finalphase
